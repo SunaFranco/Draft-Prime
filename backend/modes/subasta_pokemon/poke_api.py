@@ -557,9 +557,11 @@ def get_male_pokemon_slug(name_or_id: str) -> str:
     default_forms = {
         "basculin": "basculin-red-striped",
         "deoxys": "deoxys-normal",
+        "enamorus": "enamorus-incarnate",
         "keldeo": "keldeo-ordinary",
         "landorus": "landorus-incarnate",
         "meloetta": "meloetta-aria",
+        "mimikyu": "mimikyu-disguised",
         "pumpkaboo": "pumpkaboo-average",
         "shaymin": "shaymin-land",
         "thundurus": "thundurus-incarnate",

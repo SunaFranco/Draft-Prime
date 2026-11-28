@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, List, Any, Optional
 from backend.modes.base import BaseGameMode
-from backend.modes.subasta_pokemon import poke_api, events_data, showdown
+from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine
 from backend.database import save_game_session, save_full_session, get_game_session, get_fusion_pokemon_from_db, get_items_by_zone_from_db
 from backend.services.session_manager import can_control_room, get_connected_player_order
 
@@ -249,11 +249,18 @@ ITEM_SHOP_PRICES = {
 }
 
 
-def get_player_shop_item_price(player: dict, item_name: str, current_year: int) -> int:
+def get_player_shop_item_price(
+    player: dict,
+    item_name: str,
+    current_year: int,
+    subasta_state: Optional[dict] = None,
+    username: Optional[str] = None,
+) -> int:
     """Calcula el precio de un objeto de la tienda para un jugador en el año actual.
 
     Cada jugador recibe un DNA Splicers gratis por año. Una vez comprado el gratuito,
     vuelve a su precio base hasta el inicio del siguiente año.
+    Si se provee subasta_state y username, aplica además los modificadores de Órdenes V2.0.
     """
     base_price = ITEM_SHOP_PRICES.get(item_name, 1500)
     if item_name == "DNA Splicers":
@@ -261,6 +268,17 @@ def get_player_shop_item_price(player: dict, item_name: str, current_year: int) 
         claimed = [int(y) for y in raw_claimed]
         if int(current_year) not in claimed:
             return 0
+    if subasta_state and username:
+        is_roulette = item_name in YEAR_SHOP_ROULETTES
+        final_price, _ = orders_engine.calculate_order_shop_price(
+            base_price,
+            item_name,
+            current_year,
+            subasta_state,
+            username,
+            is_roulette=is_roulette,
+        )
+        return final_price
     return base_price
 
 PLATE_ITEMS = [
@@ -515,11 +533,16 @@ def resolve_farming_phase(subasta_state: dict):
     for z in used_zones:
         zone_items[z] = get_items_by_zone_from_db(z)
 
+    farm_year = int(farming.get("year", subasta_state.get("current_year", 1)))
+
     for username, player in players.items():
         user_assignments = assignments.get(username, {})
         user_pokemon = player.get("pokemon", [])
         user_results = []
         assigned_indices = set()
+        p_order = orders_engine.get_player_order_state(subasta_state, username)
+        order_key = orders_engine.get_player_order_key(subasta_state, username)
+        metrics = p_order.setdefault("metrics", {}) if p_order else None
 
         for zone_key, poke_indices in user_assignments.items():
             if zone_key not in FARMING_ZONES:
@@ -528,21 +551,41 @@ def resolve_farming_phase(subasta_state: dict):
                 idx for idx in poke_indices[:3]
                 if 0 <= idx < len(user_pokemon) and idx not in assigned_indices
             ]
+            zone_poke_count = len(valid_indices)
+            zone_success_count = 0
+
             for idx in valid_indices:
                 assigned_indices.add(idx)
                 poke = user_pokemon[idx]
                 affinity_count, success_chance = calculate_farming_affinity(poke, zone_key)
+                affinity_count, success_chance, order_notes = orders_engine.compute_farming_order_modifiers(
+                    subasta_state,
+                    username,
+                    poke,
+                    zone_key,
+                    affinity_count,
+                    success_chance,
+                    zone_poke_count,
+                    assignments,
+                )
                 is_success = random.random() < success_chance
 
                 reward_name = "Sin recompensa"
                 amount = 0
                 reward_category = "none"
+                doubled = False
 
                 if is_success:
+                    zone_success_count += 1
                     if zone_key == "casino":
                         amount = events_data._generate_traffic_amount()
+                        if order_key == "avaricia" and amount > 0:
+                            amount = int(round(amount * 1.25))
+                            order_notes.append("💰 Avaricia (+25% Casino)")
                         if amount > 0:
                             player["money"] += amount
+                            if metrics is not None:
+                                metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + amount
                             reward_name = format_money_k(amount)
                             reward_category = "money"
                         else:
@@ -554,6 +597,16 @@ def resolve_farming_phase(subasta_state: dict):
                             reward_name = random.choice(items_pool)
                             add_item_to_inventory(player, reward_name, 1)
                             reward_category = "item"
+                            if metrics is not None:
+                                metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
+                            # Gula: 30% probabilidad de duplicar el botín (Doble Ración)
+                            if order_key == "gula" and random.random() < orders_data.GULA_DOUBLE_LOOT_CHANCE:
+                                add_item_to_inventory(player, reward_name, 1)
+                                doubled = True
+                                reward_name = f"{reward_name} (x2 🍔)"
+                                order_notes.append("🍔 Gula (Doble Ración x2)")
+                                if metrics is not None:
+                                    metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
 
                 user_results.append({
                     "pokemon_index": idx,
@@ -567,12 +620,62 @@ def resolve_farming_phase(subasta_state: dict):
                     "reward": reward_name,
                     "reward_category": reward_category,
                     "amount": amount,
+                    "doubled": doubled,
+                    "order_notes": order_notes,
+                })
+
+            # Lujuria M3: Trío Apasionado (3 Pokémon a la misma zona y los 3 tienen éxito a la vez)
+            if zone_poke_count == 3 and zone_success_count == 3 and metrics is not None:
+                metrics["farming_trio_sweeps"] = int(metrics.get("farming_trio_sweeps", 0)) + 1
+
+        # Pereza: Siesta Remunerada ($25K por cada Pokémon que descansa + Bono Pereza Total si descansan todos)
+        if order_key == "pereza" and len(user_pokemon) > 0:
+            resting_count = max(0, len(user_pokemon) - len(assigned_indices))
+            if resting_count > 0:
+                rest_cash = resting_count * orders_data.PEREZA_REST_REWARD_PER_POKE
+                player["money"] += rest_cash
+                if metrics is not None:
+                    metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + rest_cash
+                user_results.append({
+                    "pokemon_index": -1,
+                    "pokemon_name": f"💤 Siesta Remunerada ({resting_count} descansando)",
+                    "pokemon_id": None,
+                    "pokemon_types": [],
+                    "zone_key": "siesta",
+                    "zone_name": "Descanso de Pereza",
+                    "affinity_count": 2,
+                    "success": True,
+                    "reward": format_money_k(rest_cash),
+                    "reward_category": "money",
+                    "amount": rest_cash,
+                    "order_notes": ["💤 Pereza ($25K por Pokémon descansando)"],
+                })
+            if len(assigned_indices) == 0:
+                total_bonus = orders_data.PEREZA_TOTAL_BONUS_BY_YEAR.get(farm_year, 150000)
+                player["money"] += total_bonus
+                if metrics is not None:
+                    metrics["total_laziness_triggered"] = int(metrics.get("total_laziness_triggered", 0)) + 1
+                    metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + total_bonus
+                user_results.append({
+                    "pokemon_index": -2,
+                    "pokemon_name": f"💤 Bono Pereza Total (Año {farm_year})",
+                    "pokemon_id": None,
+                    "pokemon_types": [],
+                    "zone_key": "siesta_total",
+                    "zone_name": "Pereza Absoluta",
+                    "affinity_count": 2,
+                    "success": True,
+                    "reward": format_money_k(total_bonus),
+                    "reward_category": "money",
+                    "amount": total_bonus,
+                    "order_notes": ["💤 ¡Todo el equipo descansó!"],
                 })
 
         results[username] = user_results
 
     farming["results"] = results
     farming["status"] = "revealing"
+    orders_engine.evaluate_all_players_missions(subasta_state)
 
 
 def build_fusion_preview(pokemon_a: dict, pokemon_b: dict, candidates: List[dict]) -> dict:
@@ -784,13 +887,18 @@ async def init_subasta_round(session: dict):
     def record_missing_pokemon(entry: dict) -> None:
         subasta_state.setdefault("removed_pokemon", []).append(entry)
 
-    poke_data = await asyncio.to_thread(
-        poke_api.get_random_pokemon_from_tier,
-        tier,
-        current_year,
-        level_cap,
-        record_missing_pokemon,
-    )
+    monarch_previews = subasta_state.get("monarch_previews") or {}
+    pre_rolled = monarch_previews.pop(str(int(current_year)), None)
+    if pre_rolled and isinstance(pre_rolled, dict):
+        poke_data = copy.deepcopy(pre_rolled)
+    else:
+        poke_data = await asyncio.to_thread(
+            poke_api.get_random_pokemon_from_tier,
+            tier,
+            current_year,
+            level_cap,
+            record_missing_pokemon,
+        )
     poke_data["is_shiny"] = random.random() < 0.01
     if poke_data["is_shiny"] and poke_data.get("shiny_image_url"):
         poke_data["image_url"] = poke_data["shiny_image_url"]
@@ -804,6 +912,8 @@ async def init_subasta_round(session: dict):
 
     current_year = int(current_year)
     no_touch_players = []
+    huelga_blocked_players = []
+    blind_bidders_players = []
     for username, player in subasta_state["players"].items():
         effect_year = player.get("se_mira_no_se_toca_year")
         remaining_auctions = int(player.get("se_mira_no_se_toca_remaining", 0))
@@ -819,13 +929,30 @@ async def init_subasta_round(session: dict):
                 player.pop("se_mira_no_se_toca_year", None)
                 player.pop("se_mira_no_se_toca_remaining", None)
 
+        p_order = orders_engine.get_player_order_state(subasta_state, username)
+        if p_order:
+            if int(p_order.get("huelga_skip_lots_remaining", 0)) > 0:
+                huelga_blocked_players.append(username)
+                p_order["huelga_skip_lots_remaining"] = int(p_order["huelga_skip_lots_remaining"]) - 1
+            if int(p_order.get("blind_bidders_rounds_left", 0)) > 0:
+                blind_bidders_players.append(username)
+                p_order["blind_bidders_rounds_left"] = int(p_order["blind_bidders_rounds_left"]) - 1
+
+    blocked_union = set(no_touch_players).union(huelga_blocked_players)
     eligible_players = [
         username for username in subasta_state["player_order"]
-        if username not in no_touch_players
+        if username not in blocked_union
     ]
     if not eligible_players:
-        await init_subasta_round(session)
-        return
+        # Si todos están bloqueados por Huelga/Se Mira, permitir el lote a todos para evitar bucle infinito
+        huelga_blocked_players = []
+        eligible_players = [
+            username for username in subasta_state["player_order"]
+            if username not in no_touch_players
+        ]
+        if not eligible_players:
+            await init_subasta_round(session)
+            return
 
     order = subasta_state["player_order"]
     turn_idx = subasta_state["auction_turn_index"] % len(order)
@@ -857,13 +984,18 @@ async def init_subasta_round(session: dict):
         elif blind_year is not None and blind_year < current_year:
             player.pop("blind_auction_year", None)
 
+    initial_folded = list(dict.fromkeys(no_touch_players + huelga_blocked_players))
+
     subasta_state["current_auction"] = {
         "pokemon": poke_data,
         "base_price": base_price,
         "current_bid": base_price,
         "high_bidder": assigned_host_player,
         "assigned_player": assigned_host_player,
-        "folded_players": no_touch_players.copy(),
+        "previous_bidder": None,
+        "bid_history": [{"username": assigned_host_player, "amount": base_price}],
+        "player_last_bid_index": {},
+        "folded_players": initial_folded,
         "buyout_multiplier": subasta_state.get("buyout_multiplier", 10.0),
         "buyout_price": buyout_price,
         "reveal_price": reveal_price,
@@ -880,6 +1012,10 @@ async def init_subasta_round(session: dict):
         "phase_quota": phase_quota,
         "blind_players": blind_players,
         "no_touch_players": no_touch_players,
+        "huelga_blocked_players": huelga_blocked_players,
+        "blind_bidders_players": blind_bidders_players,
+        "was_buyout": False,
+        "used_master_ball": False,
     }
 
 
@@ -1069,6 +1205,7 @@ class SubastaPokemonMode(BaseGameMode):
         phase_done = self._phase_is_completed(subasta_state)
 
         if phase_done:
+            orders_engine.on_auction_phase_completed(subasta_state)
             current_phases = subasta_state.get("current_year_phases", [])
             next_idx = int(subasta_state.get("current_pool_phase_index", 0)) + 1
 
@@ -1183,6 +1320,10 @@ class SubastaPokemonMode(BaseGameMode):
                 raw_auction.setdefault("assigned_player", assigned_player)
                 save_game_session(session["id"], self.key, subasta_state)
         current_auction = copy.deepcopy(subasta_state.get("current_auction", {}))
+        my_order_key = orders_engine.get_player_order_key(subasta_state, username)
+        my_order_state = orders_engine.get_player_order_state(subasta_state, username)
+        orders_enabled = bool((subasta_state.get("orders_system") or {}).get("enabled"))
+
         radar_types = player_data.get("pokeradar_types") or []
         radar_active = player_data.get("pokeradar_year") == current_year and bool(radar_types)
         pokemon_types = (current_auction.get("pokemon") or {}).get("types") or []
@@ -1193,7 +1334,9 @@ class SubastaPokemonMode(BaseGameMode):
         current_auction["no_se_contar_active"] = bool(player_data.get("no_se_contar_active"))
         current_auction["a_deuda_active"] = bool(player_data.get("a_deuda_active"))
         no_touch_blocked = username in current_auction.get("no_touch_players", [])
-        current_auction["no_touch_blocked"] = no_touch_blocked
+        huelga_blocked = username in current_auction.get("huelga_blocked_players", [])
+        current_auction["no_touch_blocked"] = no_touch_blocked or huelga_blocked
+        current_auction["huelga_blocked"] = huelga_blocked
         current_auction["early_reveal"] = no_touch_blocked
         is_revealed_by_bid = bool(
             current_auction.get("reveal_price")
@@ -1202,6 +1345,38 @@ class SubastaPokemonMode(BaseGameMode):
         current_auction["pokemon_revealed"] = bool(
             current_auction.get("pokemon_revealed") or is_revealed_by_bid
         )
+
+        # Soberbia Pasiva: ver la segunda pista elemental de inmediato junto con la primera
+        if my_order_key == "soberbia" and current_auction.get("pokemon") and isinstance(current_auction.get("hints"), dict):
+            p_types = (current_auction.get("pokemon") or {}).get("types") or []
+            current_auction["hints"]["secondary_type"] = p_types[1] if len(p_types) > 1 else "Ninguno"
+            current_auction["soberbia_dual_hint"] = True
+
+        # Ira Pasiva: precio personalizado de compra directa (Buyout dinámico por tabla)
+        if current_auction.get("buyout_price"):
+            my_buyout, my_buyout_note = orders_engine.calculate_player_buyout_price(
+                subasta_state, username, int(current_auction["buyout_price"])
+            )
+            current_auction["my_buyout_price"] = my_buyout
+            current_auction["my_buyout_note"] = my_buyout_note
+
+        my_norm_inv = normalize_item_inventory(player_data.get("items", {}))
+        current_auction["has_master_ball"] = my_norm_inv.get(orders_data.MASTER_BALL_ITEM, 0) > 0
+
+        # Soberbia Negativo (Orgullo Cegador): ocultar identidades de postores
+        if username in current_auction.get("blind_bidders_players", []) and not current_auction.get("finished"):
+            current_auction["blind_bidders_active"] = True
+            if current_auction.get("high_bidder") and current_auction.get("high_bidder") != username:
+                current_auction["high_bidder"] = "🔒 Postor Oculto"
+            if current_auction.get("bid_history"):
+                current_auction["bid_history"] = [
+                    {
+                        "username": entry["username"] if entry["username"] == username else "🔒 Postor",
+                        "amount": entry["amount"],
+                    }
+                    for entry in current_auction["bid_history"]
+                ]
+
         if username in current_auction.get("blind_players", []) and not no_touch_blocked:
             current_auction["hints"] = {
                 hint: "🔒 Oculta por El Pokémon Ciego"
@@ -1216,6 +1391,8 @@ class SubastaPokemonMode(BaseGameMode):
                 current_auction["pokemon_revealed"] = False
         current_auction.pop("blind_players", None)
         current_auction.pop("no_touch_players", None)
+        current_auction.pop("huelga_blocked_players", None)
+        current_auction.pop("blind_bidders_players", None)
 
         for p in player_data.get("pokemon", []):
             if isinstance(p, dict):
@@ -1223,12 +1400,16 @@ class SubastaPokemonMode(BaseGameMode):
                     p["regional_form_options"] = poke_api.get_pokemon_regional_form_options(p)
                 p["sell_value"] = get_pokemon_sell_value(p, subasta_state)
 
-        # Si el Pokémon del rival es secreto, ocultar detalles a otros jugadores
+        # Filtrado de información por visibilidad de Órdenes (Soberbia, Avaricia, Envidia)
+        can_see_hidden_pokes = (my_order_key == "soberbia")
+        can_see_all_money = (not orders_enabled) or (my_order_key == "avaricia")
+        marked_rival = my_order_state.get("marked_rival") if my_order_state else None
+
         filtered_players_info = {}
         for u, p_info in subasta_state["players"].items():
             visible_pokes = []
             for p in p_info.get("pokemon", []):
-                if p.get("is_hidden") and u != username:
+                if p.get("is_hidden") and u != username and not can_see_hidden_pokes:
                     visible_pokes.append({
                         "name": "🔒 Pokémon Oculto",
                         "image_url": "",
@@ -1238,11 +1419,20 @@ class SubastaPokemonMode(BaseGameMode):
                 else:
                     visible_pokes.append(p)
 
+            can_see_u_money = (u == username) or can_see_all_money
+            can_see_u_items = (
+                (not orders_enabled)
+                or (u == username)
+                or (my_order_key == "envidia" and u == marked_rival)
+            )
+
             filtered_players_info[u] = {
-                "money": p_info["money"],
+                "money": p_info["money"] if can_see_u_money else None,
+                "money_hidden": not can_see_u_money,
                 "pokemon_count": len(p_info["pokemon"]),
                 "pokemon": visible_pokes,
-                "items": normalize_item_inventory(p_info.get("items", {})),
+                "items": normalize_item_inventory(p_info.get("items", {})) if can_see_u_items else {},
+                "items_hidden": not can_see_u_items,
                 "points": p_info.get("points", 0)
             }
 
@@ -1303,6 +1493,13 @@ class SubastaPokemonMode(BaseGameMode):
         else:
             connected_players = []
 
+        year_shop_items = YEAR_SHOP_ITEMS.get(int(current_year), YEAR_SHOP_ITEMS[1])
+        my_shop_prices = {
+            item_name: get_player_shop_item_price(player_data, item_name, int(current_year), subasta_state, username)
+            for item_name in year_shop_items
+        }
+        orders_payload = orders_engine.build_client_order_payload(subasta_state, username)
+
         return {
             "stage": current_stage,
             "stage_name": STAGE_NAMES.get(current_stage, "En Juego"),
@@ -1312,9 +1509,13 @@ class SubastaPokemonMode(BaseGameMode):
             "connected_players": connected_players,
             "max_turns": get_year_event_count(subasta_state, current_year),
             "my_data": player_data,
+            "my_shop_prices": my_shop_prices,
             "all_players": filtered_players_info,
             "current_auction": current_auction,
             "current_turn_event": subasta_state.get("current_turn_events", {}).get(username),
+            "current_turn_event_choices": subasta_state.get("current_turn_event_choices", {}).get(username),
+            "orders": orders_payload,
+            "pending_lujuria_fusion": player_data.get("pending_lujuria_fusion"),
             "showdown_text": showdown_text,
             "standings": standings,
             "match_history": subasta_state.get("match_history", []),
@@ -1469,6 +1670,7 @@ class SubastaPokemonMode(BaseGameMode):
             },
             "current_auction": {},
             "current_turn_events": {},
+            "current_turn_event_choices": {},
             "trade_session": None,
             "standings": [{"username": u, "points": 0} for u in order],
             "match_history": [],
@@ -1476,6 +1678,7 @@ class SubastaPokemonMode(BaseGameMode):
             "removed_pokemon": [],
         }
 
+        orders_engine.init_orders_draft(subasta_state)
         has_phases = setup_year_auction_phases(subasta_state, 1)
         session["subasta"] = subasta_state
 
@@ -1576,6 +1779,250 @@ class SubastaPokemonMode(BaseGameMode):
             active_auction["current_bid"] = int(active_auction.get("base_price") or fallback_price)
             save_game_session(session_id, self.key, subasta_state)
 
+        # ── Acciones V2.0: Órdenes, Misiones, Eventos 1-de-3, Re-roll y Fusión Lujuria ──
+        if action == "subasta_select_order_mission":
+            order_key = message.get("order_key")
+            mission_id = message.get("mission_id")
+            marked_rival = message.get("marked_rival")
+            ok, msg = orders_engine.select_order_and_mission(
+                subasta_state, username, order_key, mission_id, marked_rival
+            )
+            if not ok:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": msg}})
+                return True
+            orders_engine.evaluate_and_grant_mission_rewards(subasta_state, username)
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_choose_turn_event":
+            if subasta_state.get("current_stage") not in (3, 7, 11):
+                return True
+            player = subasta_state["players"].get(username)
+            choices = subasta_state.get("current_turn_event_choices", {}).get(username)
+            if not player or player.get("resolved_turn") or not choices:
+                return True
+            event_id = message.get("event_id")
+            choice_idx = message.get("choice_index")
+            chosen = None
+            if event_id:
+                chosen = next((ev for ev in choices if ev.get("id") == event_id), None)
+            elif isinstance(choice_idx, int) and 0 <= choice_idx < len(choices):
+                chosen = choices[choice_idx]
+            if not chosen:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Selecciona un evento válido de las 3 opciones."}})
+                return True
+
+            subasta_state.setdefault("current_turn_events", {})[username] = chosen
+            subasta_state.setdefault("current_turn_event_choices", {})[username] = None
+
+            # Si eligió el evento exclusivo de su Orden, marcarlo como consumido para esta categoría
+            if chosen.get("is_order_exclusive"):
+                p_order = orders_engine.get_player_order_state(subasta_state, username)
+                cat = chosen.get("category")
+                if p_order and cat in ("positive", "neutral", "negative"):
+                    p_order.setdefault("exclusive_events_used", {})[cat] = True
+
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_skip_turn_event":
+            # Pasiva de Pereza: saltar evento de turno (incluso positivo) y cobrar $25K
+            if subasta_state.get("current_stage") not in (3, 7, 11):
+                return True
+            player = subasta_state["players"].get(username)
+            order_key = orders_engine.get_player_order_key(subasta_state, username)
+            if not player or player.get("resolved_turn") or order_key != "pereza":
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Solo la Orden de Pereza puede saltar eventos."}})
+                return True
+
+            p_order = orders_engine.get_player_order_state(subasta_state, username)
+            choices = subasta_state.get("current_turn_event_choices", {}).get(username)
+            current_ev = subasta_state.get("current_turn_events", {}).get(username)
+            category = None
+            if current_ev:
+                category = current_ev.get("category")
+            elif choices and len(choices) > 0:
+                category = choices[0].get("category")
+
+            player["money"] = player.get("money", 0) + orders_data.PEREZA_SKIP_EVENT_REWARD
+            if p_order:
+                metrics = p_order.setdefault("metrics", {})
+                metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + orders_data.PEREZA_SKIP_EVENT_REWARD
+                if category == "positive":
+                    metrics["positive_events_skipped"] = int(metrics.get("positive_events_skipped", 0)) + 1
+                orders_engine.add_order_notification(
+                    subasta_state,
+                    username,
+                    f"💤 Saltaste el evento ({category or 'turno'}) y cobraste +$25K.",
+                    "reward",
+                )
+
+            subasta_state.setdefault("current_turn_event_choices", {})[username] = None
+            subasta_state.setdefault("current_turn_events", {})[username] = {
+                "id": "pereza_skipped",
+                "category": category or "neutral",
+                "title": "💤 Evento Saltado (Pereza)",
+                "description": "Decidiste no participar en este evento y cobraste +$25K.",
+                "type": "skipped",
+            }
+            player["resolved_turn"] = True
+            orders_engine.evaluate_and_grant_mission_rewards(subasta_state, username)
+            self._advance_after_event_resolution(subasta_state)
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_resolve_order_event":
+            if subasta_state.get("current_stage") not in (3, 7, 11):
+                return True
+            player = subasta_state["players"].get(username)
+            event = subasta_state.get("current_turn_events", {}).get(username)
+            if not player or not event or player.get("resolved_turn") or not event.get("is_order_exclusive"):
+                return True
+
+            ev_type = event.get("type")
+            if ev_type == "order_alquimia_prohibida" and message.get("accept"):
+                idx_a = message.get("pokemon_index_one")
+                idx_b = message.get("pokemon_index_two")
+                pokemon = player.get("pokemon", [])
+                if (
+                    isinstance(idx_a, int) and isinstance(idx_b, int)
+                    and idx_a != idx_b and 0 <= idx_a < len(pokemon) and 0 <= idx_b < len(pokemon)
+                ):
+                    candidates = await asyncio.to_thread(get_fusion_pokemon_from_db)
+                    preview = build_fusion_preview(pokemon[idx_a], pokemon[idx_b], candidates)
+                    chosen = choose_fusion_candidate(preview) if preview.get("pokemon") else None
+                    for index in sorted((idx_a, idx_b), reverse=True):
+                        consumed = pokemon.pop(index)
+                        held_item = consumed.get("item") or consumed.get("held_item")
+                        if held_item:
+                            add_item_to_inventory(player, held_item)
+                    if chosen:
+                        result = await asyncio.to_thread(
+                            poke_api.fetch_pokemon_data,
+                            chosen["name"],
+                            get_year_level_cap(int(subasta_state.get("current_year", 1))),
+                        )
+                        result["acquisition_year"] = int(subasta_state.get("current_year", 1))
+                        result["acquisition_tier"] = chosen["tier"]
+                        result["fusion_types"] = chosen.get("combination")
+                        result["is_fusion"] = True
+                        pokemon.append(result)
+                        p_ord = orders_engine.get_player_order_state(subasta_state, username)
+                        if p_ord and not p_ord.get("chimera_fusion_name"):
+                            p_ord["chimera_fusion_name"] = result.get("name")
+                        orders_engine.add_order_notification(
+                            subasta_state, username, f"💋 Alquimia Prohibida exitosa: nació {result.get('name')}!", "reward"
+                        )
+                    else:
+                        orders_engine.add_order_notification(
+                            subasta_state, username, "💋 Alquimia Prohibida falló: ambos Pokémon se perdieron.", "warning"
+                        )
+                    ok, msg = True, "Pacto de Alquimia Prohibida resuelto."
+                else:
+                    await manager.send_personal(websocket, {"event": "error", "data": {"message": "Selecciona 2 Pokémon distintos para fusionar."}})
+                    return True
+            else:
+                ok, msg = orders_engine.apply_order_exclusive_event(
+                    subasta_state, username, event, payload=message, shop_prices=ITEM_SHOP_PRICES
+                )
+                if not ok:
+                    await manager.send_personal(websocket, {"event": "error", "data": {"message": msg}})
+                    return True
+
+            event["result_message"] = msg
+            player["resolved_turn"] = True
+            orders_engine.evaluate_all_players_missions(subasta_state)
+            self._advance_after_event_resolution(subasta_state)
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_reroll_roulette":
+            # Gula: Re-roll Glotón (devorar el premio de una ruleta y volver a girar gratis 1 vez)
+            player = subasta_state["players"].get(username)
+            p_order = orders_engine.get_player_order_state(subasta_state, username)
+            if not player or not p_order or p_order.get("order_key") != "gula":
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Solo la Orden de Gula dispone del Re-roll Glotón."}})
+                return True
+            pending = p_order.get("pending_roulette_reroll")
+            if not pending:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "No tienes ninguna tirada de ruleta pendiente de re-roll."}})
+                return True
+
+            old_reward = pending["reward_name"]
+            pool = pending["pool"]
+            box_name = pending["box_name"]
+            # Retirar el premio devorado
+            remove_item_from_inventory(player, old_reward)
+            alt_pool = [r for r in pool if r != old_reward] or pool
+            new_reward = random.choice(alt_pool)
+            add_item_to_inventory(player, new_reward)
+            p_order["pending_roulette_reroll"] = None
+
+            orders_engine.add_order_notification(
+                subasta_state, username, f"🍔 Re-roll Glotón: devoraste {old_reward} y obtuviste {new_reward}!", "reward"
+            )
+            save_game_session(session_id, self.key, subasta_state)
+            await manager.send_personal(websocket, {
+                "event": "subasta_mystery_box_result",
+                "data": {
+                    "box_name": f"{box_name} (Re-roll 🍔)",
+                    "store_title": f"TIENDA AÑO {int(subasta_state.get('current_year', 1))}",
+                    "reward": {
+                        "type": "item",
+                        "name": new_reward,
+                        "display": new_reward,
+                    },
+                    "pool": pool,
+                    "can_reroll": False,
+                    "rerolled_from": old_reward,
+                },
+            })
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_fusion_choose_lujuria":
+            # Lujuria: elegir 1 de las 2 combinaciones sorteadas en la fusión
+            player = subasta_state["players"].get(username)
+            if not player:
+                return True
+            pending = player.get("pending_lujuria_fusion")
+            choice_idx = message.get("choice_index")
+            if not pending or not isinstance(choice_idx, int) or not 0 <= choice_idx < len(pending.get("options", [])):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Selección de fusión inválida."}})
+                return True
+
+            chosen = pending["options"][choice_idx]
+            sacrificed_names = pending.get("sacrificed", [])
+            player.pop("pending_lujuria_fusion", None)
+
+            result = await asyncio.to_thread(
+                poke_api.fetch_pokemon_data,
+                chosen["name"],
+                get_year_level_cap(int(subasta_state.get("current_year", 1))),
+            )
+            result["acquisition_year"] = int(subasta_state.get("current_year", 1))
+            result["acquisition_tier"] = chosen["tier"]
+            result["fusion_types"] = chosen.get("combination")
+            result["is_fusion"] = True
+            player.setdefault("pokemon", []).append(result)
+
+            p_order = orders_engine.get_player_order_state(subasta_state, username)
+            if p_order and not p_order.get("chimera_fusion_name"):
+                p_order["chimera_fusion_name"] = result.get("name")
+            orders_engine.evaluate_and_grant_mission_rewards(subasta_state, username)
+
+            save_game_session(session_id, self.key, subasta_state)
+            await manager.send_personal(websocket, {
+                "event": "subasta_fusion_result",
+                "data": {"pokemon": result, "sacrificed": sacrificed_names, "failed": False},
+            })
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
         # ── Acciones de Subasta ──────────────────────────────────────────────
         if action == "subasta_create_pokemon_box":
             player = subasta_state["players"].get(username)
@@ -1655,6 +2102,10 @@ class SubastaPokemonMode(BaseGameMode):
             return True
 
         elif action == "subasta_bid":
+            if (subasta_state.get("orders_system") or {}).get("draft_active"):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Esperando a que todos los jugadores elijan su Orden y Misión secreta."}})
+                return True
+
             bid_amount = int(message.get("bid_amount", 0))
             auction = subasta_state.get("current_auction")
             if not auction or auction.get("finished") or auction.get("winner"):
@@ -1667,6 +2118,11 @@ class SubastaPokemonMode(BaseGameMode):
 
             if auction.get("high_bidder") == username:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "Ya eres el mayor pujador de esta subasta."}})
+                return True
+
+            order_bid_error = orders_engine.validate_order_bid_rules(subasta_state, username, auction, bid_amount)
+            if order_bid_error:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": order_bid_error}})
                 return True
 
             player = subasta_state["players"].get(username)
@@ -1702,6 +2158,7 @@ class SubastaPokemonMode(BaseGameMode):
             if bid_amount < minimum_valid_bid:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": f"La puja debe superar los {format_money_k(auction['current_bid'])} en incrementos de {format_money_k(bid_increment)}."}})
                 return True
+            orders_engine.on_auction_lot_bid_placed(subasta_state, username, auction, bid_amount)
             auction["current_bid"] = bid_amount
             auction["high_bidder"] = username
 
@@ -1743,6 +2200,11 @@ class SubastaPokemonMode(BaseGameMode):
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "No puedes retirarte mientras eres el mayor pujador."}})
                 return True
 
+            order_fold_error = orders_engine.validate_order_fold_rules(subasta_state, username, auction)
+            if order_fold_error:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": order_fold_error}})
+                return True
+
             if username not in auction["folded_players"]:
                 auction["folded_players"].append(username)
 
@@ -1757,20 +2219,39 @@ class SubastaPokemonMode(BaseGameMode):
             return True
 
         elif action == "subasta_buyout":
+            if (subasta_state.get("orders_system") or {}).get("draft_active"):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Esperando a que todos los jugadores elijan su Orden y Misión secreta."}})
+                return True
+
             auction = subasta_state.get("current_auction")
             if not auction or auction.get("finished") or auction.get("winner"):
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "La subasta ya terminó."}})
                 return True
 
-            if username in auction.get("no_touch_players", []):
-                await manager.send_personal(websocket, {"event": "error", "data": {"message": "No puedes apostar en esta ronda por el evento Se Mira Pero NO se Toca."}})
+            if username in auction.get("no_touch_players", []) or username in auction.get("huelga_blocked_players", []):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "No puedes apostar en esta ronda por un efecto activo."}})
                 return True
 
-            buyout_price = auction["buyout_price"]
             player = subasta_state["players"].get(username)
             if not player:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "Fondos insuficientes para compra directa."}})
                 return True
+
+            use_master_ball = bool(message.get("use_master_ball", False))
+            used_master_ball = False
+            if use_master_ball:
+                inv = normalize_item_inventory(player.get("items", {}))
+                if inv.get(orders_data.MASTER_BALL_ITEM, 0) <= 0:
+                    await manager.send_personal(websocket, {"event": "error", "data": {"message": "No tienes ninguna Master Ball disponible."}})
+                    return True
+                remove_item_from_inventory(player, orders_data.MASTER_BALL_ITEM)
+                buyout_price = 0
+                used_master_ball = True
+            else:
+                buyout_price, _ = orders_engine.calculate_player_buyout_price(
+                    subasta_state, username, int(auction["buyout_price"])
+                )
+
             radar_active = (
                 player.get("pokeradar_year") == subasta_state.get("current_year")
                 and bool(player.get("pokeradar_types"))
@@ -1780,14 +2261,20 @@ class SubastaPokemonMode(BaseGameMode):
             if radar_active and not radar_matches:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "El Pokeradar solo te permite comprar Pokémon de los dos tipos elegidos."}})
                 return True
+
+            prev_bidder = auction.get("high_bidder")
+            if prev_bidder and prev_bidder != username:
+                auction["previous_bidder"] = prev_bidder
             auction["current_bid"] = buyout_price
             auction["high_bidder"] = username
             auction["winner"] = username
             auction["finished"] = True
             auction["awaiting_secret_choice"] = True
             auction["pokemon_revealed"] = True
+            auction["was_buyout"] = True
+            auction["used_master_ball"] = used_master_ball
             hint_thresholds = auction.get("hint_thresholds", {})
-            auction["hints"] = poke_api.get_auction_hints(auction["pokemon"], buyout_price, hint_thresholds)
+            auction["hints"] = poke_api.get_auction_hints(auction["pokemon"], max(buyout_price, int(auction["buyout_price"])), hint_thresholds)
 
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
@@ -1816,9 +2303,12 @@ class SubastaPokemonMode(BaseGameMode):
             radar_matches = bool(set(player.get("pokeradar_types") or []).intersection(winning_types))
             pokeradar_discount = radar_active and radar_matches
             debt_active = bool(player.get("a_deuda_active"))
-            cost = calculate_auction_cost(
-                auction["current_bid"], pokeradar_discount, debt_active
-            )
+            if auction.get("used_master_ball"):
+                cost = 0
+            else:
+                cost = calculate_auction_cost(
+                    auction["current_bid"], pokeradar_discount, debt_active
+                )
 
             if keep_secret:
                 secret_cost = math.ceil(cost * 0.1)
@@ -1849,6 +2339,14 @@ class SubastaPokemonMode(BaseGameMode):
             won_pokemon["acquisition_year"] = current_year
             won_pokemon["acquisition_tier"] = auction.get("phase_tier", "normal")
             player["pokemon"].append(won_pokemon)
+            orders_engine.on_auction_lot_won(
+                subasta_state,
+                username,
+                auction,
+                won_pokemon,
+                was_buyout=bool(auction.get("was_buyout")),
+                used_master_ball=bool(auction.get("used_master_ball")),
+            )
             player.pop("no_se_contar_active", None)
             player.pop("a_deuda_active", None)
             if radar_active and radar_matches:
@@ -1891,17 +2389,34 @@ class SubastaPokemonMode(BaseGameMode):
             if player and event and not player.get("resolved_turn"):
                 if event.get("awaiting_confirmation"):
                     return True
-                summary = events_data.apply_event_to_player(player, event)
-                if event.get("type") == "pokemon_blind":
-                    player["blind_auction_year"] = int(subasta_state.get("current_year", 1)) + 1
-                elif event.get("type") == "no_se_contar":
-                    player["no_se_contar_active"] = True
-                elif event.get("type") == "a_deuda":
-                    player["a_deuda_active"] = True
-                elif event.get("type") == "se_mira_no_se_toca":
-                    player["se_mira_no_se_toca_year"] = int(subasta_state.get("current_year", 1)) + 1
-                    player["se_mira_no_se_toca_remaining"] = 2
+                if event.get("is_order_exclusive"):
+                    ok, msg = orders_engine.apply_order_exclusive_event(
+                        subasta_state, username, event, payload=message, shop_prices=ITEM_SHOP_PRICES
+                    )
+                    if not ok:
+                        await manager.send_personal(websocket, {"event": "error", "data": {"message": msg}})
+                        return True
+                    event["result_message"] = msg
+                else:
+                    before_money = int(player.get("money", 0))
+                    summary = events_data.apply_event_to_player(player, event)
+                    earned = max(0, int(player.get("money", 0)) - before_money)
+                    if earned > 0:
+                        p_order = orders_engine.get_player_order_state(subasta_state, username)
+                        if p_order:
+                            m = p_order.setdefault("metrics", {})
+                            m["events_and_farm_earned"] = int(m.get("events_and_farm_earned", 0)) + earned
+                    if event.get("type") == "pokemon_blind":
+                        player["blind_auction_year"] = int(subasta_state.get("current_year", 1)) + 1
+                    elif event.get("type") == "no_se_contar":
+                        player["no_se_contar_active"] = True
+                    elif event.get("type") == "a_deuda":
+                        player["a_deuda_active"] = True
+                    elif event.get("type") == "se_mira_no_se_toca":
+                        player["se_mira_no_se_toca_year"] = int(subasta_state.get("current_year", 1)) + 1
+                        player["se_mira_no_se_toca_remaining"] = 2
                 player["resolved_turn"] = True
+                orders_engine.evaluate_all_players_missions(subasta_state)
 
                 self._advance_after_event_resolution(subasta_state)
 
@@ -2293,6 +2808,35 @@ class SubastaPokemonMode(BaseGameMode):
                 reverse=True
             )
             subasta_state["standings"] = sorted_standings
+
+            # Hooks V2.0: Ira (combats_won y Espíritu de Revancha en farmeo) + Lujuria (Quimera Viviente)
+            match_year = int(subasta_state.get("current_year", 1))
+            if points_one != points_two:
+                winner_u = player_one if points_one > points_two else player_two
+                loser_u = player_two if points_one > points_two else player_one
+                w_ord = orders_engine.get_player_order_state(subasta_state, winner_u)
+                if w_ord and w_ord.get("confirmed"):
+                    w_ord.setdefault("metrics", {})["combats_won"] = int(w_ord.get("metrics", {}).get("combats_won", 0)) + 1
+                l_ord = orders_engine.get_player_order_state(subasta_state, loser_u)
+                if l_ord and l_ord.get("confirmed"):
+                    loser_team = message.get("loser_pokemon_names")
+                    if not isinstance(loser_team, list) or not loser_team:
+                        loser_team = [p.get("name") for p in players[loser_u].get("pokemon", []) if p.get("name")]
+                    l_ord["last_combat_lost_pokemon_names"] = list(loser_team)
+
+            if match_year in (1, 2):
+                for p_u, team_field in ((player_one, "player_one_pokemon"), (player_two, "player_two_pokemon")):
+                    p_ord = orders_engine.get_player_order_state(subasta_state, p_u)
+                    if p_ord and p_ord.get("order_key") == "lujuria":
+                        chimera_name = p_ord.get("chimera_fusion_name")
+                        submitted_team = message.get(team_field)
+                        if not chimera_name:
+                            p_ord["chimera_pvp_failed"] = True
+                        elif isinstance(submitted_team, list) and submitted_team:
+                            if chimera_name not in submitted_team:
+                                p_ord["chimera_pvp_failed"] = True
+
+            orders_engine.evaluate_all_players_missions(subasta_state)
 
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
@@ -2776,6 +3320,55 @@ class SubastaPokemonMode(BaseGameMode):
                 await manager.send_personal(websocket, {"event": "subasta_fusion_preview", "data": preview})
                 return True
 
+            order_key = orders_engine.get_player_order_key(subasta_state, username)
+            if order_key == "lujuria" and len(preview.get("pokemon", [])) >= 2:
+                # Lujuria Pasiva: sortear 2 combinaciones posibles y dejar elegir al jugador
+                option_one = choose_fusion_candidate(preview)
+                option_two = choose_fusion_candidate(preview)
+                # Intentar que las 2 opciones sean distintas si hay pool suficiente
+                for _ in range(5):
+                    if option_two and option_one and option_two.get("name") == option_one.get("name"):
+                        option_two = choose_fusion_candidate(preview)
+                    else:
+                        break
+                options = [opt for opt in (option_one, option_two) if opt]
+                sacrificed_names = [pokemon[first_idx].get("name", "Pokémon"), pokemon[second_idx].get("name", "Pokémon")]
+                for index in sorted((first_idx, second_idx), reverse=True):
+                    consumed = pokemon.pop(index)
+                    held_item = consumed.get("item") or consumed.get("held_item")
+                    if held_item:
+                        add_item_to_inventory(player, held_item)
+                remove_item_from_inventory(player, "DNA Splicers")
+
+                if not options:
+                    save_game_session(session_id, self.key, subasta_state)
+                    await manager.send_personal(websocket, {
+                        "event": "subasta_fusion_result",
+                        "data": {
+                            "pokemon": None,
+                            "sacrificed": sacrificed_names,
+                            "failed": True,
+                            "message": "algo fallo y los dos pokemon fallecieron",
+                        },
+                    })
+                    await self._broadcast_subasta_state(session, manager)
+                    return True
+
+                player["pending_lujuria_fusion"] = {
+                    "options": options,
+                    "sacrificed": sacrificed_names,
+                }
+                save_game_session(session_id, self.key, subasta_state)
+                await manager.send_personal(websocket, {
+                    "event": "subasta_lujuria_fusion_choices",
+                    "data": {
+                        "options": options,
+                        "sacrificed": sacrificed_names,
+                    },
+                })
+                await self._broadcast_subasta_state(session, manager)
+                return True
+
             chosen = choose_fusion_candidate(preview)
             sacrificed_names = [pokemon[first_idx].get("name", "Pokémon"), pokemon[second_idx].get("name", "Pokémon")]
 
@@ -2809,7 +3402,12 @@ class SubastaPokemonMode(BaseGameMode):
             result["acquisition_year"] = int(subasta_state.get("current_year", 1))
             result["acquisition_tier"] = chosen["tier"]
             result["fusion_types"] = chosen.get("combination")
+            result["is_fusion"] = True
             player.setdefault("pokemon", []).append(result)
+            p_ord_f = orders_engine.get_player_order_state(subasta_state, username)
+            if p_ord_f and not p_ord_f.get("chimera_fusion_name"):
+                p_ord_f["chimera_fusion_name"] = result.get("name")
+            orders_engine.evaluate_and_grant_mission_rewards(subasta_state, username)
             save_game_session(session_id, self.key, subasta_state)
             await manager.send_personal(websocket, {
                 "event": "subasta_fusion_result",
@@ -2842,16 +3440,50 @@ class SubastaPokemonMode(BaseGameMode):
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": f"Ese objeto no está disponible en la tienda del Año {current_year}."}})
                 return True
 
-            price = get_player_shop_item_price(player, item_name, current_year)
+            is_roulette = item_name in YEAR_SHOP_ROULETTES
+            p_order = orders_engine.get_player_order_state(subasta_state, username)
+            order_key = orders_engine.get_player_order_key(subasta_state, username)
+            price = get_player_shop_item_price(player, item_name, current_year, subasta_state, username)
+
             if price > 0 and player["money"] < price:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "No tienes suficiente dinero para comprar ese objeto."}})
                 return True
 
-            player["money"] -= price
-            if item_name == "DNA Splicers" and price == 0:
+            # Consumir cupones gratuitos si el precio quedó en $0 por un cupón de Orden
+            used_free_shop_ticket = False
+            used_free_roulette_ticket = False
+            if price == 0 and item_name != "DNA Splicers" and p_order:
+                if is_roulette and int(p_order.get("free_roulette_tickets", 0)) > 0:
+                    p_order["free_roulette_tickets"] = int(p_order["free_roulette_tickets"]) - 1
+                    used_free_roulette_ticket = True
+                elif not is_roulette and int(p_order.get("free_shop_item_tickets", 0)) > 0:
+                    p_order["free_shop_item_tickets"] = int(p_order["free_shop_item_tickets"]) - 1
+                    used_free_shop_ticket = True
+
+            # Gula Pasiva: 20% de probabilidad de que la ruleta no consuma dinero (tirada gratis)
+            gula_free_spin = False
+            if order_key == "gula" and is_roulette and price > 0 and random.random() < orders_data.GULA_FREE_SPIN_CHANCE:
+                gula_free_spin = True
+                actual_paid = 0
+                orders_engine.add_order_notification(
+                    subasta_state, username, f"🍔 ¡Apetito Voraz! Tu tirada de {item_name} salió GRATIS.", "reward"
+                )
+            else:
+                actual_paid = price
+
+            player["money"] -= actual_paid
+            if item_name == "DNA Splicers" and price == 0 and not used_free_shop_ticket:
                 claimed_years = player.setdefault("free_dna_splicers_claimed_years", [])
                 if current_year not in claimed_years:
                     claimed_years.append(current_year)
+
+            # Actualizar métricas de tienda (Avaricia Derrochador, Gula Ludopatía / Acaparador)
+            if p_order and p_order.get("confirmed"):
+                metrics = p_order.setdefault("metrics", {})
+                metrics["shop_spent_total"] = int(metrics.get("shop_spent_total", 0)) + actual_paid
+                metrics["shop_items_bought"] = int(metrics.get("shop_items_bought", 0)) + 1
+                if is_roulette:
+                    metrics["roulettes_spun"] = int(metrics.get("roulettes_spun", 0)) + 1
 
             if item_name in ("Caja Misteriosa I", "Caja Misteriosa 1"):
                 roll = random.random()
@@ -2963,6 +3595,14 @@ class SubastaPokemonMode(BaseGameMode):
                 rewards = YEAR_SHOP_ROULETTES[item_name]
                 chosen_reward = random.choice(rewards)
                 add_item_to_inventory(player, chosen_reward)
+                can_reroll = False
+                if order_key == "gula" and p_order:
+                    p_order["pending_roulette_reroll"] = {
+                        "box_name": item_name,
+                        "reward_name": chosen_reward,
+                        "pool": list(rewards),
+                    }
+                    can_reroll = True
                 await manager.send_personal(websocket, {
                     "event": "subasta_mystery_box_result",
                     "data": {
@@ -2974,6 +3614,8 @@ class SubastaPokemonMode(BaseGameMode):
                             "display": chosen_reward,
                         },
                         "pool": rewards,
+                        "can_reroll": can_reroll,
+                        "free_spin": gula_free_spin or used_free_roulette_ticket,
                     },
                 })
             elif item_name == "Regalo del Primo jeque":
@@ -3007,6 +3649,7 @@ class SubastaPokemonMode(BaseGameMode):
             else:
                 add_item_to_inventory(player, item_name)
 
+            orders_engine.evaluate_and_grant_mission_rewards(subasta_state, username)
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
             return True
@@ -3174,7 +3817,11 @@ class SubastaPokemonMode(BaseGameMode):
         self._generate_turn_events(subasta_state)
 
     def _generate_turn_events(self, subasta_state: dict):
-        """Genera un evento de la categoría programada para cada jugador."""
+        """Genera eventos de la categoría programada para cada jugador.
+
+        En V2.0 (orders_system habilitado), ofrece 3 opciones a elegir por jugador,
+        garantizando el evento exclusivo de su Orden para esa categoría hasta que lo elija una vez.
+        """
         year = subasta_state["current_year"]
         turn = subasta_state.get("current_turn", 1)
         schedules = subasta_state.setdefault("event_category_schedules", {})
@@ -3189,7 +3836,9 @@ class SubastaPokemonMode(BaseGameMode):
             "neutral": 0,
             "negative": 0,
         }
+        orders_enabled = bool((subasta_state.get("orders_system") or {}).get("enabled"))
         current_events = {}
+        current_choices = {}
         for username in subasta_state["players"]:
             schedule = year_schedules.get(username)
             if schedule is None:
@@ -3203,13 +3852,34 @@ class SubastaPokemonMode(BaseGameMode):
                 and bool(player.get("pokeradar_types"))
             )
             excluded_event_types = ["pokeradar"] if pokeradar_active else None
-            current_events[username] = events_data.get_random_event_for_year(
-                year,
-                turn,
-                schedule[turn - 1],
-                excluded_event_types,
-            )
+            category = schedule[turn - 1]
+
+            if orders_enabled:
+                p_order = orders_engine.get_player_order_state(subasta_state, username)
+                exclusive_ev = None
+                if p_order and p_order.get("confirmed") and p_order.get("order_key"):
+                    used_map = p_order.get("exclusive_events_used") or {}
+                    if not used_map.get(category):
+                        exclusive_ev = orders_data.get_order_exclusive_event(p_order["order_key"], category)
+                current_choices[username] = events_data.get_event_choices_for_year(
+                    year,
+                    turn,
+                    category,
+                    excluded_event_types,
+                    order_exclusive_event=exclusive_ev,
+                    count=3,
+                )
+                current_events[username] = None
+            else:
+                current_events[username] = events_data.get_random_event_for_year(
+                    year,
+                    turn,
+                    category,
+                    excluded_event_types,
+                )
+                current_choices[username] = None
         subasta_state["current_turn_events"] = current_events
+        subasta_state["current_turn_event_choices"] = current_choices
 
     def _advance_after_event_resolution(self, subasta_state: dict):
         if not all(p.get("resolved_turn") for p in subasta_state["players"].values()):
@@ -3225,11 +3895,13 @@ class SubastaPokemonMode(BaseGameMode):
     async def _advance_year_from_farming(self, session: dict, subasta_state: dict):
         current_stage = subasta_state.get("current_stage")
         if current_stage == 5:
+            orders_engine.on_year_transition(subasta_state, 1, 2, shop_prices=ITEM_SHOP_PRICES)
             subasta_state["current_year"] = 2
             year_money = subasta_state.get("year_starting_money", {}).get(2, subasta_state.get("starting_money", 1000000))
             for p_info in subasta_state["players"].values():
                 p_info["money"] += year_money
                 evolve_player_pokemon(p_info, 40)
+            orders_engine.evaluate_all_players_missions(subasta_state)
             has_phases = setup_year_auction_phases(subasta_state, 2)
             if has_phases:
                 subasta_state["current_stage"] = 6
@@ -3237,12 +3909,15 @@ class SubastaPokemonMode(BaseGameMode):
             else:
                 self._start_year_events(subasta_state, 7)
         elif current_stage == 9:
+            orders_engine.on_year_transition(subasta_state, 2, 3, shop_prices=ITEM_SHOP_PRICES)
             subasta_state["current_year"] = 3
             year_money = subasta_state.get("year_starting_money", {}).get(3, subasta_state.get("starting_money", 1000000))
             for p_info in subasta_state["players"].values():
                 p_info["money"] += year_money
                 evolve_player_pokemon(p_info, 100)
                 activate_pokeradar_for_year(p_info, 3)
+            # Entrega de Legendarios Nivel 100 en Año 3 a quienes hayan completado su misión
+            orders_engine.evaluate_all_players_missions(subasta_state)
             has_phases = setup_year_auction_phases(subasta_state, 3)
             if has_phases:
                 subasta_state["current_stage"] = 10

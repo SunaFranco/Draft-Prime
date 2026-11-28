@@ -374,6 +374,30 @@ def build_event_category_schedule(year: int, event_counts: dict) -> List[str]:
     return schedule
 
 
+def _hydrate_event(raw_event: dict) -> dict:
+    event = raw_event.copy()
+    if event.get("type") == "pokemon_traffic":
+        event["traffic_amount"] = _generate_traffic_amount()
+    elif event.get("type") == "trash_scavenge":
+        spins = 3
+        granted = []
+        for _ in range(spins):
+            if random.random() < 0.05:
+                granted.append("Leftovers")
+            else:
+                granted.append(random.choice(BERRIES_POOL))
+        event["granted_items"] = granted
+        event["reward_is_random"] = True
+        event["roulette_pool"] = ["Leftovers"] + BERRIES_POOL
+    elif event.get("type") == "tm_booster_pack":
+        event["granted_items"] = random.sample(list(TM_MOVES), min(TM_BOOSTER_PACK_SIZE, len(TM_MOVES)))
+        event["reward_is_random"] = True
+    elif event.get("type") in ("item_grant", "mixed_grant") and not event.get("granted_item"):
+        event["granted_item"] = random.choice(ITEMS_POOL)
+        event["reward_is_random"] = True
+    return event
+
+
 def get_random_event_for_year(
     year: int,
     turn: int = 1,
@@ -398,28 +422,52 @@ def get_random_event_for_year(
     if not category_pool:
         raise ValueError(f"No hay eventos de categoría '{category}' disponibles para el año {year}.")
 
-    event = random.choice(category_pool).copy()
-    if event.get("type") == "pokemon_traffic":
-        event["traffic_amount"] = _generate_traffic_amount()
-    elif event.get("type") == "trash_scavenge":
-        spins = 3
-        granted = []
-        for _ in range(spins):
-            if random.random() < 0.05:
-                granted.append("Leftovers")
-            else:
-                granted.append(random.choice(BERRIES_POOL))
-        event["granted_items"] = granted
-        event["reward_is_random"] = True
-        event["roulette_pool"] = ["Leftovers"] + BERRIES_POOL
-    elif event.get("type") == "tm_booster_pack":
-        event["granted_items"] = random.sample(list(TM_MOVES), min(TM_BOOSTER_PACK_SIZE, len(TM_MOVES)))
-        event["reward_is_random"] = True
-    elif event.get("type") in ("item_grant", "mixed_grant") and not event.get("granted_item"):
-        event["granted_item"] = random.choice(ITEMS_POOL)
-        event["reward_is_random"] = True
+    return _hydrate_event(random.choice(category_pool))
 
-    return event
+
+def get_event_choices_for_year(
+    year: int,
+    turn: int = 1,
+    category: str = "positive",
+    excluded_event_types: Optional[List[str]] = None,
+    order_exclusive_event: Optional[dict] = None,
+    count: int = 3,
+) -> List[dict]:
+    """Genera hasta 3 opciones distintas de eventos de la categoría dada (V2.0).
+
+    Si se provee `order_exclusive_event` (el evento exclusivo de la Orden del jugador
+    que aún no ha sido elegido), se garantiza como una de las 3 opciones.
+    """
+    if year == 1:
+        pool = EVENTS_YEAR_1
+    elif year == 2:
+        pool = EVENTS_YEAR_2
+    else:
+        pool = EVENTS_YEAR_3
+
+    excluded_types = set(excluded_event_types or [])
+    category_pool = [
+        candidate
+        for candidate in pool
+        if candidate.get("category") == category
+        and candidate.get("type") not in excluded_types
+    ]
+    if not category_pool and not order_exclusive_event:
+        raise ValueError(f"No hay eventos de categoría '{category}' disponibles para el año {year}.")
+
+    choices: List[dict] = []
+    generic_needed = count
+    if order_exclusive_event:
+        choices.append(_hydrate_event(order_exclusive_event))
+        generic_needed = max(0, count - 1)
+
+    if category_pool and generic_needed > 0:
+        sample_size = min(generic_needed, len(category_pool))
+        sampled = random.sample(category_pool, sample_size)
+        for ev in sampled:
+            choices.append(_hydrate_event(ev))
+
+    return choices
 
 
 def _generate_traffic_amount() -> int:

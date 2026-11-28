@@ -7,6 +7,12 @@ import { showScreen } from "../../js/core/ui.js";
 import { getMoveTextEs, getAbilityTextEs } from "../../js/showdown_text_es.js";
 import { openPveTeamBuilderModal } from "./subasta_pve_team_builder.js";
 import {
+  renderOrderDraftModal,
+  renderOrderHudBanner,
+  renderLujuriaFusionChoiceModal,
+  attachOrderUiListeners,
+} from "./subasta_orders_ui.js";
+import {
   renderConfigForm,
   readConfigForm,
   renderAuctionView,
@@ -60,20 +66,22 @@ function wait(milliseconds) {
 const ROULETTE_SPIN_DURATION_MS = 3000;
 const ROULETTE_RESULT_PAUSE_MS = 800;
 
-async function playMysteryBoxRoulette(boxData, onComplete) {
+async function playMysteryBoxRoulette(boxData, onComplete, onReroll = null) {
   const overlay = document.createElement("div");
   overlay.className = "event-roulette-overlay";
+  const canReroll = Boolean(boxData.can_reroll && typeof onReroll === "function");
   overlay.innerHTML = `
     <div class="event-roulette-modal">
-      <div class="event-roulette-kicker">🎁 ${boxData.store_title || "TIENDA DEL PRIMER AÑO"}</div>
+      <div class="event-roulette-kicker">🎁 ${boxData.store_title || "TIENDA DEL PRIMER AÑO"}${boxData.free_spin ? " · 🍔 ¡TIRADA GRATIS!" : ""}</div>
       <h2>${boxData.box_name || "Caja Misteriosa"}</h2>
       <div class="event-roulette-stage">
         <div class="event-roulette-pointer">▼</div>
         <div class="event-roulette-window"><div class="event-roulette-strip"></div></div>
       </div>
       <p class="event-roulette-status">La suerte está girando...</p>
-      <div class="event-roulette-actions" style="margin-top: 1.25rem; display: none;">
+      <div class="event-roulette-actions" style="margin-top: 1.25rem; display: none; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
         <button type="button" class="btn btn-primary btn-large btn-roulette-close">¡Genial!</button>
+        ${canReroll ? `<button type="button" class="btn btn-warning btn-large btn-roulette-reroll">🍔 Re-roll Glotón (Gratis)</button>` : ""}
       </div>
     </div>
   `;
@@ -119,7 +127,7 @@ async function playMysteryBoxRoulette(boxData, onComplete) {
   }
 
   status.innerHTML = `<span style="color: var(--accent-gold); font-size: 1.1rem; font-weight: bold;">Has obtenido: ${reward.display || rouletteItemName(reward)}</span>`;
-  actionsEl.style.display = "block";
+  actionsEl.style.display = "flex";
 
   const closeOverlay = () => {
     overlay.remove();
@@ -127,6 +135,14 @@ async function playMysteryBoxRoulette(boxData, onComplete) {
   };
 
   closeBtn.addEventListener("click", closeOverlay);
+  const rerollBtn = overlay.querySelector(".btn-roulette-reroll");
+  if (rerollBtn && typeof onReroll === "function") {
+    rerollBtn.addEventListener("click", () => {
+      rerollBtn.disabled = true;
+      overlay.remove();
+      onReroll();
+    });
+  }
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) closeOverlay();
   });
@@ -352,9 +368,18 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       return true;
     }
     if (event === "subasta_mystery_box_result") {
-      playMysteryBoxRoulette(data, () => {
-        this._isRouletteSpinning = false;
-      });
+      playMysteryBoxRoulette(
+        data,
+        () => {
+          this._isRouletteSpinning = false;
+        },
+        data.can_reroll
+          ? () => {
+              this._isRouletteSpinning = true;
+              context.sessionClient.send({ action: "subasta_reroll_roulette" });
+            }
+          : null
+      );
       return true;
     }
     if (event === "error") {
@@ -527,7 +552,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       this._pokemonMoveUiStates,
       this._selectedPokemonIndex
     );
-    draftContainer.innerHTML = balanceHtml + html + "<br/>" + inventoryHtml;
+    const orderHudHtml = renderOrderHudBanner(state);
+    const orderDraftModalHtml = renderOrderDraftModal(state);
+    const lujuriaChoiceModalHtml = renderLujuriaFusionChoiceModal(state);
+    draftContainer.innerHTML = orderHudHtml + balanceHtml + html + "<br/>" + inventoryHtml + orderDraftModalHtml + lujuriaChoiceModalHtml;
     if (this._lastFusionResult) {
       this.renderFusionResult(this._lastFusionResult);
     } else if (this._lastFusionFailureMessage) {
@@ -557,6 +585,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
 
   attachEventListeners(state, sessionClient, isHost) {
     this.startRevealCountdown(state);
+    attachOrderUiListeners(document.getElementById("screen-draft"), state, sessionClient);
 
     const stage = Number(state.stage || 0);
     if ([5, 9].includes(stage)) {

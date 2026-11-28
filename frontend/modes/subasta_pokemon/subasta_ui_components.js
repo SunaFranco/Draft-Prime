@@ -3,6 +3,7 @@
  */
 
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
+import { renderTurnEventChoicesView, renderOrderExclusiveEventControls } from "./subasta_orders_ui.js";
 
 const POKEMON_TYPES = [
   "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison",
@@ -780,7 +781,8 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
             <div class="btn-group">
               ${!isHighBidder ? `
-                <button id="btn-buyout" class="btn btn-warning" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>⚡ Compra Directa ($${formatMoneyCompact(getEffectiveAuctionCost(auction.buyout_price || 5000))}${pokeradarDiscount ? " con Pokeradar" : ""}${aDeudaActive ? " con A Deuda" : ""})</button>
+                <button id="btn-buyout" class="btn btn-warning" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>⚡ Compra Directa ($${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}${auction.my_buyout_note ? ` · ${escapeHtml(auction.my_buyout_note)}` : ""}${pokeradarDiscount ? " con Pokeradar" : ""}${aDeudaActive ? " con A Deuda" : ""})</button>
+                ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>🟣 Usar Master Ball (Compra Directa GRATIS)</button>` : ""}
               ` : ""}
               <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : isHighBidder ? "🔒 Mayor Pujador" : "🚪 Retirarse"}</button>
             </div>
@@ -797,6 +799,16 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
   const turnEvent = data.current_turn_event || {};
   const myData = data.my_data || {};
   const isResolved = myData.resolved_turn;
+
+  // V2.0: Si el jugador tiene 3 opciones de evento pendientes de elegir, mostrar pantalla de selección 1-de-3
+  if (!isResolved && Array.isArray(data.current_turn_event_choices) && data.current_turn_event_choices.length > 0) {
+    const choicesHtml = renderTurnEventChoicesView(data, sessionClient);
+    const hostBar = isHost
+      ? `<div class="host-stage-bar"><button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Saltar/Avanzar Etapa (Host)</button></div>`
+      : "";
+    return choicesHtml + hostBar;
+  }
+
   const isAwaitingResultConfirmation = turnEvent.awaiting_confirmation === true;
   const pokemonList = myData.pokemon || [];
   const natureNames = Object.keys(NATURE_EFFECTS);
@@ -943,10 +955,14 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
               <button id="btn-pokeradar-accept" class="btn btn-primary btn-large">📡 Activar Pokeradar</button>
             </div>
           </div>
+        ` : turnEvent.is_order_exclusive ? `
+          ${renderOrderExclusiveEventControls(data, sessionClient)}
         ` : isItemReward ? `
           <button id="btn-resolve-event" class="btn btn-primary btn-large">🎰 Girar la ruleta</button>
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Pasiva Pereza: Saltar Evento (+$25K)</button>` : ""}
         ` : `
           <button id="btn-resolve-event" class="btn btn-primary btn-large">✨ Resolver Evento</button>
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Pasiva Pereza: Saltar Evento (+$25K)</button>` : ""}
         `}
       </div>
 
@@ -1235,15 +1251,27 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
   const currentYear = Number(data.current_year || 1);
   const claimedFreeYears = (myData.free_dna_splicers_claimed_years || []).map(Number);
   const isFreeDnaAvailable = !claimedFreeYears.includes(currentYear);
+  const serverShopPrices = data.my_shop_prices || {};
   const currentShopItems = (shopCatalogByYear[currentYear] || shopCatalogByYear[1]).map((item) => {
+    const customPrice = Object.prototype.hasOwnProperty.call(serverShopPrices, item.name)
+      ? Number(serverShopPrices[item.name])
+      : null;
     if (item.name === "DNA Splicers") {
+      const effectivePrice = customPrice !== null ? customPrice : (isFreeDnaAvailable ? 0 : 50000);
       return {
         ...item,
-        price: isFreeDnaAvailable ? 0 : 50000,
-        isFree: isFreeDnaAvailable,
-        description: isFreeDnaAvailable
+        price: effectivePrice,
+        isFree: effectivePrice === 0,
+        description: effectivePrice === 0
           ? "¡1 gratis por año! Fusiona dos Pokémon durante la preparación de Showdown."
-          : item.description,
+          : (effectivePrice < 50000 ? "💋 Descuento de Lujuria (-50%) aplicado." : item.description),
+      };
+    }
+    if (customPrice !== null) {
+      return {
+        ...item,
+        price: customPrice,
+        isFree: customPrice === 0,
       };
     }
     return item;
