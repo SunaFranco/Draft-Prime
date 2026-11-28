@@ -2005,15 +2005,130 @@ export const FARMING_ZONES_CONFIG = {
   },
 };
 
-export function getFarmingAffinity(pokemon, zoneKey) {
+function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedCount, orders) {
+  const rivalZones = Array.isArray(farming?.marked_rival_zones) ? farming.marked_rival_zones : [];
+  const markedRival = orders?.marked_rival || "tu rival";
+
+  if (orderKey === "soberbia" && zoneKey === "templo") {
+    return {
+      displayName: "Templo del Ego",
+      isBuffed: true,
+      buffBadge: "👑 ZONA MEJORADA · +1 Afinidad Garantizada",
+      buffColor: "#10b981",
+    };
+  }
+  if (orderKey === "avaricia" && zoneKey === "casino") {
+    return {
+      displayName: "Casino de la Codicia",
+      isBuffed: true,
+      buffBadge: "💰 ZONA MEJORADA · +25% Dinero Extra",
+      buffColor: "#f59e0b",
+    };
+  }
+  if (orderKey === "envidia" && rivalZones.includes(zoneKey)) {
+    return {
+      displayName: `${baseZone.name} (Espiada)`,
+      isBuffed: true,
+      buffBadge: `🎭 ZONA MEJORADA · +15% Éxito (Rival ${markedRival} aquí)`,
+      buffColor: "#a855f7",
+    };
+  }
+  if (orderKey === "lujuria" && assignedCount >= 2) {
+    return {
+      displayName: `${baseZone.name} del Deseo`,
+      isBuffed: true,
+      buffBadge: assignedCount >= 3
+        ? "💋 TRÍO APASIONADO · +10% Éxito Mutuo"
+        : "💋 ZONA MEJORADA · +10% Éxito Mutuo (Pareja)",
+      buffColor: "#ec4899",
+    };
+  }
+  if (orderKey === "gula" && zoneKey !== "casino") {
+    return {
+      displayName: `${baseZone.name} del Festín`,
+      isBuffed: true,
+      buffBadge: "🍔 ZONA MEJORADA · 30% Doble Ración (Botín x2)",
+      buffColor: "#f97316",
+    };
+  }
+  return {
+    displayName: baseZone.name,
+    isBuffed: false,
+    buffBadge: "",
+    buffColor: baseZone.color,
+  };
+}
+
+export function getFarmingAffinity(pokemon, zoneKey, orderContext = null) {
   const zone = FARMING_ZONES_CONFIG[zoneKey];
-  if (!zone || !pokemon) return { count: 0, pct: "40%", label: "40%", badgeClass: "none" };
+  if (!zone || !pokemon) return { count: 0, pct: "40%", label: "40%", badgeClass: "none", isBuffed: false };
   const pokeTypes = (pokemon.types || []).map((t) => String(t).trim().toLowerCase());
   const matches = pokeTypes.filter((t) => zone.rawTypes.includes(t));
-  const count = matches.length;
-  if (count >= 2) return { count: 2, pct: "100%", label: "⭐⭐ Doble Afinidad (100%)", badgeClass: "double" };
-  if (count === 1) return { count: 1, pct: "75%", label: "⭐ Afín (75%)", badgeClass: "single" };
-  return { count: 0, pct: "40%", label: "40%", badgeClass: "none" };
+  let count = matches.length;
+  let chance = count >= 2 ? 100 : count === 1 ? 75 : 40;
+  let isBuffed = false;
+  const buffTags = [];
+
+  if (orderContext && orderContext.orderKey) {
+    const { orderKey, zonePokeCount = 0, rivalZones = [], lostPokeNames = [] } = orderContext;
+
+    // Soberbia: +1 afinidad garantizada en el Templo del Ego
+    if (orderKey === "soberbia" && zoneKey === "templo") {
+      const nextCount = Math.min(2, count + 1);
+      if (nextCount > count) {
+        count = nextCount;
+        chance = count >= 2 ? 100 : 75;
+        isBuffed = true;
+        buffTags.push("👑 Ego +1");
+      }
+    }
+    // Envidia: +15% si farmeas en la misma zona que tu Rival Marcado
+    if (orderKey === "envidia" && rivalZones.includes(zoneKey)) {
+      chance = Math.min(100, chance + 15);
+      isBuffed = true;
+      buffTags.push("🎭 +15%");
+    }
+    // Ira: +25% si participó en el último combate perdido
+    if (orderKey === "ira" && lostPokeNames.includes(String(pokemon.name || "").toLowerCase())) {
+      chance = Math.min(100, chance + 25);
+      isBuffed = true;
+      buffTags.push("💥 +25%");
+    }
+    // Lujuria: +10% si hay 2+ Pokémon asignados en esta zona
+    if (orderKey === "lujuria" && zonePokeCount >= 2) {
+      chance = Math.min(100, chance + 10);
+      isBuffed = true;
+      buffTags.push("💋 +10%");
+    }
+  }
+
+  const tagSuffix = buffTags.length ? ` · ${buffTags.join(" ")}` : "";
+  const pct = `${chance}%`;
+  if (chance >= 100 || count >= 2) {
+    return {
+      count: Math.max(count, 2),
+      pct,
+      label: isBuffed ? `⚡⭐⭐ (${pct}${tagSuffix})` : `⭐⭐ Doble Afinidad (${pct})`,
+      badgeClass: isBuffed ? "buffed" : "double",
+      isBuffed,
+    };
+  }
+  if (count === 1 || chance >= 75) {
+    return {
+      count: Math.max(count, 1),
+      pct,
+      label: isBuffed ? `⚡⭐ Afín (${pct}${tagSuffix})` : `⭐ Afín (${pct})`,
+      badgeClass: isBuffed ? "buffed" : "single",
+      isBuffed,
+    };
+  }
+  return {
+    count: 0,
+    pct,
+    label: isBuffed ? `⚡ ${pct}${tagSuffix}` : pct,
+    badgeClass: isBuffed ? "buffed" : "none",
+    isBuffed,
+  };
 }
 
 export function renderFarmingView(data, sessionClient, isHost) {
@@ -2025,6 +2140,10 @@ export function renderFarmingView(data, sessionClient, isHost) {
   const isConfirmed = Boolean(farming.is_confirmed);
   const confirmedPlayers = farming.confirmed_players || [];
   const totalPlayers = Object.keys(data.all_players || {}).length || (data.connected_players || []).length || 1;
+  const orders = data.orders || {};
+  const orderKey = orders.confirmed && orders.order ? orders.order.key : null;
+  const rivalZones = Array.isArray(farming.marked_rival_zones) ? farming.marked_rival_zones : [];
+  const lostPokeNames = (orders.last_combat_lost_pokemon_names || []).map((n) => String(n).toLowerCase());
 
   if (status === "revealing") {
     const results = farming.my_results || [];
@@ -2035,7 +2154,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
         <div class="farming-header">
           <div class="farming-header-left">
             <h2>🎁 Resultados de las Expediciones</h2>
-            <p class="text-muted">Descubre qué trajeron tus Pokémon de cada zona.</p>
+            <p class="text-muted">Descubre qué trajeron tus Pokémon de cada zona.${orderKey === "gula" ? ' <strong>🍔 Pasiva de Gula:</strong> cada objeto exitoso tiene 30% de duplicarse (Doble Ración x2).' : ""}</p>
           </div>
           <div class="farming-header-actions">
             ${results.length ? '<button type="button" class="btn btn-warning" id="btn-reveal-all-rewards">✨ Revelar Todos</button>' : ''}
@@ -2058,23 +2177,33 @@ export function renderFarmingView(data, sessionClient, isHost) {
                   <th>Pokémon</th>
                   <th>Zona</th>
                   <th>Afinidad</th>
-                  <th style="min-width: 170px;">Recompensa</th>
+                  <th style="min-width: 210px;">Recompensa</th>
                 </tr>
               </thead>
               <tbody>
                 ${results.map((r, i) => {
-                  const zone = FARMING_ZONES_CONFIG[r.zone_key] || { name: r.zone_name, icon: "📍" };
+                  const baseZone = FARMING_ZONES_CONFIG[r.zone_key] || { name: r.zone_name, icon: r.zone_key?.startsWith("siesta") ? "💤" : "📍", color: "#8b5cf6" };
+                  const zoneMeta = FARMING_ZONES_CONFIG[r.zone_key]
+                    ? getOrderFarmingZoneMeta(r.zone_key, baseZone, orderKey, farming, (myAssignments[r.zone_key] || []).length, orders)
+                    : { displayName: r.zone_name, isBuffed: r.zone_key?.startsWith("siesta") };
                   const poke = myPokemon[r.pokemon_index] || { name: r.pokemon_name, id: r.pokemon_id, types: r.pokemon_types };
-                  const affClass = r.affinity_count >= 2 ? "double" : r.affinity_count === 1 ? "single" : "none";
-                  const affLabel = r.affinity_count >= 2 ? "⭐⭐ Doble (100%)" : r.affinity_count === 1 ? "⭐ Afín (75%)" : "40%";
+                  const hasOrderBuff = Array.isArray(r.order_notes) && r.order_notes.length > 0;
+                  const affClass = hasOrderBuff ? "buffed" : r.affinity_count >= 2 ? "double" : r.affinity_count === 1 ? "single" : "none";
+                  const chanceText = r.success_chance ? `${r.success_chance}%` : (r.affinity_count >= 2 ? "100%" : r.affinity_count === 1 ? "75%" : "40%");
+                  const affLabel = r.affinity_count >= 2
+                    ? `${hasOrderBuff ? "⚡" : ""}⭐⭐ (${chanceText})`
+                    : r.affinity_count === 1
+                      ? `${hasOrderBuff ? "⚡" : ""}⭐ Afín (${chanceText})`
+                      : `${hasOrderBuff ? "⚡ " : ""}${chanceText}`;
                   const isItem = r.reward_category === "item";
-                  const itemSprite = isItem ? buildItemSpriteUrl(r.reward) : "";
+                  const cleanItemName = r.item_name || String(r.reward || "").replace(/\s*\(x2\s*🍔\)\s*$/, "").trim();
+                  const itemSprite = isItem ? buildItemSpriteUrl(cleanItemName) : "";
 
                   return `
                     <tr class="farming-result-row">
                       <td class="farming-td-poke">
                         <div class="farming-result-poke" title="${escapeHtml(r.pokemon_name)}">
-                          ${buildPokemonSpriteMarkup(poke, poke.name)}
+                          ${r.pokemon_index >= 0 ? buildPokemonSpriteMarkup(poke, poke.name) : '<span style="font-size:1.6rem;">💤</span>'}
                           <div class="farming-result-poke-info">
                             <strong>${escapeHtml(r.pokemon_name)}</strong>
                             <div class="farming-mini-types">
@@ -2084,7 +2213,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
                         </div>
                       </td>
                       <td class="farming-td-zone">
-                        <span class="farming-zone-pill zone-${r.zone_key}">${zone.icon} ${escapeHtml(r.zone_name)}</span>
+                        <span class="farming-zone-pill zone-${r.zone_key} ${zoneMeta.isBuffed ? "is-order-buffed-pill" : ""}">${baseZone.icon} ${escapeHtml(zoneMeta.displayName)}</span>
                       </td>
                       <td>
                         <span class="farming-badge farming-badge--${affClass}">${affLabel}</span>
@@ -2093,6 +2222,10 @@ export function renderFarmingView(data, sessionClient, isHost) {
                         <div class="farming-reward-slot" data-index="${i}">
                           <button type="button" class="btn-reveal-reward"
                             data-reward-text="${escapeHtml(r.reward)}"
+                            data-item-name="${escapeHtml(cleanItemName)}"
+                            data-doubled="${r.doubled ? "1" : "0"}"
+                            data-is-gula="${orderKey === "gula" ? "1" : "0"}"
+                            data-order-notes="${escapeHtml((r.order_notes || []).join(" · "))}"
                             data-success="${r.success ? "1" : "0"}"
                             data-category="${escapeHtml(r.reward_category)}"
                             data-sprite="${escapeHtml(itemSprite)}">
@@ -2116,6 +2249,24 @@ export function renderFarmingView(data, sessionClient, isHost) {
   Object.values(myAssignments).forEach((indices) => {
     (indices || []).forEach((idx) => assignedPokemonIndices.add(idx));
   });
+
+  // Banner informativo en vivo para Pereza (Siesta Remunerada / Pereza Total)
+  let perezaBannerHtml = "";
+  if (orderKey === "pereza" && myPokemon.length > 0) {
+    const restingCount = Math.max(0, myPokemon.length - assignedPokemonIndices.size);
+    const restCash = restingCount * 25000;
+    const farmYear = Number(farming.year || data.current_year || 1);
+    const totalBonus = farmYear === 1 ? 50000 : farmYear === 2 ? 100000 : 150000;
+    const isTotalLaziness = assignedPokemonIndices.size === 0;
+    perezaBannerHtml = `
+      <div class="farming-pereza-banner ${isTotalLaziness ? "is-total-laziness" : ""}">
+        <span>💤 <strong>Siesta Remunerada (Pereza):</strong> <strong>${restingCount}</strong> Pokémon descansando = <strong>+$${formatMoneyCompact(restCash)}</strong></span>
+        ${isTotalLaziness
+          ? `<span class="farming-pereza-total-chip">🌟 ¡PEREZA TOTAL ACTIVA! +$${formatMoneyCompact(totalBonus)} extra (Total: +$${formatMoneyCompact(restCash + totalBonus)})</span>`
+          : `<span class="text-muted">Deja a todos descansando (0 asignados) para activar el Bono Pereza Total (+$${formatMoneyCompact(totalBonus)})</span>`}
+      </div>
+    `;
+  }
 
   return `
     <div class="card farming-card farming-planning-view">
@@ -2144,6 +2295,8 @@ export function renderFarmingView(data, sessionClient, isHost) {
         </div>
       </div>
 
+      ${perezaBannerHtml}
+
       <div class="farming-layout">
         <!-- Bandeja de Pokémon del jugador -->
         <aside class="farming-tray-panel" aria-label="Tus Pokémon disponibles">
@@ -2163,16 +2316,20 @@ export function renderFarmingView(data, sessionClient, isHost) {
                   }
                 }
               }
-              const assignedZone = assignedZoneKey ? FARMING_ZONES_CONFIG[assignedZoneKey] : null;
+              const assignedBaseZone = assignedZoneKey ? FARMING_ZONES_CONFIG[assignedZoneKey] : null;
+              const assignedZoneMeta = assignedBaseZone
+                ? getOrderFarmingZoneMeta(assignedZoneKey, assignedBaseZone, orderKey, farming, (myAssignments[assignedZoneKey] || []).length, orders)
+                : null;
+              const hasIraRevenge = orderKey === "ira" && lostPokeNames.includes(String(poke.name || "").toLowerCase());
 
               return `
-                <div class="farming-poke-item${isAssigned ? " is-assigned" : ""}"
+                <div class="farming-poke-item${isAssigned ? " is-assigned" : ""}${hasIraRevenge ? " is-ira-revenge" : ""}"
                   data-poke-idx="${idx}"
                   data-is-assigned="${isAssigned ? "1" : "0"}"
                   data-assigned-zone="${assignedZoneKey || ""}"
                   role="button"
                   tabindex="0"
-                  aria-label="${escapeHtml(poke.name)} ${isAssigned ? `(En ${assignedZone?.name || ""})` : ""}"
+                  aria-label="${escapeHtml(poke.name)} ${isAssigned ? `(En ${assignedZoneMeta?.displayName || ""})` : ""}"
                   title="${escapeHtml(poke.name)}: ${(poke.types || []).join("/")}">
                   <div class="farming-poke-sprite">
                     ${buildPokemonSpriteMarkup(poke, poke.name)}
@@ -2182,8 +2339,9 @@ export function renderFarmingView(data, sessionClient, isHost) {
                     <div class="farming-mini-types">
                       ${(poke.types || []).map((t) => `<span class="farming-type-tag type-${String(t).toLowerCase()}">${escapeHtml(t)}</span>`).join("")}
                     </div>
-                    ${assignedZone ? `
-                      <span class="farming-assigned-tag">${assignedZone.icon} ${escapeHtml(assignedZone.name)}</span>
+                    ${hasIraRevenge ? `<span class="farming-ira-tag">💥 Revancha (+25%)</span>` : ""}
+                    ${assignedBaseZone ? `
+                      <span class="farming-assigned-tag">${assignedBaseZone.icon} ${escapeHtml(assignedZoneMeta.displayName)}</span>
                     ` : ""}
                   </div>
                 </div>
@@ -2197,13 +2355,15 @@ export function renderFarmingView(data, sessionClient, isHost) {
           <div class="farming-map-grid">
             ${Object.entries(FARMING_ZONES_CONFIG).map(([zoneKey, zone]) => {
               const assignedToZone = myAssignments[zoneKey] || [];
+              const zoneMeta = getOrderFarmingZoneMeta(zoneKey, zone, orderKey, farming, assignedToZone.length, orders);
 
               return `
-                <div class="farming-zone-card zone-${zoneKey}" data-zone-key="${zoneKey}">
-                  <div class="farming-zone-header" style="border-top-color: ${zone.color};">
+                <div class="farming-zone-card zone-${zoneKey}${zoneMeta.isBuffed ? " is-order-buffed" : ""}" data-zone-key="${zoneKey}" style="${zoneMeta.isBuffed ? `--zone-buff-color: ${zoneMeta.buffColor};` : ""}">
+                  <div class="farming-zone-header" style="border-top-color: ${zoneMeta.isBuffed ? zoneMeta.buffColor : zone.color};">
+                    ${zoneMeta.isBuffed ? `<div class="farming-zone-buff-badge">${escapeHtml(zoneMeta.buffBadge)}</div>` : ""}
                     <div class="farming-zone-title-row">
                       <span class="farming-zone-icon">${zone.icon}</span>
-                      <h4 class="farming-zone-name">${escapeHtml(zone.name)}</h4>
+                      <h4 class="farming-zone-name">${escapeHtml(zoneMeta.displayName)}</h4>
                       <span class="farming-zone-counter">(${assignedToZone.length}/3)</span>
                     </div>
                     <p class="farming-zone-desc">${escapeHtml(zone.description)}</p>
@@ -2218,7 +2378,14 @@ export function renderFarmingView(data, sessionClient, isHost) {
                       const pokeIdx = assignedToZone[slotIdx];
                       const hasPoke = pokeIdx !== undefined && myPokemon[pokeIdx];
                       const poke = hasPoke ? myPokemon[pokeIdx] : null;
-                      const affinity = hasPoke ? getFarmingAffinity(poke, zoneKey) : null;
+                      const affinity = hasPoke
+                        ? getFarmingAffinity(poke, zoneKey, {
+                            orderKey,
+                            zonePokeCount: assignedToZone.length,
+                            rivalZones,
+                            lostPokeNames,
+                          })
+                        : null;
 
                       if (!hasPoke) {
                         return `

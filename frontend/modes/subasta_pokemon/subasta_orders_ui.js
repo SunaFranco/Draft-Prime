@@ -396,6 +396,24 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
     `;
   }
 
+  // Gula Neutral: Todo o Nada en el Bufé (Ruleta visual de alto riesgo)
+  if (evType === "order_bufe_gambling") {
+    return `
+      <div class="order-event-controls">
+        <div class="order-spy-pills" style="justify-content: center; margin-bottom: 0.5rem;">
+          <span class="order-spy-pill" style="border-color: rgba(239,68,68,0.5); color: #fca5a5;">35% 🤢 Empacho (-$50K)</span>
+          <span class="order-spy-pill" style="border-color: rgba(245,158,11,0.5); color: #fde68a;">25% 💰 +$150K</span>
+          <span class="order-spy-pill" style="border-color: rgba(168,85,247,0.5); color: #d8b4fe;">20% 🟣 Master Ball</span>
+          <span class="order-spy-pill" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">20% 🍎 Leftovers</span>
+        </div>
+        <button type="button" id="btn-resolve-order-event" class="btn btn-warning btn-large" data-mode="simple">
+          🎰 Girar la Ruleta del Bufé
+        </button>
+        ${perezaSkipBtn}
+      </div>
+    `;
+  }
+
   // Evento exclusivo directo (confirmación simple)
   return `
     <div class="order-event-controls">

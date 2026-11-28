@@ -571,6 +571,8 @@ def resolve_farming_phase(subasta_state: dict):
                 is_success = random.random() < success_chance
 
                 reward_name = "Sin recompensa"
+                raw_item_name = ""
+                quantity = 0
                 amount = 0
                 reward_category = "none"
                 doubled = False
@@ -594,16 +596,19 @@ def resolve_farming_phase(subasta_state: dict):
                     else:
                         items_pool = zone_items.get(zone_key) or []
                         if items_pool:
-                            reward_name = random.choice(items_pool)
-                            add_item_to_inventory(player, reward_name, 1)
+                            raw_item_name = random.choice(items_pool)
+                            reward_name = raw_item_name
+                            quantity = 1
+                            add_item_to_inventory(player, raw_item_name, 1)
                             reward_category = "item"
                             if metrics is not None:
                                 metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
                             # Gula: 30% probabilidad de duplicar el botín (Doble Ración)
                             if order_key == "gula" and random.random() < orders_data.GULA_DOUBLE_LOOT_CHANCE:
-                                add_item_to_inventory(player, reward_name, 1)
+                                add_item_to_inventory(player, raw_item_name, 1)
                                 doubled = True
-                                reward_name = f"{reward_name} (x2 🍔)"
+                                quantity = 2
+                                reward_name = f"{raw_item_name} (x2 🍔)"
                                 order_notes.append("🍔 Gula (Doble Ración x2)")
                                 if metrics is not None:
                                     metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
@@ -616,8 +621,11 @@ def resolve_farming_phase(subasta_state: dict):
                     "zone_key": zone_key,
                     "zone_name": FARMING_ZONES[zone_key]["name"],
                     "affinity_count": affinity_count,
+                    "success_chance": int(round(success_chance * 100)),
                     "success": is_success,
                     "reward": reward_name,
+                    "item_name": raw_item_name,
+                    "quantity": quantity,
                     "reward_category": reward_category,
                     "amount": amount,
                     "doubled": doubled,
@@ -1469,6 +1477,10 @@ class SubastaPokemonMode(BaseGameMode):
         raw_farming = subasta_state.get("farming_phase")
         if raw_farming:
             farming_status = raw_farming.get("status", "planning")
+            marked_rival_zones = []
+            if my_order_key == "envidia" and marked_rival:
+                rival_assign = raw_farming.get("assignments", {}).get(marked_rival, {})
+                marked_rival_zones = [zk for zk, pokes in rival_assign.items() if pokes]
             farming_client = {
                 "year": raw_farming.get("year", 1),
                 "status": farming_status,
@@ -1476,6 +1488,7 @@ class SubastaPokemonMode(BaseGameMode):
                 "is_confirmed": username in raw_farming.get("confirmed", []),
                 "my_assignments": raw_farming.get("assignments", {}).get(username, {}),
                 "my_results": raw_farming.get("results", {}).get(username, []) if farming_status == "revealing" else [],
+                "marked_rival_zones": marked_rival_zones,
             }
 
         raw_session_players = session.get("players", [])
@@ -1933,10 +1946,16 @@ class SubastaPokemonMode(BaseGameMode):
                     return True
 
             event["result_message"] = msg
+            roulette_payload = event.get("roulette_data")
             player["resolved_turn"] = True
             orders_engine.evaluate_all_players_missions(subasta_state)
             self._advance_after_event_resolution(subasta_state)
             save_game_session(session_id, self.key, subasta_state)
+            if roulette_payload:
+                await manager.send_personal(websocket, {
+                    "event": "subasta_mystery_box_result",
+                    "data": roulette_payload,
+                })
             await self._broadcast_subasta_state(session, manager)
             return True
 
@@ -2397,6 +2416,11 @@ class SubastaPokemonMode(BaseGameMode):
                         await manager.send_personal(websocket, {"event": "error", "data": {"message": msg}})
                         return True
                     event["result_message"] = msg
+                    if event.get("roulette_data"):
+                        await manager.send_personal(websocket, {
+                            "event": "subasta_mystery_box_result",
+                            "data": event["roulette_data"],
+                        })
                 else:
                     before_money = int(player.get("money", 0))
                     summary = events_data.apply_event_to_player(player, event)

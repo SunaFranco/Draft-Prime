@@ -429,6 +429,34 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(subasta["players"]["Ash"]["money"], 0)
         self.assertEqual(len(subasta["players"]["Ash"]["items"]), 0)
 
+    @patch("backend.modes.subasta_pokemon.handler.save_game_session")
+    async def test_gula_bufe_gambling_emits_visual_roulette(self, mock_save):
+        mode, session = self._build_session(("Ash", "Gary"))
+        manager = DummyManager()
+        subasta = session["subasta"]
+        self._assign_order(subasta, "Ash", "gula", "gula_ludopatia")
+        self._assign_order(subasta, "Gary", "soberbia", "soberbia_ojo_clinico")
+
+        subasta["current_stage"] = 3
+        subasta["current_turn_events"]["Ash"] = orders_data.get_order_exclusive_event("gula", "neutral")
+
+        with patch("backend.modes.subasta_pokemon.orders_engine.random.random", return_value=0.70):
+            await mode.handle_action(
+                session, "Ash", "subasta_resolve_order_event", {}, "ws_ash", manager
+            )
+
+        roulette_msgs = [
+            payload["data"]
+            for target, payload in manager.sent_personal
+            if target == "ws_ash" and payload.get("event") == "subasta_mystery_box_result"
+        ]
+        self.assertEqual(len(roulette_msgs), 1)
+        data = roulette_msgs[0]
+        self.assertEqual(data["box_name"], "🍔 Todo o Nada en el Bufé")
+        self.assertEqual(len(data["pool"]), 4)
+        self.assertEqual(data["reward"]["name"], "Master Ball")
+        self.assertEqual(subasta["players"]["Ash"]["items"].get("Master Ball"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -753,20 +753,59 @@ def apply_order_exclusive_event(
         return True, f"🍔 Banquete Pantagruélico: recibiste {', '.join(berries)}, 1 tirada de ruleta gratis y +$40K."
 
     if ev_type == "order_bufe_gambling":
+        bufe_pool = [
+            {
+                "name": "Empacho (-$50K)",
+                "display": "🤢 ¡Empacho en el Bufé! Perdiste $50K",
+                "image": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/black-sludge.png",
+                "is_negative": True,
+            },
+            {
+                "name": "+$150K",
+                "display": "💰 ¡Premio Mayor en el Bufé! Ganaste +$150K",
+                "image": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/big-nugget.png",
+                "is_negative": False,
+            },
+            {
+                "name": "Master Ball",
+                "display": "🟣 ¡Master Ball! (Compra Directa gratis en subasta)",
+                "image": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/master-ball.png",
+                "is_negative": False,
+            },
+            {
+                "name": "Leftovers",
+                "display": "🍎 ¡Manjar Supremo! Conseguiste Leftovers",
+                "image": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/leftovers.png",
+                "is_negative": False,
+            },
+        ]
         roll = random.random()
         if roll < 0.35:
             player["money"] = player.get("money", 0) - 50000
-            return True, "🍔 ¡Empacho en el Bufé! Perdiste $50K."
+            chosen_slot = bufe_pool[0]
+            msg = "🍔 ¡Empacho en el Bufé! Perdiste $50K."
         elif roll < 0.60:
             player["money"] = player.get("money", 0) + 150000
             metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 150000
-            return True, "🍔 ¡Premio Mayor en el Bufé! Ganaste +$150K."
+            chosen_slot = bufe_pool[1]
+            msg = "🍔 ¡Premio Mayor en el Bufé! Ganaste +$150K."
         elif roll < 0.80:
             _add_item(player, orders_data.MASTER_BALL_ITEM, 1)
-            return True, "🍔 ¡INCREÍBLE! Conseguiste una 🟣 Master Ball (Compra Directa gratis en subasta)."
+            chosen_slot = bufe_pool[2]
+            msg = "🍔 ¡INCREÍBLE! Conseguiste una 🟣 Master Ball (Compra Directa gratis en subasta)."
         else:
             _add_item(player, "Leftovers", 1)
-            return True, "🍔 ¡Manjar Supremo! Conseguiste Leftovers."
+            chosen_slot = bufe_pool[3]
+            msg = "🍔 ¡Manjar Supremo! Conseguiste Leftovers."
+
+        event["roulette_data"] = {
+            "box_name": "🍔 Todo o Nada en el Bufé",
+            "store_title": "EVENTO EXCLUSIVO DE GULA",
+            "reward": chosen_slot,
+            "pool": bufe_pool,
+            "can_reroll": False,
+        }
+        return True, msg
 
     if ev_type == "order_indigestion_glotona":
         p_order["shop_tax_multiplier_year"] = current_year
@@ -1139,6 +1178,7 @@ def build_client_order_payload(subasta_state: dict, username: str) -> dict:
         "pending_usury_debt": int(p_state.get("pending_usury_debt", 0)),
         "pending_roulette_reroll": copy.deepcopy(p_state.get("pending_roulette_reroll")),
         "monarch_vision_preview": copy.deepcopy(p_state.get("monarch_vision_preview")),
+        "last_combat_lost_pokemon_names": list(p_state.get("last_combat_lost_pokemon_names") or []),
         "notifications": list(orders_sys.get("notifications", {}).get(username, [])),
         "rivals_list": [u for u in subasta_state.get("players", {}) if u != username],
     }

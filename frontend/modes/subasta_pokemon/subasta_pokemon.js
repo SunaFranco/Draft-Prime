@@ -124,9 +124,18 @@ async function playMysteryBoxRoulette(boxData, onComplete, onReroll = null) {
   const winningSlot = strip.querySelector(`[data-slot-index="${targetIndex}"]`);
   if (winningSlot) {
     winningSlot.classList.add("is-winner");
+    if (reward.is_negative) {
+      winningSlot.style.borderColor = "#ef4444";
+      winningSlot.style.boxShadow = "0 0 18px rgba(239, 68, 68, 0.55)";
+    }
   }
 
-  status.innerHTML = `<span style="color: var(--accent-gold); font-size: 1.1rem; font-weight: bold;">Has obtenido: ${reward.display || rouletteItemName(reward)}</span>`;
+  const resultColor = reward.is_negative ? "#ef4444" : "var(--accent-gold)";
+  const resultPrefix = reward.is_negative ? "Resultado: " : "Has obtenido: ";
+  status.innerHTML = `<span style="color: ${resultColor}; font-size: 1.1rem; font-weight: bold;">${resultPrefix}${reward.display || rouletteItemName(reward)}</span>`;
+  if (reward.is_negative && closeBtn) {
+    closeBtn.textContent = "Aceptar";
+  }
   actionsEl.style.display = "flex";
 
   const closeOverlay = () => {
@@ -1762,6 +1771,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         btn.dataset.revealed = "true";
         const isSuccess = btn.dataset.success === "1";
         const rewardText = btn.dataset.rewardText || "";
+        const itemName = btn.dataset.itemName || rewardText;
+        const isDoubled = btn.dataset.doubled === "1";
+        const isGula = btn.dataset.isGula === "1";
+        const orderNotes = btn.dataset.orderNotes || "";
         const sprite = btn.dataset.sprite || "";
         const category = btn.dataset.category || "";
 
@@ -1772,9 +1785,30 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         if (isSuccess) {
           if (category === "money") {
             content = `<span class="farming-revealed-val success money">💰 ${rewardText}</span>`;
+          } else if (isDoubled) {
+            const imgA = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon farming-double-icon-a" onerror="this.style.display='none'" />` : "";
+            const imgB = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon farming-double-icon-b" onerror="this.style.display='none'" />` : "";
+            content = `
+              <div class="farming-gula-double-card">
+                <div class="farming-gula-double-top">
+                  <span class="farming-gula-double-sprites">${imgA}${imgB}</span>
+                  <span class="farming-revealed-val success item">${itemName}</span>
+                </div>
+                <span class="farming-gula-x2-badge">🍔 ¡DOBLE RACIÓN x2!</span>
+              </div>
+            `;
           } else {
             const imgTag = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon" onerror="this.style.display='none'" /> ` : "";
-            content = `<span class="farming-revealed-val success item">${imgTag}${rewardText}</span>`;
+            const gulaX1Tag = isGula ? `<span class="farming-gula-x1-badge">x1 (Sin duplicar)</span>` : "";
+            content = `
+              <div class="farming-reward-single-wrap">
+                <span class="farming-revealed-val success item">${imgTag}${itemName}</span>
+                ${gulaX1Tag}
+              </div>
+            `;
+          }
+          if (orderNotes && !isDoubled) {
+            content += `<div class="farming-order-note-caption">${orderNotes}</div>`;
           }
         } else {
           content = `<span class="farming-revealed-val failure">❌ Sin recompensa</span>`;
@@ -1782,6 +1816,9 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
 
         slot.innerHTML = content;
         slot.classList.add("is-revealed");
+        if (isDoubled) {
+          slot.classList.add("is-gula-doubled");
+        }
       };
 
       revealButtons.forEach((btn) => {
