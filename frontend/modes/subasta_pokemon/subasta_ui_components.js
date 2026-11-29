@@ -1668,7 +1668,10 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
               <details class="bag-item-row" data-item-name="${itemName}">
                 <summary class="bag-item-summary">
                   <img src="${buildItemSpriteUrl(itemName)}" class="item-sprite" alt="" onerror="this.style.display='none'" />
-                  <span class="bag-item-name" title="${escapeHtml(itEs.desc || itemName)}">${escapeHtml(itEs.es || getItemWikiName(itemName))}</span>
+                  <span class="bag-item-name" title="${escapeHtml(itEs.desc || itemName)}">
+                    <span>${escapeHtml(itEs.es || getItemWikiName(itemName))}</span>
+                    ${itEs.statsLabel ? `<span class="move-stats-sub">${escapeHtml(itEs.statsLabel)}</span>` : ""}
+                  </span>
                   <span class="bag-item-chevron" aria-hidden="true">▾</span>
                 </summary>
                 <div class="bag-item-actions">
@@ -1807,7 +1810,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                       </button>
                     </span>
                   ` : `
-                    <a href="${buildWikidexUrl(displayShopName.startsWith("MT ") ? displayShopName.slice(3) : displayShopName)}" target="_blank" rel="noopener noreferrer" class="badge-link shop-item-name" ${tooltipAttr}>${escapeHtml(displayShopName)}</a>
+                    <a href="${buildWikidexUrl(displayShopName.startsWith("MT ") ? displayShopName.slice(3) : displayShopName)}" target="_blank" rel="noopener noreferrer" class="badge-link shop-item-name" ${tooltipAttr}><span>${escapeHtml(displayShopName)}</span>${shopItemEs.statsLabel ? `<span class="move-stats-sub">${escapeHtml(shopItemEs.statsLabel)}</span>` : ""}</a>
                   `}
                   <span class="shop-item-price ${isFree ? 'shop-item-price--free' : ''}">${isFree ? 'Gratis' : `$${formatMoneyCompact(shopItem.price)}`}</span>
                   ${preparationStage ? `<button class="btn btn-small btn-primary btn-buy-item" data-item-name="${shopItem.name}">Comprar</button>` : ""}
@@ -1924,7 +1927,7 @@ export function showBoxOddsModal(boxName) {
           <div class="box-odds-item" ${itemEs.desc ? `title="${escapeHtml(itemEs.desc)}"` : ""}>
             <div class="box-odds-item-info">
               <img src="${item.image}" alt="${escapeHtml(labelEs)}" onerror="this.style.display='none'" />
-              <span>${escapeHtml(labelEs)}</span>
+              <span>${escapeHtml(labelEs)}${itemEs.statsLabel ? `<span class="move-stats-sub">${escapeHtml(itemEs.statsLabel)}</span>` : ""}</span>
             </div>
             <span class="box-odds-rate box-odds-rate--${item.tier || 'common'}">${item.rate}</span>
           </div>

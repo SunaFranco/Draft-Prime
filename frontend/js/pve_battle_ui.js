@@ -330,6 +330,98 @@ class PVEBattleController {
     this.dom.statsInspector.setAttribute("aria-hidden", "true");
     this.dom.wrapPlayerSprite?.classList.remove("inspecting");
     this.dom.wrapAiSprite?.classList.remove("inspecting");
+    this.dom.movesGrid?.querySelectorAll(".btn-move.inspecting").forEach(el => el.classList.remove("inspecting"));
+  }
+
+  showMoveInspector(move) {
+    if (!move || !this.dom.statsInspector || !this.dom.statsInspectorCard) return;
+
+    const mvInfo = getMoveTextEs(move.name || move.id);
+    const moveNameEs = mvInfo.es || move.name_es || move.name;
+    const moveNameEn = mvInfo.en || move.name || "";
+    const typeColor = TYPE_COLORS[move.type] || "#475569";
+    const typeEs = TYPE_LABELS_ES[move.type] || move.type;
+    const catMap = {
+      physical: { label: "💥 Físico", bg: "rgba(249, 115, 22, 0.24)", color: "#fdba74", border: "rgba(249, 115, 22, 0.5)" },
+      special: { label: "✨ Especial", bg: "rgba(56, 189, 248, 0.22)", color: "#7dd3fc", border: "rgba(56, 189, 248, 0.5)" },
+      status: { label: "🛡️ Estado", bg: "rgba(148, 163, 184, 0.22)", color: "#cbd5e1", border: "rgba(148, 163, 184, 0.45)" },
+    };
+    const catInfo = catMap[move.category] || catMap.status;
+
+    const bpVal = move.base_power > 0 ? String(move.base_power) : (move.category === "status" ? "—" : "Variable");
+    const accVal = move.never_miss ? "Nunca falla" : `${Math.round((move.accuracy ?? 1.0) * 100)}%`;
+    const ppVal = move.max_pp ? `${move.pp ?? move.max_pp} / ${move.max_pp}` : "—";
+    const prioNum = Number(move.priority || 0);
+    const prioVal = prioNum > 0 ? `+${prioNum}` : String(prioNum);
+
+    const primaryDesc = mvInfo.desc || move.desc_es || "";
+    const mechanicsDesc = this.describeMoveEffect(move);
+    const fullDesc = primaryDesc
+      ? primaryDesc
+      : (mechanicsDesc || "Ataque directo sin efectos secundarios adicionales.");
+
+    const tags = [];
+    if (move.makes_contact) tags.push("🤝 Contacto");
+    if (move.sound_based) tags.push("🔊 Sonido (atraviesa Sustituto)");
+    if (move.bypasses_protect) tags.push("🛡️ Rompe Protección");
+    if (move.crit_ratio >= 4) tags.push("🎯 Siempre crítico");
+    else if (move.crit_ratio > 1) tags.push("🎯 Crítico alto");
+    if (move.multi_hit) tags.push(`🔁 ${move.multi_hit[0] === move.multi_hit[1] ? `${move.multi_hit[0]} golpes` : `${move.multi_hit[0]}–${move.multi_hit[1]} golpes`}`);
+    if (move.drain_percent > 0) tags.push(`💚 Drena ${Math.round(move.drain_percent * 100)}%`);
+    if (move.recoil_percent > 0) tags.push(`💥 Retroceso ${Math.round(move.recoil_percent * 100)}%`);
+    if (move.heal_fraction > 0) tags.push(`❤️ Cura ${Math.round(move.heal_fraction * 100)}%`);
+    if (move.self_faint) tags.push("💀 Debilita al usuario");
+    if (move.must_recharge) tags.push("⏳ Requiere recarga");
+    if (move.two_turn) tags.push("⏱️ 2 turnos");
+    if (move.rampage) tags.push("🔥 Bloqueo 2–3 turnos");
+    if (move.self_switch) tags.push("🔄 Pivote (cambia al golpear)");
+    if (move.force_switch) tags.push("💨 Fuerza cambio rival");
+    if (move.ignore_defensive_boosts) tags.push("👁️ Ignora boosts defensivos");
+    if (move.use_target_atk) tags.push("🃏 Usa Ataque del rival");
+    if (move.override_offensive_stat === "def") tags.push("🛡️ Usa Defensa como Ataque");
+    if (move.override_defensive_stat === "def") tags.push("🧱 Golpea Defensa física");
+
+    this.dom.statsInspectorCard.innerHTML = `
+      <div class="si-header">
+        <div class="si-title-block">
+          <div class="si-name-row">
+            <span class="si-name">${moveNameEs}</span>
+            <span class="si-side-badge" style="background:${catInfo.bg}; color:${catInfo.color}; border:1px solid ${catInfo.border};">${catInfo.label}</span>
+          </div>
+          <div class="si-sub-row">
+            <span class="type-pill" style="background:${typeColor};">${typeEs}</span>
+            ${moveNameEn && moveNameEn.toLowerCase() !== moveNameEs.toLowerCase() ? `<span style="color:#94a3b8;">${moveNameEn}</span>` : ""}
+          </div>
+        </div>
+      </div>
+      <div class="si-meta-grid">
+        <div class="si-meta-box">
+          <span class="si-meta-label">Poder Base (PB)</span>
+          <span class="si-meta-val">${bpVal}</span>
+        </div>
+        <div class="si-meta-box">
+          <span class="si-meta-label">Precisión (PR)</span>
+          <span class="si-meta-val">${accVal}</span>
+        </div>
+        <div class="si-meta-box">
+          <span class="si-meta-label">PP</span>
+          <span class="si-meta-val">${ppVal}</span>
+        </div>
+        <div class="si-meta-box">
+          <span class="si-meta-label">Prioridad</span>
+          <span class="si-meta-val">${prioVal}</span>
+        </div>
+      </div>
+      <div class="mi-desc-box">${fullDesc}</div>
+      ${tags.length ? `<div class="mi-tags-row">${tags.map(t => `<span class="mi-tag">${t}</span>`).join("")}</div>` : ""}
+      <div class="si-footer-notes">
+        <span>Inspección · No ejecuta el ataque</span>
+        <span>Suelta para cerrar</span>
+      </div>
+    `;
+
+    this.dom.statsInspector.classList.add("open");
+    this.dom.statsInspector.setAttribute("aria-hidden", "false");
   }
 
   async init() {
@@ -679,7 +771,65 @@ class PVEBattleController {
         </div>
       `;
 
-      btn.addEventListener("click", () => {
+      // Mantener presionado (móvil o mouse) abre la descripción completa sin elegir el ataque
+      let holdTimer = null;
+      let didLongPress = false;
+      let suppressClickUntil = 0;
+      let startX = 0;
+      let startY = 0;
+
+      const cancelHold = (ev) => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        if (didLongPress) {
+          suppressClickUntil = Date.now() + 600;
+          btn.classList.remove("inspecting");
+          this.hideStatsInspector();
+          if (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+          }
+        }
+      };
+
+      btn.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== undefined && ev.button !== 0) return;
+        didLongPress = false;
+        suppressClickUntil = 0;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          didLongPress = true;
+          suppressClickUntil = Date.now() + 600;
+          btn.classList.add("inspecting");
+          this.showMoveInspector(move);
+        }, 260);
+      });
+
+      btn.addEventListener("pointermove", (ev) => {
+        if (!holdTimer) return;
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 12) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+      });
+
+      btn.addEventListener("pointerup", cancelHold);
+      btn.addEventListener("pointercancel", cancelHold);
+      btn.addEventListener("pointerleave", cancelHold);
+      btn.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+      btn.addEventListener("click", (ev) => {
+        if (didLongPress || Date.now() < suppressClickUntil) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          didLongPress = false;
+          return;
+        }
         this.sendAction("MOVE", move.id, this.wantsMega);
       });
 

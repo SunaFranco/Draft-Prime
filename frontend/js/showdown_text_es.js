@@ -89,6 +89,9 @@ export function getItemTextEs(nameOrId) {
       en: raw,
       es: `MT ${mv.es}`,
       desc: mv.desc ? `Enseña ${mv.es}: ${mv.desc}` : "",
+      bp: mv.bp,
+      acc: mv.acc,
+      statsLabel: mv.statsLabel,
     };
   }
   const id = toShowdownId(raw);
@@ -98,6 +101,9 @@ export function getItemTextEs(nameOrId) {
     en: entry?.en || raw,
     es: entry?.es || raw,
     desc: entry?.desc || "",
+    bp: null,
+    acc: null,
+    statsLabel: "",
   };
 }
 
