@@ -33,6 +33,12 @@ from .ai.evaluator import DifficultyProfile, PROFILES, get_profile
 from .ai.agent import PokemonAIAgent
 from .resolver.turn_order import determine_turn_order
 from .resolver.combat_engine import CombatEngine, TurnResult
+from .core.pvp_projector import (
+    update_revealed_meta_from_events,
+    sanitize_pokemon_for_public,
+    project_battle_for_viewer,
+    build_team_preview_for_viewer,
+)
 from .presets import PVE_PRESETS, get_preset_by_id
 
 __version__ = "1.0.0"

@@ -5,7 +5,8 @@
 import { BaseGameModeUI } from "../base_mode.js";
 import { showScreen } from "../../js/core/ui.js";
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
-import { openPveTeamBuilderModal } from "./subasta_pve_team_builder.js";
+import { openPveTeamBuilderModal, openPvpTeamBuilderModal } from "./subasta_pve_team_builder.js";
+import { PvpBattleOverlayController } from "./subasta_pvp_battle_overlay.js";
 import {
   renderOrderDraftModal,
   renderOrderHudBanner,
@@ -303,6 +304,8 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     this.latestState = null;
     this._lockedShowdownText = null;
     this._lockedShowdownStage = null;
+    this._selectedPvpIndices = null;
+    this._pvpOverlay = new PvpBattleOverlayController();
     this._isRouletteSpinning = false;
     this._lastCoinflipAnimationKey = null;
     this._activePokemonBoxId = null;
@@ -337,6 +340,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
   }
 
   handleEvent(event, data, context) {
+    if (event === "pvp_battle_update") {
+      this._pvpOverlay.handleServerUpdate(data, context.sessionClient);
+      return true;
+    }
     if (event === "subasta_fusion_preview") {
       const container = document.getElementById("fusion-preview-results");
       if (container) {
@@ -506,11 +513,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     }));
 
     const stage = state.stage || 2;
-    if (this._lockedShowdownStage !== null && this._lockedShowdownStage !== stage) {
-      this._lockedShowdownText = null;
-      this._lockedShowdownStage = null;
-    }
-    const isTeamLocked = this._lockedShowdownStage === stage;
+    const isTeamLocked = false;
 
     let html = "";
     if ([2, 6, 10].includes(stage)) {
@@ -520,8 +523,8 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       // Eventos de Turno (Año 1, 2, 3)
       html = renderTurnEventsView(state, sessionClient, isHost);
     } else if ([4, 8, 12].includes(stage)) {
-      // Exportación a Showdown (Año 1, 2, 3)
-      html = renderExportView(state, sessionClient, isHost, this._lockedShowdownText, isTeamLocked);
+      // Torneo PvP (Año 1, 2, 3)
+      html = renderExportView(state, sessionClient, isHost, this._selectedPvpIndices);
     } else if ([5, 9].includes(stage)) {
       // Fase de Farmeo (Año 1, 2)
       html = renderFarmingView(state, sessionClient, isHost);
@@ -1037,17 +1040,86 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       }
     });
 
-    // Fijar Equipo – bloquear edición permanentemente
-    const btnLockTeam = document.getElementById("btn-lock-team");
-    if (btnLockTeam) {
-      btnLockTeam.addEventListener("click", () => {
-        const area = document.getElementById("showdown-text-area");
-        if (area) {
-          this._lockedShowdownText = area.value;
+    // Torneo PvP: Editar alineación (2x3) y Confirmar equipo
+    const btnOpenPvpBuilder = document.getElementById("btn-open-pvp-team-builder");
+    if (btnOpenPvpBuilder) {
+      btnOpenPvpBuilder.addEventListener("click", () => {
+        openPvpTeamBuilderModal({
+          state,
+          initialIndices: this._selectedPvpIndices,
+          onConfirm: (indices) => {
+            this._selectedPvpIndices = indices;
+            this.renderCurrentStageView(state, sessionClient, isHost);
+          },
+        });
+      });
+    }
+
+    const btnLockPvpTeam = document.getElementById("btn-lock-pvp-team");
+    if (btnLockPvpTeam) {
+      btnLockPvpTeam.addEventListener("click", () => {
+        const owned = state.my_data?.pokemon || [];
+        let indices = Array.isArray(this._selectedPvpIndices) && this._selectedPvpIndices.length > 0
+          ? this._selectedPvpIndices.filter((i) => Boolean(owned[i]))
+          : [];
+        if (indices.length === 0) {
+          try {
+            const rawSaved = JSON.parse(localStorage.getItem("pvp_team_saved_order") || "[]");
+            if (Array.isArray(rawSaved)) {
+              indices = rawSaved.filter((i) => typeof i === "number" && Boolean(owned[i]));
+            }
+          } catch (_) {}
         }
-        this._lockedShowdownStage = Number(state.stage || 2);
-        // Re-renderizar para que se refleje el estado fijado
-        this.renderCurrentStageView(state, sessionClient, isHost);
+        if (indices.length === 0) {
+          indices = owned.slice(0, 6).map((_, i) => i);
+        }
+        btnLockPvpTeam.disabled = true;
+        sessionClient.send({
+          action: "subasta_lock_pvp_team",
+          pokemon_indices: indices.slice(0, 6),
+        });
+      });
+    }
+
+    // Entrar a combatir o espectar un cruce del torneo
+    document.querySelectorAll(".btn-pvp-enter-match, .btn-pvp-spectate-match").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const matchId = btn.dataset.matchId;
+        if (!matchId) return;
+        sessionClient.send({
+          action: "subasta_pvp_open_match",
+          match_id: matchId,
+        });
+      });
+    });
+
+    // Adjudicación manual de cruce por el Admin (desconexiones)
+    const adminMatchSel = document.getElementById("admin-pvp-resolve-match");
+    const adminWinnerSel = document.getElementById("admin-pvp-resolve-winner");
+    if (adminMatchSel && adminWinnerSel) {
+      adminMatchSel.addEventListener("change", () => {
+        const opt = adminMatchSel.selectedOptions?.[0];
+        if (!opt) return;
+        const p1 = opt.dataset.p1 || "";
+        const p2 = opt.dataset.p2 || "";
+        adminWinnerSel.innerHTML = `
+          <option value="${p1}">Gana ${p1} (+3 pts)</option>
+          <option value="${p2}">Gana ${p2} (+3 pts)</option>
+        `;
+      });
+    }
+    const btnAdminResolvePvp = document.getElementById("btn-admin-resolve-pvp-match");
+    if (btnAdminResolvePvp && adminMatchSel && adminWinnerSel) {
+      btnAdminResolvePvp.addEventListener("click", () => {
+        const matchId = adminMatchSel.value;
+        const winner = adminWinnerSel.value;
+        if (!matchId || !winner) return;
+        if (!confirm(`¿Adjudicar la victoria de este cruce a ${winner} (+3 pts)?`)) return;
+        sessionClient.send({
+          action: "subasta_admin_resolve_pvp_match",
+          match_id: matchId,
+          winner,
+        });
       });
     }
 
@@ -1072,21 +1144,6 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
 
         const presetId = document.getElementById("select-pve-preset")?.value || "brock-rock";
         openPveTeamBuilderModal(state, presetId);
-      });
-    }
-
-    // Copiar Showdown Text
-    const btnCopyShowdown = document.getElementById("btn-copy-showdown");
-    if (btnCopyShowdown) {
-      btnCopyShowdown.addEventListener("click", () => {
-        const area = document.getElementById("showdown-text-area");
-        if (area) {
-          area.select();
-          navigator.clipboard.writeText(area.value).then(() => {
-            btnCopyShowdown.textContent = "¡Copiado!";
-            setTimeout(() => (btnCopyShowdown.textContent = "📋 Copiar al Portapapeles"), 2000);
-          });
-        }
       });
     }
 
@@ -2095,5 +2152,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     this.latestState = null;
     this._lastFusionResult = null;
     this._lastFusionFailureMessage = null;
+    this._selectedPvpIndices = null;
+    this._pvpOverlay?.close();
   }
 }

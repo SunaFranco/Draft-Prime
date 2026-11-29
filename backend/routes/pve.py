@@ -219,7 +219,7 @@ async def process_pve_turn(req: TurnPVEBattleRequest):
 
     # Si el Pokémon activo de la IA cayó pero le queda banca, la IA envía su reemplazo automáticamente
     safety_loops = 0
-    while turn_result.battle_status == "waiting_ai_switch" and safety_loops < 6:
+    while turn_result.battle_status in ("waiting_ai_switch", "waiting_both_switches") and safety_loops < 6:
         safety_loops += 1
         faint_decision = agent.decide_action(turn_result.new_snapshot)
         if faint_decision.action.type.upper() != "SWITCH" or faint_decision.action.choice == "none":

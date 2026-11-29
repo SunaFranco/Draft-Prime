@@ -95,6 +95,41 @@ class CombatEngine:
             active_p.volatiles.pop("switched_in_this_turn", None)
 
         # 1. Reemplazos obligatorios tras debilitarse en el turno previo (Faint Switches)
+        if player_poke.is_fainted and ai_poke.is_fainted:
+            p_is_sw = player_action.type.upper() == "SWITCH"
+            ai_is_sw = ai_action.type.upper() == "SWITCH"
+            if p_is_sw and ai_is_sw:
+                first_sw, _ = determine_turn_order(
+                    player_action, player_poke, None,
+                    ai_action, ai_poke, None,
+                    snapshot=snapshot,
+                )
+                if first_sw == "player":
+                    self._handle_switch("player", player_action.choice, snapshot, events)
+                    self._handle_switch("ai", ai_action.choice, snapshot, events)
+                else:
+                    self._handle_switch("ai", ai_action.choice, snapshot, events)
+                    self._handle_switch("player", player_action.choice, snapshot, events)
+                return TurnResult(
+                    events=events,
+                    new_snapshot=snapshot,
+                    battle_status=self._check_battle_status(snapshot),
+                )
+            elif p_is_sw:
+                self._handle_switch("player", player_action.choice, snapshot, events)
+                return TurnResult(
+                    events=events,
+                    new_snapshot=snapshot,
+                    battle_status=self._check_battle_status(snapshot),
+                )
+            elif ai_is_sw:
+                self._handle_switch("ai", ai_action.choice, snapshot, events)
+                return TurnResult(
+                    events=events,
+                    new_snapshot=snapshot,
+                    battle_status=self._check_battle_status(snapshot),
+                )
+
         if player_poke.is_fainted and player_action.type.upper() == "SWITCH":
             self._handle_switch("player", player_action.choice, snapshot, events)
             return TurnResult(
@@ -2776,10 +2811,15 @@ class CombatEngine:
         if not player_alive:
             return "lost"
 
-        if snapshot.player_active and snapshot.player_active.is_fainted:
+        p_fainted = bool(snapshot.player_active and snapshot.player_active.is_fainted)
+        ai_fainted = bool(snapshot.ai_active and snapshot.ai_active.is_fainted)
+        if p_fainted and ai_fainted:
+            return "waiting_both_switches"
+
+        if p_fainted:
             return "waiting_player_switch"
 
-        if snapshot.ai_active and snapshot.ai_active.is_fainted:
+        if ai_fainted:
             return "waiting_ai_switch"
 
         return "in_progress"

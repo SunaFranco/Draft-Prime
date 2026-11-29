@@ -42,6 +42,25 @@ function getShowdownSpriteUrl(poke) {
  * @param {string} initialPresetId ID del rival predeterminado (ej: 'brock-rock')
  */
 export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
+  return _openTeamBuilderModal({ state, mode: "pve", initialPresetId });
+}
+
+/**
+ * Abre el modal con la mini-caja 2x3 para armar la alineación PvP del torneo.
+ * @param {Object} options
+ */
+export function openPvpTeamBuilderModal({ state, initialIndices = null, onConfirm = null }) {
+  return _openTeamBuilderModal({ state, mode: "pvp", initialIndices, onConfirm });
+}
+
+function _openTeamBuilderModal({
+  state,
+  mode = "pve",
+  initialPresetId = "brock-rock",
+  initialIndices = null,
+  onConfirm = null,
+}) {
+  const isPvp = mode === "pvp";
   const existingOverlay = document.getElementById("pve-team-builder-overlay");
   if (existingOverlay) existingOverlay.remove();
 
@@ -55,13 +74,15 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
   const boxes = myData.pokemon_boxes || [{ id: "box-1", name: "Caja 1" }];
   let activeBoxId = boxes[0]?.id || "box-1";
 
-  // Intentar restaurar equipo guardado previamente de localStorage
-  let savedIndices = [];
-  try {
-    const rawSaved = localStorage.getItem("pve_team_saved_order");
-    if (rawSaved) savedIndices = JSON.parse(rawSaved);
-  } catch (e) {
-    console.warn("No se pudo leer pve_team_saved_order:", e);
+  const storageKey = isPvp ? "pvp_team_saved_order" : "pve_team_saved_order";
+  let savedIndices = Array.isArray(initialIndices) && initialIndices.length > 0 ? initialIndices : [];
+  if (savedIndices.length === 0) {
+    try {
+      const rawSaved = localStorage.getItem(storageKey);
+      if (rawSaved) savedIndices = JSON.parse(rawSaved);
+    } catch (e) {
+      console.warn(`No se pudo leer ${storageKey}:`, e);
+    }
   }
 
   // Mini-caja de 6 slots (2 filas x 3 columnas)
@@ -74,8 +95,9 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
         currentTeamSlots[slotIdx] = idx;
       }
     });
-  } else {
-    // Si no hay guardado, autollenar con los primeros hasta 6 Pokémon
+  }
+  if (currentTeamSlots.every((s) => s === null)) {
+    // Si no hay guardado válido, autollenar con los primeros hasta 6 Pokémon
     for (let i = 0; i < Math.min(6, allPokemon.length); i++) {
       currentTeamSlots[i] = i;
     }
@@ -88,12 +110,18 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
   overlay.id = "pve-team-builder-overlay";
   overlay.className = "pve-builder-overlay";
 
+  const titleText = isPvp ? "⚔️ Alineación del Torneo PvP" : "⚔️ Preparar Equipo de Combate";
+  const subtitleText = isPvp
+    ? "Elige hasta <strong>6 Pokémon</strong> en tu mini-caja 2×3. Luego podrás elegir tu Líder secreto en el Team Preview de cada cruce."
+    : "Arrastra tus Pokémon a la mini-caja 2×3 para definir tu alineación. El <strong>Slot #1</strong> será tu Pokémon Líder.";
+  const launchText = isPvp ? "💾 Guardar Alineación" : "⚔️ ¡Entrar al Combate!";
+
   overlay.innerHTML = `
     <div class="pve-builder-modal" role="dialog" aria-modal="true" aria-labelledby="pve-builder-title">
       <div class="pve-builder-header">
         <div>
-          <h3 id="pve-builder-title">⚔️ Preparar Equipo de Combate</h3>
-          <p class="pve-builder-subtitle">Arrastra tus Pokémon a la mini-caja 2×3 para definir tu alineación. El <strong>Slot #1</strong> será tu Pokémon Líder.</p>
+          <h3 id="pve-builder-title">${titleText}</h3>
+          <p class="pve-builder-subtitle">${subtitleText}</p>
         </div>
         <button type="button" class="btn-close-builder" aria-label="Cerrar modal">✕</button>
       </div>
@@ -117,6 +145,7 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
           </div>
         </section>
 
+        ${isPvp ? "" : `
         <!-- SECCIÓN 2: SELECCIÓN DE RIVAL -->
         <section class="pve-preset-section">
           <label for="select-modal-preset" class="pve-preset-label">🎯 Entrenador Rival:</label>
@@ -126,6 +155,7 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
             <option value="red-kanto" ${selectedPreset === "red-kanto" ? "selected" : ""}>Entrenador Red (Kanto · Difícil)</option>
           </select>
         </section>
+        `}
 
         <!-- SECCIÓN 3: CAJAS DE POKÉMON DEL JUGADOR (ORIGEN) -->
         <section class="pve-boxes-section">
@@ -153,7 +183,7 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
 
       <div class="pve-builder-footer">
         <button type="button" id="btn-builder-cancel" class="btn btn-secondary">Cancelar</button>
-        <button type="button" id="btn-builder-launch" class="btn btn-warning btn-start-battle">⚔️ ¡Entrar al Combate!</button>
+        <button type="button" id="btn-builder-launch" class="btn btn-warning btn-start-battle">${launchText}</button>
       </div>
     </div>
   `;
@@ -561,24 +591,37 @@ export function openPveTeamBuilderModal(state, initialPresetId = "brock-rock") {
     if (e.target === overlay) closeModal();
   });
 
-  // Botón Lanzar Batalla
+  // Botón Lanzar Batalla / Guardar Alineación PvP
   const btnLaunch = overlay.querySelector("#btn-builder-launch");
   if (btnLaunch) {
     btnLaunch.addEventListener("click", () => {
       const selectedIndices = currentTeamSlots.filter(idx => idx !== null);
-      if (selectedIndices.length === 0) {
-        alert("Debes seleccionar al menos 1 Pokémon en la mini-caja para combatir.");
+      const requiredCount = isPvp ? Math.min(6, allPokemon.length) : 1;
+      if (selectedIndices.length < requiredCount) {
+        alert(
+          isPvp
+            ? `Debes seleccionar ${requiredCount} Pokémon en tu alineación para el torneo.`
+            : "Debes seleccionar al menos 1 Pokémon en la mini-caja para combatir."
+        );
         return;
       }
 
-      // Guardar el equipo elegido ordenado en el storage
-      const finalTeam = selectedIndices.map(idx => allPokemon[idx]);
       try {
-        localStorage.setItem("pve_team_saved_order", JSON.stringify(currentTeamSlots));
+        localStorage.setItem(storageKey, JSON.stringify(currentTeamSlots));
       } catch (e) {
-        console.warn("Error guardando pve_team_saved_order:", e);
+        console.warn(`Error guardando ${storageKey}:`, e);
       }
 
+      if (isPvp) {
+        if (typeof onConfirm === "function") {
+          onConfirm(selectedIndices);
+        }
+        closeModal();
+        return;
+      }
+
+      // Guardar el equipo elegido ordenado en el storage y abrir PVE
+      const finalTeam = selectedIndices.map(idx => allPokemon[idx]);
       const currentYear = state.current_year || (state.current_stage <= 5 ? 1 : (state.current_stage <= 9 ? 2 : 3));
       const setup = {
         preset_id: selectedPreset || "brock-rock",

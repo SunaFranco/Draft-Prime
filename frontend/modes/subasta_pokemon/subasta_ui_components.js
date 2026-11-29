@@ -435,6 +435,7 @@ export function renderConfigForm(containerEl, data, isHost) {
   const y3_events = eventCounts[3] || eventCounts["3"] || defaults.year_event_counts[3];
 
   const yearly_money = config.yearly_money ?? config.starting_money ?? config.year_starting_money_1 ?? defaults.yearly_money;
+  const combat_schedule_mode = config.combat_schedule_mode === "sequential" ? "sequential" : "parallel";
 
   containerEl.innerHTML = `
     <div class="subasta-config-container">
@@ -443,6 +444,13 @@ export function renderConfigForm(containerEl, data, isHost) {
         <div class="form-group">
           <label for="subasta-yearly-money">💰 Dinero Inicial / Añadido por Año (K):</label>
           <input type="number" id="subasta-yearly-money" value="${yearly_money / 1000}" min="0" step="50" ${!isHost ? "disabled" : ""} />
+        </div>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="subasta-combat-schedule-mode">⚔️ Formato de Combates del Torneo:</label>
+          <select id="subasta-combat-schedule-mode" ${!isHost ? "disabled" : ""}>
+            <option value="parallel" ${combat_schedule_mode === "parallel" ? "selected" : ""}>⚡ En paralelo (todos los cruces se juegan a la vez)</option>
+            <option value="sequential" ${combat_schedule_mode === "sequential" ? "selected" : ""}>🎭 Por orden (1 combate a la vez + Modo Espectador)</option>
+          </select>
         </div>
       </div>
 
@@ -575,9 +583,12 @@ export function readConfigForm(containerEl) {
   };
 
   const yearly_money = getInt("subasta-yearly-money", 1000) * 1000;
+  const scheduleEl = document.getElementById("subasta-combat-schedule-mode");
+  const combat_schedule_mode = scheduleEl?.value === "sequential" ? "sequential" : "parallel";
 
   return {
     year_event_counts,
+    combat_schedule_mode,
     starting_money: yearly_money,
     yearly_money: yearly_money,
     year_starting_money_1: yearly_money,
@@ -975,117 +986,249 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
   `;
 }
 
-export function renderExportView(data, sessionClient, isHost, lockedText = null, teamLocked = false) {
-  const showdownText = lockedText !== null ? lockedText : (data.showdown_text || "");
-  const isLocked = lockedText !== null;
+export function renderExportView(data, sessionClient, isHost, selectedPvpIndices = null) {
   const standings = data.standings || [];
   const players = Object.keys(data.all_players || {});
   const isFinalStage = Number(data.stage) === 12;
   const myData = data.my_data || {};
+  const myUsername = sessionClient?.currentUsername || "";
   const isInDebt = Number(myData.money || 0) < 0;
-  const pokemonForSale = myData.pokemon || [];
+  const allPokemon = myData.pokemon || [];
+  const pokemonForSale = allPokemon;
+
+  const tournament = data.tournament_phase || {
+    year: data.current_year || 1,
+    mode: data.combat_schedule_mode || "parallel",
+    status: "team_setup",
+    locked_players: [],
+    my_locked_team_indices: [],
+    is_my_team_locked: false,
+    matches: [],
+    current_match_id: null,
+  };
+
+  const isSequential = tournament.mode === "sequential";
+  const isMyTeamLocked = Boolean(tournament.is_my_team_locked);
+  const lockedPlayers = tournament.locked_players || [];
+  const matches = tournament.matches || [];
+  const allMatchesCompleted = matches.length > 0 && matches.every((m) => m.status === "completed");
+
+  // Resolver los índices que se muestran en la vista previa de alineación (máx 6)
+  const requiredCount = Math.min(6, allPokemon.length);
+  let draftIndices = [];
+  if (isMyTeamLocked && Array.isArray(tournament.my_locked_team_indices) && tournament.my_locked_team_indices.length > 0) {
+    draftIndices = tournament.my_locked_team_indices;
+  } else if (Array.isArray(selectedPvpIndices) && selectedPvpIndices.length > 0) {
+    draftIndices = selectedPvpIndices.filter((idx) => Boolean(allPokemon[idx])).slice(0, 6);
+  }
+  if (draftIndices.length === 0 && allPokemon.length > 0) {
+    draftIndices = allPokemon.slice(0, 6).map((_, i) => i);
+  }
+
+  const teamPreviewSlots = Array.from({ length: 6 }, (_, slotIdx) => {
+    const pokeIdx = draftIndices[slotIdx];
+    const poke = pokeIdx !== undefined ? allPokemon[pokeIdx] : null;
+    if (!poke) {
+      return `
+        <div class="pvp-lineup-slot is-empty">
+          <span class="pvp-lineup-num">#${slotIdx + 1}</span>
+          <span class="pvp-lineup-empty">—</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="pvp-lineup-slot ${slotIdx === 0 ? "is-leader" : ""}">
+        <span class="pvp-lineup-num">#${slotIdx + 1}</span>
+        <div class="pvp-lineup-sprite">${buildPokemonSpriteMarkup(poke, poke.name)}</div>
+        <span class="pvp-lineup-name">${escapeHtml(poke.name || "Pokémon")}</span>
+        <span class="pvp-lineup-lvl">Nv.${poke.level || 20}</span>
+      </div>
+    `;
+  }).join("");
+
+  const renderMatchCard = (m) => {
+    const isMyMatch = myUsername === m.p1 || myUsername === m.p2;
+    const isCurrentSeq = !isSequential || tournament.current_match_id === m.match_id;
+    const isCompleted = m.status === "completed";
+    const isLive = m.status === "team_preview" || m.status === "in_progress";
+    const canEnter = isMyMatch && !isCompleted && isCurrentSeq && m.both_locked;
+    const canSpectate = !isMyMatch && isLive && isCurrentSeq;
+
+    let statusBadge = `<span class="badge badge-muted">⏳ Esperando equipos</span>`;
+    if (isCompleted) {
+      statusBadge = `<span class="badge badge-success">🏆 Ganó ${escapeHtml(m.winner)} (+3 pts)</span>`;
+    } else if (m.status === "in_progress") {
+      statusBadge = `<span class="badge badge-warning">⚔️ En Combate · Turno ${m.turn || 1}</span>`;
+    } else if (m.status === "team_preview") {
+      statusBadge = `<span class="badge badge-info">👀 Eligiendo Líder</span>`;
+    } else if (!isCurrentSeq) {
+      statusBadge = `<span class="badge badge-muted">🕒 En cola (Por orden)</span>`;
+    } else if (m.both_locked) {
+      statusBadge = `<span class="badge badge-primary">🟢 Listo para iniciar</span>`;
+    }
+
+    const p1Locked = lockedPlayers.includes(m.p1);
+    const p2Locked = lockedPlayers.includes(m.p2);
+
+    return `
+      <div class="pvp-match-card ${isMyMatch ? "is-my-match" : ""} ${isCompleted ? "is-completed" : ""} ${isSequential && isCurrentSeq && !isCompleted ? "is-featured-match" : ""}">
+        <div class="pvp-match-top">
+          <span class="pvp-match-round">Ronda ${m.round || 1}</span>
+          ${statusBadge}
+        </div>
+        <div class="pvp-match-versus">
+          <span class="pvp-player-pill ${m.winner === m.p1 ? "is-winner" : ""}">
+            ${p1Locked ? "✅" : "⏳"} ${escapeHtml(m.p1)}
+          </span>
+          <span class="pvp-vs-sep">VS</span>
+          <span class="pvp-player-pill ${m.winner === m.p2 ? "is-winner" : ""}">
+            ${p2Locked ? "✅" : "⏳"} ${escapeHtml(m.p2)}
+          </span>
+        </div>
+        <div class="pvp-match-actions">
+          ${canEnter ? `
+            <button type="button" class="btn btn-primary btn-small btn-pvp-enter-match" data-match-id="${escapeHtml(m.match_id)}">
+              ${isLive ? "⚔️ Volver al Combate" : "⚔️ Entrar a Combatir"}
+            </button>
+          ` : ""}
+          ${canSpectate ? `
+            <button type="button" class="btn btn-secondary btn-small btn-pvp-spectate-match" data-match-id="${escapeHtml(m.match_id)}">
+              👁️ Espectar en Vivo${m.spectator_count > 0 ? ` (${m.spectator_count})` : ""}
+            </button>
+          ` : ""}
+        </div>
+      </div>
+    `;
+  };
+
+  const pendingMatches = matches.filter((m) => m.status !== "completed");
 
   return `
-    <div class="card export-card">
-      <h2>📋 ${data.stage_name}</h2>
-      ${teamLocked ? `
-        <div role="status" style="min-height: 45vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-          <span aria-hidden="true" style="font-size: clamp(7rem, 25vw, 14rem); line-height: 1;">🔒</span>
-          <h2 style="font-size: clamp(1.5rem, 5vw, 2.5rem);">Esperando a que el host avance de fase</h2>
+    <div class="card export-card pvp-tournament-card">
+      <div class="pvp-tournament-header">
+        <div>
+          <h2>⚔️ ${escapeHtml(data.stage_name)}</h2>
+          <p class="subtitle">
+            ${isSequential
+              ? "🎭 <strong>Modo Por Orden:</strong> se juega un combate a la vez y el resto de la sala especta en vivo."
+              : "⚡ <strong>Modo Paralelo:</strong> todos los cruces disponibles pueden combatirse al mismo tiempo."}
+          </p>
         </div>
-      ` : `
-        <p>${isLocked
-          ? "Tu equipo ha sido fijado. Copia el texto para importarlo en <strong>Pokémon Showdown</strong>:"
-          : "Edita si lo necesitas y luego fija tu equipo para poder copiarlo a <strong>Pokémon Showdown</strong>:"
-        }</p>
-      `}
+        <div class="pvp-ready-counter">
+          <span class="badge ${lockedPlayers.length >= players.length ? "badge-success" : "badge-info"}">
+            Equipos Confirmados: ${lockedPlayers.length} / ${players.length}
+          </span>
+        </div>
+      </div>
 
-      ${teamLocked ? "" : isInDebt ? `
+      ${isInDebt ? `
         <div class="debt-warning" role="alert">
-          <strong>Saldo negativo: no puedes fijar tu equipo todavía.</strong>
+          <strong>Saldo negativo: no puedes confirmar tu equipo todavía.</strong>
           <p>Vende Pokémon a la máquina por el 25% de su precio de compra inmediata para recuperar saldo.</p>
         </div>
         <div class="pokemon-sale-list">
           ${pokemonForSale.map((pokemon, index) => `
             <div class="pokemon-sale-row">
-              <span>${pokemon.name || `Pokémon ${index + 1}`}</span>
+              <span>${escapeHtml(pokemon.name || `Pokémon ${index + 1}`)}</span>
               <button class="btn btn-small btn-warning btn-sell-pokemon" data-pokemon-index="${index}">
                 Vender · $${formatMoneyCompact(pokemon.sell_value || 0)}
               </button>
             </div>
           `).join("") || '<p class="text-muted">No tienes Pokémon para vender.</p>'}
         </div>
-      ` : `<textarea id="showdown-text-area" rows="12" class="code-area" ${isLocked ? "readonly" : ""}>${showdownText}</textarea>`}
-
-      ${teamLocked ? "" : `<div class="btn-group">
-        ${isLocked
-          ? `<button id="btn-copy-showdown" class="btn btn-success">📋 Copiar al Portapapeles</button>`
-          : `<button id="btn-lock-team" class="btn btn-primary" ${isInDebt ? "disabled" : ""}>🔒 Fijar Equipo</button>`
-        }
-      </div>`}
-
-      ${teamLocked ? "" : `
-        <div class="pve-challenge-box" style="margin-top: 16px; padding: 14px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 12px; display: flex; flex-direction: column; gap: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between;">
-            <strong style="color: #93c5fd; font-size: 0.95rem;">⚔️ Desafío PVE contra la IA</strong>
-            <span class="badge" style="background: #2563eb; color: white; padding: 2px 8px; border-radius: 8px; font-size: 0.75rem; font-weight: 700;">Mobile Friendly</span>
+      ` : `
+        <section class="pvp-lineup-section">
+          <div class="pvp-lineup-header">
+            <h3>${isMyTeamLocked ? "✅ Tu Equipo Confirmado para el Torneo" : "🥊 Prepara tu Equipo de Combate (hasta 6 Pokémon)"}</h3>
+            ${!isMyTeamLocked ? `<span class="text-muted" style="font-size: 0.82rem;">Revisa objetos y movimientos en tu caja antes de confirmar.</span>` : ""}
           </div>
-          <p style="font-size: 0.85rem; color: #cbd5e1; margin: 0; line-height: 1.4;">
-            Pon a prueba tu equipo del draft en una pantalla de combate dedicada contra un Líder o Campeón.
-          </p>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <select id="select-pve-preset" style="flex: 1; min-width: 170px; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: white; border: 1px solid #475569; font-size: 0.85rem;">
-              <option value="brock-rock">Líder Brock (Roca · Fácil)</option>
-              <option value="cynthia-sinnoh">Campeona Cynthia (Balanceado · Difícil)</option>
-              <option value="red-kanto">Entrenador Red (Kanto · Difícil)</option>
-            </select>
-            <button id="btn-launch-pve" class="btn btn-warning" style="font-weight: 800; padding: 8px 16px; font-size: 0.9rem;">
-              ⚔️ ¡Combatir!
-            </button>
-          </div>
-        </div>
+          <div class="pvp-lineup-grid">${teamPreviewSlots}</div>
+          ${!isMyTeamLocked ? `
+            <div class="btn-group" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
+              <button type="button" id="btn-open-pvp-team-builder" class="btn btn-secondary" ${allPokemon.length === 0 ? "disabled" : ""}>
+                🧩 Editar Alineación (2×3)
+              </button>
+              <button type="button" id="btn-lock-pvp-team" class="btn btn-primary" ${draftIndices.length < requiredCount || requiredCount === 0 ? "disabled" : ""}>
+                🔒 Confirmar Equipo para el Torneo
+              </button>
+            </div>
+          ` : `
+            <p class="pvp-locked-note">Tu alineación está fijada para los cruces de este año. Antes de cada duelo elegirás tu Pokémon Líder.</p>
+          `}
+        </section>
       `}
 
+      ${!isMyTeamLocked && !isInDebt ? `
+        <details class="pve-practice-details" style="margin-top: 14px;">
+          <summary style="cursor: pointer; font-weight: 700; color: #93c5fd;">🤖 Practicar equipo contra la IA (PVE opcional)</summary>
+          <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+            <p style="font-size: 0.85rem; color: #cbd5e1; margin: 0;">
+              Prueba tus movimientos y sinergias contra un Líder IA antes de confirmar tu equipo PvP.
+            </p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <select id="select-pve-preset" style="flex: 1; min-width: 170px; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: white; border: 1px solid #475569; font-size: 0.85rem;">
+                <option value="brock-rock">Líder Brock (Roca · Fácil)</option>
+                <option value="cynthia-sinnoh">Campeona Cynthia (Balanceado · Difícil)</option>
+                <option value="red-kanto">Entrenador Red (Kanto · Difícil)</option>
+              </select>
+              <button type="button" id="btn-launch-pve" class="btn btn-warning" style="font-weight: 800; padding: 8px 16px; font-size: 0.9rem;">
+                ⚔️ Probar vs IA
+              </button>
+            </div>
+          </div>
+        </details>
+      ` : ""}
+
+      <section class="pvp-matches-section" style="margin-top: 18px;">
+        <div class="pvp-matches-header">
+          <h3>🏟️ Cruces de la Liga (Todos contra Todos)</h3>
+          ${allMatchesCompleted ? `<span class="badge badge-success">✅ Todos los combates finalizados</span>` : ""}
+        </div>
+        <div class="pvp-matches-grid">
+          ${matches.length > 0 ? matches.map(renderMatchCard).join("") : `<p class="text-muted">Se requieren al menos 2 jugadores para generar cruces.</p>`}
+        </div>
+      </section>
+
       ${isHost ? `
-        <div class="admin-match-box">
+        <div class="admin-match-box" style="margin-top: 18px;">
           <div class="solvency-status">
             <strong>Jugadores con saldo positivo: ${data.positive_player_count || 0}/${data.total_player_count || players.length}</strong>
             ${data.negative_players?.length
-              ? `<p>En negativo: ${data.negative_players.join(", ")}</p>`
+              ? `<p>En negativo: ${escapeHtml(data.negative_players.join(", "))}</p>`
               : '<p>Todos los jugadores están en positivo.</p>'}
           </div>
-          <h3>⚖️ Registrar resultados de esta fase</h3>
-          <div class="form-group">
-            <label>Jugador 1:</label>
-            <select id="admin-match-player-one">
-              ${players.map((p) => `<option value="${p}">${p}</option>`).join("")}
-            </select>
-            <label for="admin-match-points-one">Puntos (0–3):</label>
-            <select id="admin-match-points-one">
-              ${[0, 1, 2, 3].map((points) => `<option value="${points}" ${points === 3 ? "selected" : ""}>${points}</option>`).join("")}
-            </select>
+
+          <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <button type="button" id="btn-finalize-event" class="btn ${allMatchesCompleted ? "btn-success" : "btn-primary"}">
+              ${isFinalStage ? "🏁 Finalizar torneo y revelar ganador" : "⏭️ Avanzar de Fase"}
+            </button>
+            ${!allMatchesCompleted && matches.length > 0 ? `<span class="text-muted" style="font-size: 0.8rem;">Aún quedan ${pendingMatches.length} cruce(s) sin terminar.</span>` : ""}
           </div>
-          <div class="form-group">
-            <label>Jugador 2:</label>
-            <select id="admin-match-player-two">
-              ${players.map((p) => `<option value="${p}">${p}</option>`).join("")}
-            </select>
-            <label for="admin-match-points-two">Puntos (0–3):</label>
-            <select id="admin-match-points-two">
-              ${[0, 1, 2, 3].map((points) => `<option value="${points}" ${points === 1 ? "selected" : ""}>${points}</option>`).join("")}
-            </select>
-          </div>
-          <button id="btn-submit-match" class="btn btn-secondary">Registrar resultado</button>
-          <button id="btn-finalize-event" class="btn btn-primary">${isFinalStage ? "Finalizar evento y revelar ganador" : "Finalizar evento"}</button>
+
+          ${pendingMatches.length > 0 ? `
+            <details style="margin-top: 12px;">
+              <summary style="cursor: pointer; font-weight: 700; color: #cbd5e1;">⚖️ Administración: Adjudicar cruce por desconexión</summary>
+              <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <select id="admin-pvp-resolve-match" style="padding: 6px 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
+                  ${pendingMatches.map((m) => `<option value="${escapeHtml(m.match_id)}" data-p1="${escapeHtml(m.p1)}" data-p2="${escapeHtml(m.p2)}">${escapeHtml(m.p1)} vs ${escapeHtml(m.p2)} (${escapeHtml(m.status)})</option>`).join("")}
+                </select>
+                <select id="admin-pvp-resolve-winner" style="padding: 6px 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
+                  <option value="${escapeHtml(pendingMatches[0].p1)}">Gana ${escapeHtml(pendingMatches[0].p1)} (+3 pts)</option>
+                  <option value="${escapeHtml(pendingMatches[0].p2)}">Gana ${escapeHtml(pendingMatches[0].p2)} (+3 pts)</option>
+                </select>
+                <button type="button" id="btn-admin-resolve-pvp-match" class="btn btn-secondary btn-small">Adjudicar Victoria</button>
+              </div>
+            </details>
+          ` : ""}
         </div>
       ` : ""}
 
-      <div class="standings-card">
+      <div class="standings-card" style="margin-top: 18px;">
         <h3>Clasificación acumulada</h3>
         <table class="standings-table">
           <thead><tr><th>Posición</th><th>Jugador</th><th>Puntos</th></tr></thead>
           <tbody>${standings.map((s, idx) => `
-            <tr><td>#${idx + 1}</td><td><strong>${s.username}</strong></td><td>${s.points} pts</td></tr>
+            <tr><td>#${idx + 1}</td><td><strong>${escapeHtml(s.username)}</strong></td><td>${s.points} pts</td></tr>
           `).join("")}</tbody>
         </table>
       </div>

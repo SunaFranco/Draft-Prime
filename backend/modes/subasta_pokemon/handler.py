@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, List, Any, Optional
 from backend.modes.base import BaseGameMode
-from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine
+from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, pvp_tournament
 from backend.database import save_game_session, save_full_session, get_game_session, get_fusion_pokemon_from_db, get_items_by_zone_from_db
 from backend.services.session_manager import can_control_room, get_connected_player_order
 
@@ -44,15 +44,15 @@ STAGE_NAMES = {
     1: "Lobby & Configuración",
     2: "Año 1: Subasta Inicial",
     3: "Año 1: Eventos de Turno",
-    4: "Año 1: Exportar Equipos (Showdown)",
+    4: "Año 1: Torneo de Combates",
     5: "Año 1: Fase de Farmeo",
     6: "Año 2: Segunda Subasta",
     7: "Año 2: Eventos de Turno",
-    8: "Año 2: Exportar Equipos (Showdown)",
+    8: "Año 2: Torneo de Combates",
     9: "Año 2: Fase de Farmeo",
     10: "Año 3: Última Subasta",
     11: "Año 3: Eventos de Turno",
-    12: "Año 3: Exportar Equipos Definitivos",
+    12: "Año 3: Torneo de Combates Definitivo",
     13: "Resultados Finales & Podio"
 }
 
@@ -1444,12 +1444,13 @@ class SubastaPokemonMode(BaseGameMode):
                 "points": p_info.get("points", 0)
             }
 
-        # Generar export de Showdown si se encuentra en etapas de exportación
+        # Torneo PvP para etapas 4, 8, 12 (solo resumen público sin datos privados)
+        tournament_payload = (
+            pvp_tournament.build_client_tournament_payload(subasta_state, username)
+            if current_stage in (4, 8, 12)
+            else None
+        )
         showdown_text = ""
-        if current_stage in (4, 8, 12, 13):
-            showdown_text = showdown.export_team_to_showdown(
-                username, player_data.get("pokemon", []), player_data.get("items", [])
-            )
 
         current_year_phases = subasta_state.get("current_year_phases", [])
         current_pool_phase_index = subasta_state.get("current_pool_phase_index", 0)
@@ -1518,6 +1519,8 @@ class SubastaPokemonMode(BaseGameMode):
             "stage_name": STAGE_NAMES.get(current_stage, "En Juego"),
             "current_year": current_year,
             "current_turn": current_turn,
+            "combat_schedule_mode": subasta_state.get("combat_schedule_mode", "parallel"),
+            "tournament_phase": tournament_payload,
             "farming_phase": farming_client,
             "connected_players": connected_players,
             "max_turns": get_year_event_count(subasta_state, current_year),
@@ -1600,11 +1603,15 @@ class SubastaPokemonMode(BaseGameMode):
             year_event_counts[year] = counts
 
         turns_per_year = sum(year_event_counts[1].values())
+        combat_schedule_mode = str(message.get("combat_schedule_mode", "parallel")).strip().lower()
+        if combat_schedule_mode not in ("parallel", "sequential"):
+            combat_schedule_mode = "parallel"
 
         return {
             "starting_money": starting_money,
             "yearly_money": starting_money,
             "turns_per_year": turns_per_year,
+            "combat_schedule_mode": combat_schedule_mode,
             "year_event_counts": year_event_counts,
             "buyout_multiplier": buyout_multiplier,
             "secret_fee": secret_fee,
@@ -1660,6 +1667,8 @@ class SubastaPokemonMode(BaseGameMode):
             "current_stage": 2,  # Pasa directo a Año 1: Subasta Inicial
             "current_year": 1,
             "current_turn": 1,
+            "combat_schedule_mode": config.get("combat_schedule_mode", "parallel"),
+            "tournament_phase": None,
             "starting_money": starting_money,
             "turns_per_year": sum(year_event_counts.get(1, year_event_counts.get("1", DEFAULT_YEAR_EVENT_COUNTS[1])).values()),
             "year_event_counts": year_event_counts,
@@ -2784,6 +2793,8 @@ class SubastaPokemonMode(BaseGameMode):
 
                 elif next_stage in (3, 7, 11):
                     self._start_year_events(subasta_state, next_stage)
+                elif next_stage in (4, 8, 12):
+                    pvp_tournament.init_tournament_phase(subasta_state)
 
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
@@ -2915,6 +2926,7 @@ class SubastaPokemonMode(BaseGameMode):
                 return True
 
             subasta_state["trade_session"] = None
+            subasta_state["tournament_phase"] = None
 
             if current_stage == 12:
                 subasta_state["current_stage"] = 13
@@ -2939,6 +2951,138 @@ class SubastaPokemonMode(BaseGameMode):
                 }
 
             save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_lock_pvp_team":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            ok, err = pvp_tournament.lock_player_pvp_team(
+                subasta_state,
+                username,
+                message.get("pokemon_indices", []),
+            )
+            if not ok:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_pvp_open_match":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            ok, err, match, newly_started = pvp_tournament.open_match_for_user(
+                subasta_state, match_id, username
+            )
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            tournament = subasta_state["tournament_phase"]
+            role = pvp_tournament.get_viewer_role(match, username)
+            payload = pvp_tournament.build_pvp_update_payload(tournament, match, role, events=[])
+            await manager.send_personal(websocket, {"event": "pvp_battle_update", "data": payload})
+            if newly_started or role == "spectator":
+                save_game_session(session_id, self.key, subasta_state)
+                await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_pvp_close_spectate":
+            match_id = str(message.get("match_id") or "")
+            pvp_tournament.remove_spectator(subasta_state, match_id, username)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_pvp_select_lead":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            try:
+                slot_idx = int(message.get("slot_index", -1))
+            except (TypeError, ValueError):
+                slot_idx = -1
+            ok, err, match, battle_started = pvp_tournament.select_lead_for_match(
+                subasta_state, match_id, username, slot_idx
+            )
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_pvp_match_update(session, manager, match, raw_events=[])
+            if battle_started:
+                await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_pvp_submit_action":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            ok, err, match, raw_events, resolved = pvp_tournament.submit_pvp_action(
+                subasta_state=subasta_state,
+                match_id=match_id,
+                username=username,
+                action_type=str(message.get("action_type") or ""),
+                choice=str(message.get("choice") or ""),
+                mega=bool(message.get("mega", False)),
+            )
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_pvp_match_update(
+                session, manager, match, raw_events=raw_events if resolved else []
+            )
+            if resolved:
+                await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_pvp_cancel_action":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            ok, err, match = pvp_tournament.cancel_pvp_action(subasta_state, match_id, username)
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            await self._broadcast_pvp_match_update(session, manager, match, raw_events=[])
+            return True
+
+        elif action == "subasta_pvp_surrender":
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            ok, err, match, raw_events = pvp_tournament.surrender_pvp_match(
+                subasta_state, match_id, username
+            )
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            save_game_session(session_id, self.key, subasta_state)
+            await self._broadcast_pvp_match_update(session, manager, match, raw_events=raw_events)
+            await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_admin_resolve_pvp_match":
+            if not can_control_room(session, username):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Solo un admin puede adjudicar un cruce."}})
+                return True
+            if subasta_state.get("current_stage") not in (4, 8, 12):
+                return True
+            match_id = str(message.get("match_id") or "")
+            winner_username = str(message.get("winner") or "")
+            ok, err, match = pvp_tournament.admin_resolve_pvp_match(
+                subasta_state, match_id, winner_username
+            )
+            if not ok or not match:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": err}})
+                return True
+            save_game_session(session_id, self.key, subasta_state)
+            if match.get("active_battle"):
+                await self._broadcast_pvp_match_update(
+                    session, manager, match,
+                    raw_events=[{"type": "MESSAGE", "text": f"⚖️ El Host adjudicó la victoria a {winner_username}."}],
+                )
             await self._broadcast_subasta_state(session, manager)
             return True
 
@@ -3836,6 +3980,8 @@ class SubastaPokemonMode(BaseGameMode):
             for player in subasta_state["players"].values():
                 if player.get("blind_auction_year", 0) <= year:
                     player.pop("blind_auction_year", None)
+            if subasta_state["current_stage"] in (4, 8, 12):
+                pvp_tournament.init_tournament_phase(subasta_state)
             return
 
         self._generate_turn_events(subasta_state)
@@ -3915,6 +4061,8 @@ class SubastaPokemonMode(BaseGameMode):
             self._generate_turn_events(subasta_state)
         else:
             subasta_state["current_stage"] += 1
+            if subasta_state["current_stage"] in (4, 8, 12):
+                pvp_tournament.init_tournament_phase(subasta_state)
 
     async def _advance_year_from_farming(self, session: dict, subasta_state: dict):
         current_stage = subasta_state.get("current_stage")
@@ -3962,3 +4110,33 @@ class SubastaPokemonMode(BaseGameMode):
             "event": "subasta_state_update",
             "data": state_for_user
         })
+
+    async def _broadcast_pvp_match_update(
+        self,
+        session: dict,
+        manager: Any,
+        match: dict,
+        raw_events: Optional[List[Dict[str, Any]]] = None,
+    ):
+        """Envía el estado sanitizado del combate PvP a P1, P2 y todos los espectadores."""
+        subasta_state = session.get("subasta") or {}
+        tournament = subasta_state.get("tournament_phase")
+        if not tournament:
+            return
+        session_id = session["id"]
+        recipients = [(match["p1"], "p1"), (match["p2"], "p2")]
+        for spec in match.get("spectators") or []:
+            if spec not in (match["p1"], match["p2"]):
+                recipients.append((spec, "spectator"))
+
+        for target_user, role in recipients:
+            payload = pvp_tournament.build_pvp_update_payload(
+                tournament=tournament,
+                match=match,
+                viewer_role=role,
+                events=raw_events if raw_events is not None else [],
+            )
+            await manager.send_personal_to_user(session_id, target_user, {
+                "event": "pvp_battle_update",
+                "data": payload,
+            })
