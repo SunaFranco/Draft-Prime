@@ -431,7 +431,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     # =========================================================================
     "bug-buzz": {
         "name": "Bug Buzz", "type": "Bug", "category": "special", "base_power": 90, "accuracy": 1.0, "pp": 10,
-        "secondary": {"chance": 0.10, "boosts": {"spd": -1}},
+        "sound_based": True, "secondary": {"chance": 0.10, "boosts": {"spd": -1}},
     },
     "u-turn": {
         "name": "U-turn", "type": "Bug", "category": "physical", "base_power": 70, "accuracy": 1.0, "pp": 20,
@@ -523,7 +523,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "outrage": {
         "name": "Outrage", "type": "Dragon", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 10,
-        "makes_contact": True,
+        "makes_contact": True, "rampage": True,
     },
     "dragon-dance": {
         "name": "Dragon Dance", "type": "Dragon", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 20,
@@ -591,7 +591,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "parting-shot": {
         "name": "Parting Shot", "type": "Dark", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 20,
-        "boosts": {"atk": -1, "spa": -1}, "self_switch": True,
+        "boosts": {"atk": -1, "spa": -1}, "self_switch": True, "sound_based": True,
     },
 
     # =========================================================================
@@ -646,6 +646,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "hyper-voice": {
         "name": "Hyper Voice", "type": "Normal", "category": "special", "base_power": 90, "accuracy": 1.0, "pp": 10,
+        "sound_based": True,
     },
     "hyper-beam": {
         "name": "Hyper Beam", "type": "Normal", "category": "special", "base_power": 150, "accuracy": 0.90, "pp": 5,
@@ -693,7 +694,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "roar": {
         "name": "Roar", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": -6, "pp": 20,
-        "force_switch": True, "never_miss": True,
+        "force_switch": True, "never_miss": True, "sound_based": True,
     },
     "whirlwind": {
         "name": "Whirlwind", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": -6, "pp": 20,
@@ -855,7 +856,7 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "torch-song": {
         "name": "Torch Song", "type": "Fire", "category": "special", "base_power": 80, "accuracy": 1.0, "pp": 10,
-        "self_boosts": {"spa": 1},
+        "sound_based": True, "self_boosts": {"spa": 1},
     },
     "power-up-punch": {
         "name": "Power-Up Punch", "type": "Fighting", "category": "physical", "base_power": 40, "accuracy": 1.0, "pp": 20,
@@ -945,6 +946,495 @@ POPULAR_MOVES: Dict[str, dict] = {
         "name": "Cotton Spore", "type": "Grass", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 40,
         "boosts": {"spe": -2},
     },
+
+    # =========================================================================
+    # DAÑO FIJO, POR NIVEL, PESO, VELOCIDAD, HP Y MECÁNICAS ESPECIALES SHOWDOWN
+    # =========================================================================
+    "seismic-toss": {
+        "name": "Seismic Toss", "type": "Fighting", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True, "fixed_damage": "level",
+    },
+    "night-shade": {
+        "name": "Night Shade", "type": "Ghost", "category": "special", "base_power": 0, "accuracy": 1.0, "pp": 15,
+        "fixed_damage": "level",
+    },
+    "dragon-rage": {
+        "name": "Dragon Rage", "type": "Dragon", "category": "special", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "fixed_damage": "40",
+    },
+    "sonic-boom": {
+        "name": "Sonic Boom", "type": "Normal", "category": "special", "base_power": 0, "accuracy": 0.90, "pp": 20,
+        "fixed_damage": "20",
+    },
+    "super-fang": {
+        "name": "Super Fang", "type": "Normal", "category": "physical", "base_power": 0, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True, "fixed_damage": "half_hp",
+    },
+    "natures-madness": {
+        "name": "Nature's Madness", "type": "Fairy", "category": "special", "base_power": 0, "accuracy": 0.90, "pp": 10,
+        "fixed_damage": "half_hp",
+    },
+    "ruination": {
+        "name": "Ruination", "type": "Dark", "category": "special", "base_power": 0, "accuracy": 0.90, "pp": 10,
+        "fixed_damage": "half_hp",
+    },
+    "endeavor": {
+        "name": "Endeavor", "type": "Normal", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "fixed_damage": "endeavor",
+    },
+    "final-gambit": {
+        "name": "Final Gambit", "type": "Fighting", "category": "special", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "fixed_damage": "final_gambit", "self_faint": True,
+    },
+    "counter": {
+        "name": "Counter", "type": "Fighting", "category": "physical", "base_power": 0, "accuracy": 1.0, "priority": -5, "pp": 20,
+        "makes_contact": True, "fixed_damage": "counter",
+    },
+    "mirror-coat": {
+        "name": "Mirror Coat", "type": "Psychic", "category": "special", "base_power": 0, "accuracy": 1.0, "priority": -5, "pp": 20,
+        "fixed_damage": "mirror_coat",
+    },
+    "metal-burst": {
+        "name": "Metal Burst", "type": "Steel", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "fixed_damage": "metal_burst",
+    },
+    "fissure": {
+        "name": "Fissure", "type": "Ground", "category": "physical", "base_power": 0, "accuracy": 0.30, "pp": 5,
+        "fixed_damage": "ohko",
+    },
+    "guillotine": {
+        "name": "Guillotine", "type": "Normal", "category": "physical", "base_power": 0, "accuracy": 0.30, "pp": 5,
+        "makes_contact": True, "fixed_damage": "ohko",
+    },
+    "horn-drill": {
+        "name": "Horn Drill", "type": "Normal", "category": "physical", "base_power": 0, "accuracy": 0.30, "pp": 5,
+        "makes_contact": True, "fixed_damage": "ohko",
+    },
+    "sheer-cold": {
+        "name": "Sheer Cold", "type": "Ice", "category": "special", "base_power": 0, "accuracy": 0.30, "pp": 5,
+        "fixed_damage": "ohko",
+    },
+    "low-kick": {
+        "name": "Low Kick", "type": "Fighting", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "grass-knot": {
+        "name": "Grass Knot", "type": "Grass", "category": "special", "base_power": 0, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "heavy-slam": {
+        "name": "Heavy Slam", "type": "Steel", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "heat-crash": {
+        "name": "Heat Crash", "type": "Fire", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "gyro-ball": {
+        "name": "Gyro Ball", "type": "Steel", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True,
+    },
+    "electro-ball": {
+        "name": "Electro Ball", "type": "Electric", "category": "special", "base_power": 0, "accuracy": 1.0, "pp": 10,
+    },
+    "flail": {
+        "name": "Flail", "type": "Normal", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 15,
+        "makes_contact": True,
+    },
+    "reversal": {
+        "name": "Reversal", "type": "Fighting", "category": "physical", "base_power": 0, "accuracy": 1.0, "pp": 15,
+        "makes_contact": True,
+    },
+    "eruption": {
+        "name": "Eruption", "type": "Fire", "category": "special", "base_power": 150, "accuracy": 1.0, "pp": 5,
+    },
+    "water-spout": {
+        "name": "Water Spout", "type": "Water", "category": "special", "base_power": 150, "accuracy": 1.0, "pp": 5,
+    },
+    "dragon-energy": {
+        "name": "Dragon Energy", "type": "Dragon", "category": "special", "base_power": 150, "accuracy": 1.0, "pp": 5,
+    },
+    "stored-power": {
+        "name": "Stored Power", "type": "Psychic", "category": "special", "base_power": 20, "accuracy": 1.0, "pp": 10,
+    },
+    "power-trip": {
+        "name": "Power Trip", "type": "Dark", "category": "physical", "base_power": 20, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "foul-play": {
+        "name": "Foul Play", "type": "Dark", "category": "physical", "base_power": 95, "accuracy": 1.0, "pp": 15,
+        "makes_contact": True, "use_target_atk": True,
+    },
+    "weather-ball": {
+        "name": "Weather Ball", "type": "Normal", "category": "special", "base_power": 50, "accuracy": 1.0, "pp": 10,
+    },
+    "hydro-steam": {
+        "name": "Hydro Steam", "type": "Water", "category": "special", "base_power": 80, "accuracy": 1.0, "pp": 15,
+    },
+    "flying-press": {
+        "name": "Flying Press", "type": "Fighting", "category": "physical", "base_power": 100, "accuracy": 0.95, "pp": 10,
+        "makes_contact": True,
+    },
+    "avalanche": {
+        "name": "Avalanche", "type": "Ice", "category": "physical", "base_power": 60, "accuracy": 1.0, "priority": -4, "pp": 10,
+        "makes_contact": True,
+    },
+    "revenge": {
+        "name": "Revenge", "type": "Fighting", "category": "physical", "base_power": 60, "accuracy": 1.0, "priority": -4, "pp": 10,
+        "makes_contact": True,
+    },
+    "payback": {
+        "name": "Payback", "type": "Dark", "category": "physical", "base_power": 50, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "brine": {
+        "name": "Brine", "type": "Water", "category": "special", "base_power": 65, "accuracy": 1.0, "pp": 10,
+    },
+    "return": {
+        "name": "Return", "type": "Normal", "category": "physical", "base_power": 102, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "frustration": {
+        "name": "Frustration", "type": "Normal", "category": "physical", "base_power": 102, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "psystrike": {
+        "name": "Psystrike", "type": "Psychic", "category": "special", "base_power": 100, "accuracy": 1.0, "pp": 10,
+        "override_defensive_stat": "def",
+    },
+    "secret-sword": {
+        "name": "Secret Sword", "type": "Fighting", "category": "special", "base_power": 85, "accuracy": 1.0, "pp": 10,
+        "override_defensive_stat": "def",
+    },
+    "sacred-sword": {
+        "name": "Sacred Sword", "type": "Fighting", "category": "physical", "base_power": 90, "accuracy": 1.0, "pp": 15,
+        "makes_contact": True, "ignore_defensive_boosts": True,
+    },
+    "darkest-lariat": {
+        "name": "Darkest Lariat", "type": "Dark", "category": "physical", "base_power": 85, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "ignore_defensive_boosts": True,
+    },
+    "wicked-blow": {
+        "name": "Wicked Blow", "type": "Dark", "category": "physical", "base_power": 75, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "crit_ratio": 4,
+    },
+    "surging-strikes": {
+        "name": "Surging Strikes", "type": "Water", "category": "physical", "base_power": 25, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "multi_hit": (3, 3), "crit_ratio": 4,
+    },
+    "flower-trick": {
+        "name": "Flower Trick", "type": "Grass", "category": "physical", "base_power": 70, "accuracy": 1.0, "never_miss": True, "pp": 10,
+        "crit_ratio": 4,
+    },
+    "frost-breath": {
+        "name": "Frost Breath", "type": "Ice", "category": "special", "base_power": 60, "accuracy": 0.90, "pp": 10,
+        "crit_ratio": 4,
+    },
+    "triple-axel": {
+        "name": "Triple Axel", "type": "Ice", "category": "physical", "base_power": 20, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True, "multi_hit": (3, 3),
+    },
+    "population-bomb": {
+        "name": "Population Bomb", "type": "Normal", "category": "physical", "base_power": 20, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True, "multi_hit": (10, 10),
+    },
+    "dragon-darts": {
+        "name": "Dragon Darts", "type": "Dragon", "category": "physical", "base_power": 50, "accuracy": 1.0, "pp": 10,
+        "multi_hit": (2, 2),
+    },
+    "dual-wingbeat": {
+        "name": "Dual Wingbeat", "type": "Flying", "category": "physical", "base_power": 40, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True, "multi_hit": (2, 2),
+    },
+    "bonemerang": {
+        "name": "Bonemerang", "type": "Ground", "category": "physical", "base_power": 50, "accuracy": 0.90, "pp": 10,
+        "multi_hit": (2, 2),
+    },
+    "double-kick": {
+        "name": "Double Kick", "type": "Fighting", "category": "physical", "base_power": 30, "accuracy": 1.0, "pp": 30,
+        "makes_contact": True, "multi_hit": (2, 2),
+    },
+    "explosion": {
+        "name": "Explosion", "type": "Normal", "category": "physical", "base_power": 250, "accuracy": 1.0, "pp": 5,
+        "self_faint": True,
+    },
+    "self-destruct": {
+        "name": "Self-Destruct", "type": "Normal", "category": "physical", "base_power": 200, "accuracy": 1.0, "pp": 5,
+        "self_faint": True,
+    },
+    "misty-explosion": {
+        "name": "Misty Explosion", "type": "Fairy", "category": "special", "base_power": 100, "accuracy": 1.0, "pp": 5,
+        "self_faint": True,
+    },
+    "memento": {
+        "name": "Memento", "type": "Dark", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "boosts": {"atk": -2, "spa": -2}, "self_faint": True,
+    },
+    "healing-wish": {
+        "name": "Healing Wish", "type": "Psychic", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "self_faint": True,
+    },
+    "lunar-dance": {
+        "name": "Lunar Dance", "type": "Psychic", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "self_faint": True,
+    },
+    "mind-blown": {
+        "name": "Mind Blown", "type": "Fire", "category": "special", "base_power": 150, "accuracy": 1.0, "pp": 5,
+    },
+    "steel-beam": {
+        "name": "Steel Beam", "type": "Steel", "category": "special", "base_power": 140, "accuracy": 0.95, "pp": 5,
+    },
+    "chloroblast": {
+        "name": "Chloroblast", "type": "Grass", "category": "special", "base_power": 150, "accuracy": 0.95, "pp": 5,
+    },
+    "v-create": {
+        "name": "V-create", "type": "Fire", "category": "physical", "base_power": 180, "accuracy": 0.95, "pp": 5,
+        "makes_contact": True, "self_boosts": {"def": -1, "spd": -1, "spe": -1},
+    },
+    "superpower": {
+        "name": "Superpower", "type": "Fighting", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "self_boosts": {"atk": -1, "def": -1},
+    },
+    "headlong-rush": {
+        "name": "Headlong Rush", "type": "Ground", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "self_boosts": {"def": -1, "spd": -1},
+    },
+    "armor-cannon": {
+        "name": "Armor Cannon", "type": "Fire", "category": "special", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "self_boosts": {"def": -1, "spd": -1},
+    },
+    "make-it-rain": {
+        "name": "Make It Rain", "type": "Steel", "category": "special", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "self_boosts": {"spa": -1},
+    },
+    "fleur-cannon": {
+        "name": "Fleur Cannon", "type": "Fairy", "category": "special", "base_power": 130, "accuracy": 0.90, "pp": 5,
+        "self_boosts": {"spa": -2},
+    },
+    "psycho-boost": {
+        "name": "Psycho Boost", "type": "Psychic", "category": "special", "base_power": 140, "accuracy": 0.90, "pp": 5,
+        "self_boosts": {"spa": -2},
+    },
+    "clanging-scales": {
+        "name": "Clanging Scales", "type": "Dragon", "category": "special", "base_power": 110, "accuracy": 1.0, "pp": 5,
+        "sound_based": True, "self_boosts": {"def": -1},
+    },
+    "dragon-ascent": {
+        "name": "Dragon Ascent", "type": "Flying", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "self_boosts": {"def": -1, "spd": -1},
+    },
+    "hammer-arm": {
+        "name": "Hammer Arm", "type": "Fighting", "category": "physical", "base_power": 100, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True, "self_boosts": {"spe": -1},
+    },
+    "head-smash": {
+        "name": "Head Smash", "type": "Rock", "category": "physical", "base_power": 150, "accuracy": 0.80, "pp": 5,
+        "recoil_percent": 0.50, "makes_contact": True,
+    },
+    "volt-tackle": {
+        "name": "Volt Tackle", "type": "Electric", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 15,
+        "recoil_percent": 0.33, "makes_contact": True, "secondary": {"chance": 0.10, "status": "PAR"},
+    },
+    "high-jump-kick": {
+        "name": "High Jump Kick", "type": "Fighting", "category": "physical", "base_power": 130, "accuracy": 0.90, "pp": 10,
+        "makes_contact": True,
+    },
+    "jump-kick": {
+        "name": "Jump Kick", "type": "Fighting", "category": "physical", "base_power": 100, "accuracy": 0.95, "pp": 10,
+        "makes_contact": True,
+    },
+    "fly": {
+        "name": "Fly", "type": "Flying", "category": "physical", "base_power": 90, "accuracy": 0.95, "pp": 15,
+        "makes_contact": True, "two_turn": "fly",
+    },
+    "dig": {
+        "name": "Dig", "type": "Ground", "category": "physical", "base_power": 80, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "two_turn": "dig",
+    },
+    "dive": {
+        "name": "Dive", "type": "Water", "category": "physical", "base_power": 80, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "two_turn": "dive",
+    },
+    "bounce": {
+        "name": "Bounce", "type": "Flying", "category": "physical", "base_power": 85, "accuracy": 0.85, "pp": 5,
+        "makes_contact": True, "two_turn": "bounce", "secondary": {"chance": 0.30, "status": "PAR"},
+    },
+    "phantom-force": {
+        "name": "Phantom Force", "type": "Ghost", "category": "physical", "base_power": 90, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "two_turn": "phantom", "bypasses_protect": True,
+    },
+    "shadow-force": {
+        "name": "Shadow Force", "type": "Ghost", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 5,
+        "makes_contact": True, "two_turn": "phantom", "bypasses_protect": True,
+    },
+    "solar-beam": {
+        "name": "Solar Beam", "type": "Grass", "category": "special", "base_power": 120, "accuracy": 1.0, "pp": 10,
+        "two_turn": "solar",
+    },
+    "solar-blade": {
+        "name": "Solar Blade", "type": "Grass", "category": "physical", "base_power": 125, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "two_turn": "solar",
+    },
+    "meteor-beam": {
+        "name": "Meteor Beam", "type": "Rock", "category": "special", "base_power": 120, "accuracy": 0.90, "pp": 10,
+        "two_turn": "meteor_beam",
+    },
+    "electro-shot": {
+        "name": "Electro Shot", "type": "Electric", "category": "special", "base_power": 130, "accuracy": 1.0, "pp": 10,
+        "two_turn": "electro_shot",
+    },
+    "geomancy": {
+        "name": "Geomancy", "type": "Fairy", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "two_turn": "geomancy",
+    },
+    "skull-bash": {
+        "name": "Skull Bash", "type": "Normal", "category": "physical", "base_power": 130, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "two_turn": "skull_bash",
+    },
+    "thrash": {
+        "name": "Thrash", "type": "Normal", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "rampage": True,
+    },
+    "petal-dance": {
+        "name": "Petal Dance", "type": "Grass", "category": "special", "base_power": 120, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True, "rampage": True,
+    },
+    "raging-fury": {
+        "name": "Raging Fury", "type": "Fire", "category": "physical", "base_power": 120, "accuracy": 1.0, "pp": 10,
+        "rampage": True,
+    },
+    "feint": {
+        "name": "Feint", "type": "Normal", "category": "physical", "base_power": 30, "accuracy": 1.0, "priority": 2, "pp": 10,
+        "bypasses_protect": True,
+    },
+    "hyperspace-hole": {
+        "name": "Hyperspace Hole", "type": "Psychic", "category": "special", "base_power": 80, "accuracy": 1.0, "never_miss": True, "pp": 5,
+        "bypasses_protect": True,
+    },
+    "hyperspace-fury": {
+        "name": "Hyperspace Fury", "type": "Dark", "category": "physical", "base_power": 100, "accuracy": 1.0, "never_miss": True, "pp": 5,
+        "bypasses_protect": True, "self_boosts": {"def": -1},
+    },
+    "kings-shield": {
+        "name": "King's Shield", "type": "Steel", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "spiky-shield": {
+        "name": "Spiky Shield", "type": "Grass", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "baneful-bunker": {
+        "name": "Baneful Bunker", "type": "Poison", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "obstruct": {
+        "name": "Obstruct", "type": "Dark", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "silk-trap": {
+        "name": "Silk Trap", "type": "Bug", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "burning-bulwark": {
+        "name": "Burning Bulwark", "type": "Fire", "category": "status", "base_power": 0, "accuracy": 1.0, "priority": 4, "pp": 10,
+        "volatile_status": "protect",
+    },
+    "pain-split": {
+        "name": "Pain Split", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "never_miss": True, "pp": 20,
+    },
+    "wish": {
+        "name": "Wish", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+    },
+    "heal-bell": {
+        "name": "Heal Bell", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "sound_based": True,
+    },
+    "aromatherapy": {
+        "name": "Aromatherapy", "type": "Grass", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+    },
+    "moonlight": {
+        "name": "Moonlight", "type": "Fairy", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "heal_fraction": 0.50,
+    },
+    "morning-sun": {
+        "name": "Morning Sun", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "heal_fraction": 0.50,
+    },
+    "encore": {
+        "name": "Encore", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "volatile_status": "encore",
+    },
+    "yawn": {
+        "name": "Yawn", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+        "volatile_status": "yawn",
+    },
+    "destiny-bond": {
+        "name": "Destiny Bond", "type": "Ghost", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "volatile_status": "destiny_bond",
+    },
+    "perish-song": {
+        "name": "Perish Song", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 5,
+        "sound_based": True,
+    },
+    "focus-energy": {
+        "name": "Focus Energy", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 30,
+        "volatile_status": "focus_energy",
+    },
+    "nuzzle": {
+        "name": "Nuzzle", "type": "Electric", "category": "physical", "base_power": 20, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True, "secondary": {"chance": 1.0, "status": "PAR"},
+    },
+    "boomburst": {
+        "name": "Boomburst", "type": "Normal", "category": "special", "base_power": 140, "accuracy": 1.0, "pp": 10,
+        "sound_based": True,
+    },
+    "snarl": {
+        "name": "Snarl", "type": "Dark", "category": "special", "base_power": 55, "accuracy": 0.95, "pp": 15,
+        "sound_based": True, "secondary": {"chance": 1.0, "boosts": {"spa": -1}},
+    },
+    "mystical-fire": {
+        "name": "Mystical Fire", "type": "Fire", "category": "special", "base_power": 75, "accuracy": 1.0, "pp": 10,
+        "secondary": {"chance": 1.0, "boosts": {"spa": -1}},
+    },
+    "icy-wind": {
+        "name": "Icy Wind", "type": "Ice", "category": "special", "base_power": 55, "accuracy": 0.95, "pp": 15,
+        "secondary": {"chance": 1.0, "boosts": {"spe": -1}},
+    },
+    "salt-cure": {
+        "name": "Salt Cure", "type": "Rock", "category": "physical", "base_power": 40, "accuracy": 1.0, "pp": 15,
+        "volatile_status": "salt_cure",
+    },
+    "leech-life": {
+        "name": "Leech Life", "type": "Bug", "category": "physical", "base_power": 80, "accuracy": 1.0, "pp": 10,
+        "drain_percent": 0.50, "makes_contact": True,
+    },
+    "horn-leech": {
+        "name": "Horn Leech", "type": "Grass", "category": "physical", "base_power": 75, "accuracy": 1.0, "pp": 10,
+        "drain_percent": 0.50, "makes_contact": True,
+    },
+    "bitter-blade": {
+        "name": "Bitter Blade", "type": "Fire", "category": "physical", "base_power": 90, "accuracy": 1.0, "pp": 10,
+        "drain_percent": 0.50, "makes_contact": True,
+    },
+    "iron-tail": {
+        "name": "Iron Tail", "type": "Steel", "category": "physical", "base_power": 100, "accuracy": 0.75, "pp": 15,
+        "makes_contact": True, "secondary": {"chance": 0.30, "boosts": {"def": -1}},
+    },
+    "slam": {
+        "name": "Slam", "type": "Normal", "category": "physical", "base_power": 80, "accuracy": 0.75, "pp": 20,
+        "makes_contact": True,
+    },
+    "wing-attack": {
+        "name": "Wing Attack", "type": "Flying", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 35,
+        "makes_contact": True,
+    },
+    "struggle": {
+        "name": "Struggle", "type": "Normal", "category": "physical", "base_power": 50, "accuracy": 1.0, "never_miss": True, "pp": 1,
+        "makes_contact": True,
+    },
+    "splash": {
+        "name": "Splash", "type": "Normal", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 40,
+    },
 }
 
 _AILMENT_TO_STATUS = {
@@ -973,6 +1463,196 @@ _STAT_NAME_MAP = {
 }
 
 
+_SELF_STAT_DROP_MOVES = {
+    "overheat", "draco-meteor", "leaf-storm", "psycho-boost", "fleur-cannon",
+    "close-combat", "superpower", "v-create", "headlong-rush", "armor-cannon",
+    "make-it-rain", "hammer-arm", "ice-hammer", "clanging-scales", "dragon-ascent",
+    "hyperspace-fury", "spin-out", "scale-shot", "curse", "shell-smash",
+}
+
+_SOUND_MOVES = {
+    "hyper-voice", "bug-buzz", "boomburst", "torch-song", "clanging-scales",
+    "sparkling-aria", "overdrive", "uproar", "parting-shot", "perish-song",
+    "roar", "sing", "growl", "snarl", "alluring-voice", "psychic-noise",
+    "disarming-voice", "relic-song", "chatter", "round", "echoed-voice",
+    "metal-sound", "screech", "heal-bell", "supersonic", "grass-whistle",
+    "noble-roar", "confide", "eerie-spell", "snore", "howl",
+}
+
+_SELF_FAINT_MOVES = {
+    "explosion", "self-destruct", "misty-explosion", "memento",
+    "healing-wish", "lunar-dance", "final-gambit",
+}
+
+_PROTECT_BYPASS_MOVES = {
+    "feint", "hyperspace-hole", "hyperspace-fury", "phantom-force", "shadow-force",
+}
+
+
+def _parse_pokeapi_move_payload(clean_slug: str, data: dict) -> dict:
+    """
+    Parsea el payload JSON oficial de PokeAPI v2/move/<slug> siguiendo reglas de Showdown:
+    - Distingue correctamente self_boosts (ej. Overheat/Close Combat) vs drops al objetivo.
+    - Respeta ailment_chance==0 en damage+ailment (100% garantizado en PokeAPI).
+    - Respeta stat_chance==0 en damage+lower (100% garantizado en PokeAPI).
+    - Detecta OHKO, sonido, contacto, self_faint y bypass de Protect.
+    """
+    move_type = ((data.get("type") or {}).get("name") or "normal").capitalize()
+    category = ((data.get("damage_class") or {}).get("name") or "physical").lower()
+    power = int(data.get("power") or 0)
+    raw_acc = data.get("accuracy")
+    never_miss = raw_acc is None and category != "status"
+    accuracy = float(raw_acc) / 100.0 if raw_acc is not None else 1.0
+    priority = int(data.get("priority") or 0)
+    pp = int(data.get("pp") or 15)
+    target_name = ((data.get("target") or {}).get("name") or "selected-pokemon").lower()
+
+    meta = data.get("meta") or {}
+    meta_cat = ((meta.get("category") or {}).get("name") or "").lower()
+    drain = int(meta.get("drain") or 0)
+    drain_pct = drain / 100.0 if drain > 0 else 0.0
+    recoil_pct = abs(drain) / 100.0 if drain < 0 else 0.0
+    healing = int(meta.get("healing") or 0)
+    heal_fraction = healing / 100.0 if healing > 0 else 0.0
+    crit_rate = int(meta.get("crit_rate") or 0)
+    crit_ratio = 1 + max(0, crit_rate)
+
+    min_hits = meta.get("min_hits")
+    max_hits = meta.get("max_hits")
+    multi_hit = (int(min_hits), int(max_hits)) if min_hits and max_hits else None
+
+    ailment_name = ((meta.get("ailment") or {}).get("name") or "none").lower()
+    ailment_chance = int(meta.get("ailment_chance") or 0)
+    flinch_chance = int(meta.get("flinch_chance") or 0)
+    stat_chance = int(meta.get("stat_chance") or 0)
+
+    stat_changes_raw = data.get("stat_changes") or []
+    parsed_boosts: Dict[str, int] = {}
+    for sc in stat_changes_raw:
+        st_name = ((sc.get("stat") or {}).get("name") or "").lower()
+        mapped_stat = _STAT_NAME_MAP.get(st_name)
+        change_val = int(sc.get("change") or 0)
+        if mapped_stat and change_val != 0:
+            parsed_boosts[mapped_stat] = change_val
+
+    target_status = None
+    volatile_status = None
+    boosts = None
+    self_boosts = None
+    secondary: Dict[str, Any] = {}
+    fixed_damage = "ohko" if meta_cat == "ohko" else None
+
+    is_self_target = target_name in (
+        "user", "users-field", "user-and-allies", "user-or-ally", "all-allies", "specific-move"
+    )
+    has_positive_boosts = any(v > 0 for v in parsed_boosts.values())
+
+    if category == "status":
+        if ailment_name in _AILMENT_TO_STATUS:
+            target_status = _AILMENT_TO_STATUS[ailment_name]
+        elif ailment_name in _AILMENT_TO_VOLATILE:
+            volatile_status = _AILMENT_TO_VOLATILE[ailment_name]
+        if parsed_boosts:
+            if is_self_target or (has_positive_boosts and clean_slug not in ("swagger", "flatter", "decorate")):
+                self_boosts = parsed_boosts
+            else:
+                boosts = parsed_boosts
+    else:
+        # Ataque con daño: revisar efectos secundarios
+        eff_ailment_chance = (
+            1.0 if (ailment_chance == 0 and meta_cat == "damage+ailment" and ailment_name != "none")
+            else (ailment_chance / 100.0)
+        )
+        if ailment_name in _AILMENT_TO_STATUS and eff_ailment_chance > 0:
+            secondary["chance"] = eff_ailment_chance
+            secondary["status"] = _AILMENT_TO_STATUS[ailment_name]
+        elif ailment_name in _AILMENT_TO_VOLATILE and eff_ailment_chance > 0:
+            secondary["chance"] = eff_ailment_chance
+            secondary["volatile_status"] = _AILMENT_TO_VOLATILE[ailment_name]
+
+        if flinch_chance > 0:
+            secondary["chance"] = max(secondary.get("chance", 0.0), flinch_chance / 100.0)
+            secondary["flinch"] = True
+
+        if parsed_boosts:
+            affects_self = (
+                is_self_target
+                or meta_cat == "damage+raise"
+                or has_positive_boosts
+                or clean_slug in _SELF_STAT_DROP_MOVES
+            )
+            if affects_self:
+                if stat_chance in (0, 100):
+                    self_boosts = parsed_boosts
+                else:
+                    secondary["chance"] = max(secondary.get("chance", 0.0), stat_chance / 100.0)
+                    secondary["self_boosts"] = parsed_boosts
+            else:
+                eff_stat_chance = (
+                    1.0 if (stat_chance == 0 and meta_cat == "damage+lower")
+                    else (stat_chance / 100.0)
+                )
+                if eff_stat_chance > 0:
+                    secondary["chance"] = max(secondary.get("chance", 0.0), eff_stat_chance)
+                    secondary["boosts"] = parsed_boosts
+
+    display_name = clean_slug.replace("-", " ").title()
+    name_es = ""
+    desc_es = ""
+    for n_entry in data.get("names", []):
+        lang = (n_entry.get("language") or {}).get("name")
+        if lang == "en" and n_entry.get("name"):
+            display_name = n_entry["name"]
+        elif lang == "es" and n_entry.get("name"):
+            name_es = n_entry["name"]
+
+    for f_entry in reversed(data.get("flavor_text_entries", [])):
+        lang = (f_entry.get("language") or {}).get("name")
+        if lang == "es" and f_entry.get("flavor_text"):
+            desc_es = " ".join(str(f_entry["flavor_text"]).replace("\n", " ").replace("\f", " ").split())
+            break
+
+    result: Dict[str, Any] = {
+        "slug": clean_slug,
+        "name": display_name,
+        "name_es": name_es,
+        "desc_es": desc_es,
+        "type": move_type,
+        "category": category,
+        "base_power": power,
+        "accuracy": accuracy,
+        "never_miss": never_miss,
+        "priority": priority,
+        "pp": pp,
+        "drain_percent": drain_pct,
+        "recoil_percent": recoil_pct,
+        "heal_fraction": heal_fraction,
+        "crit_ratio": crit_ratio,
+        "makes_contact": category == "physical" and clean_slug not in ("earthquake", "rock-slide", "stone-edge", "explosion", "self-destruct", "fissure", "icicle-crash", "rock-blast", "bullet-seed", "gunk-shot", "razor-leaf", "bonemerang", "dragon-darts", "sacred-fire", "salt-cure", "bulldoze", "rock-tomb", "precipice-blades", "diamond-storm"),
+    }
+    if multi_hit:
+        result["multi_hit"] = multi_hit
+    if boosts:
+        result["boosts"] = boosts
+    if self_boosts:
+        result["self_boosts"] = self_boosts
+    if target_status:
+        result["target_status"] = target_status
+    if volatile_status:
+        result["volatile_status"] = volatile_status
+    if secondary:
+        result["secondary"] = secondary
+    if fixed_damage:
+        result["fixed_damage"] = fixed_damage
+    if clean_slug in _SOUND_MOVES:
+        result["sound_based"] = True
+    if clean_slug in _SELF_FAINT_MOVES:
+        result["self_faint"] = True
+    if clean_slug in _PROTECT_BYPASS_MOVES:
+        result["bypasses_protect"] = True
+    return result
+
+
 def fetch_move_from_pokeapi(slug: str) -> Optional[dict]:
     """
     Consulta PokeAPI para obtener los datos oficiales de combate de un movimiento,
@@ -989,136 +1669,7 @@ def fetch_move_from_pokeapi(slug: str) -> Optional[dict]:
         req = urllib.request.Request(url, headers={"User-Agent": "DraftPrimeApp/1.0"})
         with urllib.request.urlopen(req, context=ctx, timeout=3) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-
-            move_type = ((data.get("type") or {}).get("name") or "normal").capitalize()
-            category = ((data.get("damage_class") or {}).get("name") or "physical").lower()
-            power = int(data.get("power") or 0)
-            raw_acc = data.get("accuracy")
-            never_miss = raw_acc is None and category != "status"
-            accuracy = float(raw_acc) / 100.0 if raw_acc is not None else 1.0
-            priority = int(data.get("priority") or 0)
-            pp = int(data.get("pp") or 15)
-            target_name = ((data.get("target") or {}).get("name") or "selected-pokemon").lower()
-
-            meta = data.get("meta") or {}
-            meta_cat = ((meta.get("category") or {}).get("name") or "").lower()
-            drain = int(meta.get("drain") or 0)
-            drain_pct = drain / 100.0 if drain > 0 else 0.0
-            recoil_pct = abs(drain) / 100.0 if drain < 0 else 0.0
-            healing = int(meta.get("healing") or 0)
-            heal_fraction = healing / 100.0 if healing > 0 else 0.0
-            crit_rate = int(meta.get("crit_rate") or 0)
-            crit_ratio = 1 + max(0, crit_rate)
-
-            min_hits = meta.get("min_hits")
-            max_hits = meta.get("max_hits")
-            multi_hit = (int(min_hits), int(max_hits)) if min_hits and max_hits else None
-
-            ailment_name = ((meta.get("ailment") or {}).get("name") or "none").lower()
-            ailment_chance = int(meta.get("ailment_chance") or 0)
-            flinch_chance = int(meta.get("flinch_chance") or 0)
-            stat_chance = int(meta.get("stat_chance") or 0)
-
-            stat_changes_raw = data.get("stat_changes") or []
-            parsed_boosts: Dict[str, int] = {}
-            for sc in stat_changes_raw:
-                st_name = ((sc.get("stat") or {}).get("name") or "").lower()
-                mapped_stat = _STAT_NAME_MAP.get(st_name)
-                change_val = int(sc.get("change") or 0)
-                if mapped_stat and change_val != 0:
-                    parsed_boosts[mapped_stat] = change_val
-
-            target_status = None
-            volatile_status = None
-            boosts = None
-            self_boosts = None
-            secondary: Dict[str, Any] = {}
-
-            is_self_target = target_name in (
-                "user", "users-field", "user-and-allies", "user-or-ally", "all-allies", "specific-move"
-            )
-            has_positive_boosts = any(v > 0 for v in parsed_boosts.values())
-
-            if category == "status":
-                if ailment_name in _AILMENT_TO_STATUS:
-                    target_status = _AILMENT_TO_STATUS[ailment_name]
-                elif ailment_name in _AILMENT_TO_VOLATILE:
-                    volatile_status = _AILMENT_TO_VOLATILE[ailment_name]
-                if parsed_boosts:
-                    if is_self_target or (has_positive_boosts and clean_slug not in ("swagger", "flatter", "decorate")):
-                        self_boosts = parsed_boosts
-                    else:
-                        boosts = parsed_boosts
-            else:
-                # Ataque con daño: revisar efectos secundarios
-                if ailment_name in _AILMENT_TO_STATUS and ailment_chance > 0:
-                    secondary["chance"] = ailment_chance / 100.0
-                    secondary["status"] = _AILMENT_TO_STATUS[ailment_name]
-                elif ailment_name in _AILMENT_TO_VOLATILE and ailment_chance > 0:
-                    secondary["chance"] = ailment_chance / 100.0
-                    secondary["volatile_status"] = _AILMENT_TO_VOLATILE[ailment_name]
-
-                if flinch_chance > 0:
-                    secondary["chance"] = max(secondary.get("chance", 0.0), flinch_chance / 100.0)
-                    secondary["flinch"] = True
-
-                if parsed_boosts:
-                    affects_self = is_self_target or meta_cat == "damage+raise" or has_positive_boosts
-                    if stat_chance in (0, 100) and affects_self:
-                        self_boosts = parsed_boosts
-                    elif stat_chance > 0:
-                        secondary["chance"] = max(secondary.get("chance", 0.0), stat_chance / 100.0)
-                        if affects_self:
-                            secondary["self_boosts"] = parsed_boosts
-                        else:
-                            secondary["boosts"] = parsed_boosts
-
-            display_name = clean_slug.replace("-", " ").title()
-            name_es = ""
-            desc_es = ""
-            for n_entry in data.get("names", []):
-                lang = (n_entry.get("language") or {}).get("name")
-                if lang == "en" and n_entry.get("name"):
-                    display_name = n_entry["name"]
-                elif lang == "es" and n_entry.get("name"):
-                    name_es = n_entry["name"]
-
-            for f_entry in reversed(data.get("flavor_text_entries", [])):
-                lang = (f_entry.get("language") or {}).get("name")
-                if lang == "es" and f_entry.get("flavor_text"):
-                    desc_es = " ".join(str(f_entry["flavor_text"]).replace("\n", " ").replace("\f", " ").split())
-                    break
-
-            result = {
-                "slug": clean_slug,
-                "name": display_name,
-                "name_es": name_es,
-                "desc_es": desc_es,
-                "type": move_type,
-                "category": category,
-                "base_power": power,
-                "accuracy": accuracy,
-                "never_miss": never_miss,
-                "priority": priority,
-                "pp": pp,
-                "drain_percent": drain_pct,
-                "recoil_percent": recoil_pct,
-                "heal_fraction": heal_fraction,
-                "crit_ratio": crit_ratio,
-            }
-            if multi_hit:
-                result["multi_hit"] = multi_hit
-            if boosts:
-                result["boosts"] = boosts
-            if self_boosts:
-                result["self_boosts"] = self_boosts
-            if target_status:
-                result["target_status"] = target_status
-            if volatile_status:
-                result["volatile_status"] = volatile_status
-            if secondary:
-                result["secondary"] = secondary
-            return result
+            return _parse_pokeapi_move_payload(clean_slug, data)
     except Exception:
         return None
 
@@ -1167,6 +1718,10 @@ def _merge_popular_and_effect_data(base_dict: dict, slug: str) -> dict:
         "self_boosts", "boosts", "secondary", "target_status", "volatile_status",
         "weather", "terrain", "pseudo_weather", "side_condition", "hazard_clear",
         "self_switch", "force_switch", "heal_fraction", "crit_ratio", "multi_hit",
+        "drain_percent", "recoil_percent", "override_defensive_stat", "override_offensive_stat",
+        "must_recharge", "makes_contact", "never_miss", "fixed_damage", "self_faint",
+        "two_turn", "rampage", "bypasses_protect", "sound_based",
+        "ignore_defensive_boosts", "use_target_atk",
     ):
         if not merged.get(eff_key) and popular.get(eff_key):
             merged[eff_key] = popular[eff_key]
@@ -1194,7 +1749,7 @@ def ensure_move_in_db(
     """
     if isinstance(move_name_or_dict, dict):
         if "base_power" in move_name_or_dict or "category" in move_name_or_dict:
-            slug_key = str(move_name_or_dict.get("id") or move_name_or_dict.get("slug") or move_name_or_dict.get("name") or "tackle").lower().replace(" ", "-")
+            slug_key = str(move_name_or_dict.get("id") or move_name_or_dict.get("slug") or move_name_or_dict.get("name") or "tackle").lower().replace("'", "").replace("’", "").replace(" ", "-")
             enriched = _merge_popular_and_effect_data(move_name_or_dict, slug_key)
             ms = MoveState.from_dict(enriched)
             if sync_db:
@@ -1210,7 +1765,7 @@ def ensure_move_in_db(
         raw_name = str(move_name_or_dict or "")
 
     clean_name = raw_name.replace("MT ", "").replace("MO ", "").strip()
-    slug = clean_name.lower().replace(" ", "-")
+    slug = clean_name.lower().replace("'", "").replace("’", "").replace(" ", "-")
     if not slug:
         slug = "tackle"
         clean_name = "Tackle"
@@ -1289,6 +1844,6 @@ def resolve_move(move_name_or_dict: Any, fallback_type: str = "Normal", sync_db:
         raw_name = move_name_or_dict.get("id") or move_name_or_dict.get("slug") or move_name_or_dict.get("name") or ""
     else:
         raw_name = str(move_name_or_dict or "")
-    clean_slug = raw_name.replace("MT ", "").replace("MO ", "").strip().lower().replace(" ", "-")
+    clean_slug = raw_name.replace("MT ", "").replace("MO ", "").strip().lower().replace("'", "").replace("’", "").replace(" ", "-")
     should_sync = sync_db or (clean_slug not in POPULAR_MOVES)
     return ensure_move_in_db(move_name_or_dict, fallback_type=fallback_type, sync_db=should_sync)

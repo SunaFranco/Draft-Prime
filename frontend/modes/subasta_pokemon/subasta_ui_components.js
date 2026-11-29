@@ -1522,14 +1522,14 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                 <div class="poke-item-line">
                   <span class="badge badge-item"><strong>Ítem:</strong> ${itemHtml}
                     ${itemName !== 'Sin ítem' && itemName !== 'Sin item'
-                      ? `<button type="button" class="btn-remove-item" data-poke-idx="${pokeIdx}" aria-label="Quitar ${itemName}" title="Quitar objeto">✕</button>`
+                      ? `<button type="button" class="btn-remove-item" data-poke-idx="${pokeIdx}" aria-label="Quitar ${escapeHtml(getItemTextEs(itemName).es)}" title="Quitar objeto">✕</button>`
                       : ''}
                   </span>
                   ${bagEntries.length ? `
                     <div class="item-equip-box">
                       <select class="poke-item-select" data-poke-idx="${pokeIdx}">
                         <option value="">-- Cambiar item --</option>
-                        ${bagEntries.map(([itemName, qty]) => `<option value="${itemName}">${itemName} (x${qty})</option>`).join("")}
+                        ${bagEntries.map(([itemName, qty]) => `<option value="${escapeHtml(itemName)}">${escapeHtml(getItemTextEs(itemName).es)} (x${qty})</option>`).join("")}
                       </select>
                       <button class="btn btn-small btn-primary btn-equip-item" data-poke-idx="${pokeIdx}">Cambiar</button>
                     </div>
@@ -1544,7 +1544,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   ${displayedMoves.length
                     ? displayedMoves.map((moveName) => {
                         const mvInfo = getMoveTextEs(moveName);
-                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}"><strong>${escapeHtml(mvInfo.es)}</strong></span>`;
+                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}"><strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</span>`;
                       }).join("")
                     : '<span class="text-muted">Sin movimientos seleccionados</span>'}
                 </div>
@@ -1565,7 +1565,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                       const mvInfo = getMoveTextEs(m.name);
                       const moveUrl = buildWikidexUrl(mvInfo.es);
                       return `
-                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.desc ? `<span style="display:block;font-size:0.68rem;opacity:0.85;font-weight:normal;margin-top:2px;">${escapeHtml(mvInfo.desc)}</span>` : ""}</a>
+                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}${mvInfo.desc ? `<span style="display:block;font-size:0.68rem;opacity:0.85;font-weight:normal;margin-top:2px;">${escapeHtml(mvInfo.desc)}</span>` : ""}</a>
                       `;
                     }).join("")}
                   </div>
@@ -1789,7 +1789,10 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
             <div class="backpack-menu-body shop-items">
               ${orderedShopItems.map((shopItem) => {
                 const isBox = isPriorityShopItem(shopItem);
-                const tooltipAttr = shopItem.description ? `title="${shopItem.description}"` : '';
+                const shopItemEs = getItemTextEs(shopItem.name);
+                const displayShopName = isBox ? shopItem.name : (shopItemEs.es || getItemWikiName(shopItem.name));
+                const combinedDesc = shopItem.description || shopItemEs.desc || "";
+                const tooltipAttr = combinedDesc ? `title="${escapeHtml(combinedDesc)}"` : '';
                 const isFree = shopItem.price === 0;
                 return `
                 <div class="shop-item-row ${isBox ? 'shop-item-row--box' : ''} ${isFree ? 'shop-item-row--free' : ''}">
@@ -1798,13 +1801,13 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   </span>
                   ${isBox ? `
                     <span class="badge-link shop-box-link" ${tooltipAttr} style="display:inline-flex;align-items:center;gap:4px;">
-                      <span>${shopItem.name}</span>
+                      <span>${escapeHtml(displayShopName)}</span>
                       <button type="button" class="btn-show-box-odds" data-box-name="${shopItem.name}" title="Ver probabilidades de esta caja">
                         🎰 Ruleta ℹ️
                       </button>
                     </span>
                   ` : `
-                    <a href="${buildWikidexUrl(getItemWikiName(shopItem.name))}" target="_blank" rel="noopener noreferrer" class="badge-link shop-item-name" ${tooltipAttr}>${getItemWikiName(shopItem.name)}</a>
+                    <a href="${buildWikidexUrl(displayShopName.startsWith("MT ") ? displayShopName.slice(3) : displayShopName)}" target="_blank" rel="noopener noreferrer" class="badge-link shop-item-name" ${tooltipAttr}>${escapeHtml(displayShopName)}</a>
                   `}
                   <span class="shop-item-price ${isFree ? 'shop-item-price--free' : ''}">${isFree ? 'Gratis' : `$${formatMoneyCompact(shopItem.price)}`}</span>
                   ${preparationStage ? `<button class="btn btn-small btn-primary btn-buy-item" data-item-name="${shopItem.name}">Comprar</button>` : ""}
@@ -1914,15 +1917,19 @@ export function showBoxOddsModal(boxName) {
       </div>
       <p class="box-odds-note">${data.note}</p>
       <div class="box-odds-list">
-        ${data.items.map((item) => `
-          <div class="box-odds-item">
+        ${data.items.map((item) => {
+          const itemEs = getItemTextEs(item.name);
+          const labelEs = itemEs.es || item.name;
+          return `
+          <div class="box-odds-item" ${itemEs.desc ? `title="${escapeHtml(itemEs.desc)}"` : ""}>
             <div class="box-odds-item-info">
-              <img src="${item.image}" alt="${item.name}" onerror="this.style.display='none'" />
-              <span>${item.name}</span>
+              <img src="${item.image}" alt="${escapeHtml(labelEs)}" onerror="this.style.display='none'" />
+              <span>${escapeHtml(labelEs)}</span>
             </div>
             <span class="box-odds-rate box-odds-rate--${item.tier || 'common'}">${item.rate}</span>
           </div>
-        `).join("")}
+        `;
+        }).join("")}
       </div>
       <div class="box-odds-actions">
         <button type="button" class="btn btn-primary btn-small btn-close-odds">Entendido</button>

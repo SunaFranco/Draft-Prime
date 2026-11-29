@@ -22,6 +22,34 @@ const TYPE_LABELS_ES = {
   Dark: "Siniestro", Fairy: "Hada", Stellar: "Astral"
 };
 
+const NATURE_INFO_ES = {
+  hardy: { es: "Fuerte", up: null, down: null },
+  docile: { es: "Dócil", up: null, down: null },
+  serious: { es: "Seria", up: null, down: null },
+  bashful: { es: "Tímida", up: null, down: null },
+  quirky: { es: "Rara", up: null, down: null },
+  lonely: { es: "Huraña", up: "atk", down: "def" },
+  brave: { es: "Audaz", up: "atk", down: "spe" },
+  adamant: { es: "Firme", up: "atk", down: "spa" },
+  naughty: { es: "Pícara", up: "atk", down: "spd" },
+  bold: { es: "Osada", up: "def", down: "atk" },
+  relaxed: { es: "Plácida", up: "def", down: "spe" },
+  impish: { es: "Agitada", up: "def", down: "spa" },
+  lax: { es: "Floja", up: "def", down: "spd" },
+  timid: { es: "Miedosa", up: "spe", down: "atk" },
+  hasty: { es: "Activa", up: "spe", down: "def" },
+  jolly: { es: "Alegre", up: "spe", down: "spa" },
+  naive: { es: "Ingenua", up: "spe", down: "spd" },
+  modest: { es: "Modesta", up: "spa", down: "atk" },
+  mild: { es: "Afable", up: "spa", down: "def" },
+  quiet: { es: "Mansa", up: "spa", down: "spe" },
+  rash: { es: "Alocada", up: "spa", down: "spd" },
+  calm: { es: "Serena", up: "spd", down: "atk" },
+  gentle: { es: "Amable", up: "spd", down: "def" },
+  sassy: { es: "Grosera", up: "spd", down: "spe" },
+  careful: { es: "Cauta", up: "spd", down: "spa" },
+};
+
 // Mapeo básico de especies a IDs de PokeAPI para sprites
 const POKE_SPRITE_IDS = {
   charizard: 6, blastoise: 9, venusaur: 3, pikachu: 25, gengar: 94,
@@ -56,6 +84,7 @@ class PVEBattleController {
       badgeAiStatus: document.getElementById("badge-ai-status"),
       boxAiMeta: document.getElementById("box-ai-meta"),
       boxAiModifiers: document.getElementById("box-ai-modifiers"),
+      wrapAiSprite: document.getElementById("wrap-ai-sprite"),
       imgAiSprite: document.getElementById("img-ai-sprite"),
       // Jugador
       txtPlayerName: document.getElementById("txt-player-name"),
@@ -66,7 +95,11 @@ class PVEBattleController {
       badgePlayerStatus: document.getElementById("badge-player-status"),
       boxPlayerMeta: document.getElementById("box-player-meta"),
       boxPlayerModifiers: document.getElementById("box-player-modifiers"),
+      wrapPlayerSprite: document.getElementById("wrap-player-sprite"),
       imgPlayerSprite: document.getElementById("img-player-sprite"),
+      // Inspector de stats al mantener presionado el sprite
+      statsInspector: document.getElementById("poke-stats-inspector"),
+      statsInspectorCard: document.getElementById("poke-stats-inspector-card"),
       // Vista 6v6 Minisprites
       teamIconsPlayer: document.getElementById("team-icons-player"),
       teamIconsAi: document.getElementById("team-icons-ai"),
@@ -103,6 +136,200 @@ class PVEBattleController {
 
     this.dom.btnOpenSwitch.addEventListener("click", () => this.openBenchSheet());
     this.dom.btnCloseSheet.addEventListener("click", () => this.closeBenchSheet());
+
+    // Mantener presionado sobre el sprite del jugador o del rival muestra sus estadísticas en vivo
+    this.bindSpriteHoldInspector(this.dom.wrapPlayerSprite, "player");
+    this.bindSpriteHoldInspector(this.dom.wrapAiSprite, "ai");
+    window.addEventListener("pointerup", () => this.hideStatsInspector());
+    window.addEventListener("pointercancel", () => this.hideStatsInspector());
+    window.addEventListener("blur", () => this.hideStatsInspector());
+  }
+
+  bindSpriteHoldInspector(el, side) {
+    if (!el) return;
+    let holdTimer = null;
+
+    const startHold = (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      ev.preventDefault();
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        el.classList.add("inspecting");
+        this.showStatsInspector(side);
+      }, 120);
+    };
+
+    const endHold = () => {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      el.classList.remove("inspecting");
+      this.hideStatsInspector();
+    };
+
+    el.addEventListener("pointerdown", startHold);
+    el.addEventListener("pointerup", endHold);
+    el.addEventListener("pointerleave", endHold);
+    el.addEventListener("pointercancel", endHold);
+    el.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
+
+  getBoostMultiplier(stage) {
+    const s = Math.max(-6, Math.min(6, Number(stage || 0)));
+    return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+  }
+
+  computeEffectiveStats(poke, side) {
+    const stats = poke.stats || { hp: poke.max_hp || 100, atk: 100, def: 100, spa: 100, spd: 100, spe: 100 };
+    const boosts = poke.boosts || {};
+    const ability = String(poke.ability || "").toLowerCase();
+    const item = String(poke.item || "").toLowerCase();
+    const types = (poke.types || []).map(t => String(t).toLowerCase());
+    const weather = this.state?.weather || null;
+    const sideCond = side === "player" ? this.state?.player_side : this.state?.ai_side;
+
+    let atk = Math.floor((stats.atk || 0) * this.getBoostMultiplier(boosts.atk));
+    if (ability === "huge power" || ability === "pure power") atk = Math.floor(atk * 2);
+    else if (ability === "guts" && poke.status) atk = Math.floor(atk * 1.5);
+    if (item === "choice band") atk = Math.floor(atk * 1.5);
+    if (item === "light ball" && String(poke.species || "").toLowerCase().includes("pikachu")) atk = Math.floor(atk * 2);
+
+    let def = Math.floor((stats.def || 0) * this.getBoostMultiplier(boosts.def));
+    if (ability === "marvel scale" && poke.status) def = Math.floor(def * 1.5);
+    if (weather === "Snow" && types.includes("ice")) def = Math.floor(def * 1.5);
+    if (item === "eviolite") def = Math.floor(def * 1.5);
+
+    let spa = Math.floor((stats.spa || 0) * this.getBoostMultiplier(boosts.spa));
+    if (item === "choice specs") spa = Math.floor(spa * 1.5);
+    if (item === "light ball" && String(poke.species || "").toLowerCase().includes("pikachu")) spa = Math.floor(spa * 2);
+
+    let spd = Math.floor((stats.spd || 0) * this.getBoostMultiplier(boosts.spd));
+    if (weather === "Sandstorm" && types.includes("rock")) spd = Math.floor(spd * 1.5);
+    if (item === "assault vest") spd = Math.floor(spd * 1.5);
+    if (item === "eviolite") spd = Math.floor(spd * 1.5);
+
+    let spe = Math.floor((stats.spe || 0) * this.getBoostMultiplier(boosts.spe));
+    if (poke.status === "PAR") spe = Math.floor(spe * (ability === "quick feet" ? 1.5 : 0.5));
+    else if (poke.status && ability === "quick feet") spe = Math.floor(spe * 1.5);
+    if (item === "choice scarf") spe = Math.floor(spe * 1.5);
+    if (sideCond?.tailwind_turns > 0) spe = Math.floor(spe * 2);
+    if (
+      (weather === "Rain" && ability === "swift swim") ||
+      (weather === "Sun" && ability === "chlorophyll") ||
+      (weather === "Sandstorm" && ability === "sand rush") ||
+      (weather === "Snow" && ability === "slush rush")
+    ) {
+      spe = Math.floor(spe * 2);
+    }
+
+    return { hp: poke.max_hp || stats.hp || 0, atk, def, spa, spd, spe };
+  }
+
+  showStatsInspector(side) {
+    if (!this.state || !this.dom.statsInspector || !this.dom.statsInspectorCard) return;
+    const poke = side === "player" ? this.state.player_active : this.state.ai_active;
+    if (!poke) return;
+
+    const stats = poke.stats || {};
+    const boosts = poke.boosts || {};
+    const eff = this.computeEffectiveStats(poke, side);
+    const natKey = String(poke.nature || "Hardy").toLowerCase();
+    const natInfo = NATURE_INFO_ES[natKey] || { es: poke.nature || "Neutra", up: null, down: null };
+    const abInfo = poke.ability ? getAbilityTextEs(poke.ability) : null;
+    const abEs = poke.ability_es || abInfo?.es || poke.ability || "Ninguna";
+    const itInfo = poke.item ? getItemTextEs(poke.item) : null;
+    const itEs = poke.item_es || itInfo?.es || poke.item || "Ninguno";
+
+    const hpPct = Math.round(((poke.current_hp || 0) / Math.max(1, poke.max_hp || 1)) * 100);
+    const typesHtml = (poke.types || []).map(t => {
+      const bg = TYPE_COLORS[t] || "#64748b";
+      return `<span class="type-pill" style="background:${bg};">${TYPE_LABELS_ES[t] || t}</span>`;
+    }).join("");
+
+    const statRows = [
+      { key: "hp", label: "PS", raw: poke.max_hp || stats.hp || 0, eff: poke.max_hp || stats.hp || 0, color: "#22c55e" },
+      { key: "atk", label: "Ataque", raw: stats.atk || 0, eff: eff.atk, color: "#f97316" },
+      { key: "def", label: "Defensa", raw: stats.def || 0, eff: eff.def, color: "#eab308" },
+      { key: "spa", label: "At. Esp", raw: stats.spa || 0, eff: eff.spa, color: "#38bdf8" },
+      { key: "spd", label: "Def. Esp", raw: stats.spd || 0, eff: eff.spd, color: "#a855f7" },
+      { key: "spe", label: "Veloc.", raw: stats.spe || 0, eff: eff.spe, color: "#ec4899" },
+    ];
+
+    const maxBarRef = Math.max(220, ...statRows.map(r => Math.max(r.raw, r.eff)));
+    const rowsHtml = statRows.map(r => {
+      const stage = r.key === "hp" ? 0 : Number(boosts[r.key] || 0);
+      const natCls = natInfo.up === r.key ? "nat-up" : (natInfo.down === r.key ? "nat-down" : "");
+      const natMark = natInfo.up === r.key ? "▲" : (natInfo.down === r.key ? "▼" : "");
+      const pct = Math.min(100, Math.round((Math.max(r.raw, r.eff) / maxBarRef) * 100));
+      const stageHtml = stage !== 0
+        ? `<span class="si-stat-stage ${stage > 0 ? "up" : "down"}">${stage > 0 ? `+${stage}` : stage}</span>`
+        : "";
+      const effHtml = (r.key !== "hp" && r.eff !== r.raw)
+        ? `<span class="si-stat-eff">→${r.eff}</span>`
+        : "";
+      return `
+        <div class="si-stat-row">
+          <div class="si-stat-label ${natCls}">${r.label}${natMark ? ` <span>${natMark}</span>` : ""}</div>
+          <div class="si-stat-bar-bg">
+            <div class="si-stat-bar-fill" style="width:${pct}%; background:${r.color};"></div>
+          </div>
+          <div class="si-stat-nums">${r.raw}${effHtml}${stageHtml}</div>
+        </div>
+      `;
+    }).join("");
+
+    const extraNotes = [];
+    if (poke.status) extraNotes.push(`Estado: ${poke.status}`);
+    if (poke.status === "BRN" && String(poke.ability || "").toLowerCase() !== "guts") extraNotes.push("Quemadura: daño físico ×0.5");
+    if (poke.volatiles?.choice_lock) extraNotes.push(`Choice Lock: ${getMoveTextEs(poke.volatiles.choice_lock).es}`);
+    if (poke.substitute_hp > 0) extraNotes.push(`Sustituto: ${poke.substitute_hp} PS`);
+    if (poke.volatiles?.focus_energy) extraNotes.push("Foco Energía (+2 Crít.)");
+
+    this.dom.statsInspectorCard.innerHTML = `
+      <div class="si-header">
+        <img class="si-sprite" src="${this.getSpriteUrl(poke, side === "player")}" alt="${poke.species}">
+        <div class="si-title-block">
+          <div class="si-name-row">
+            <span class="si-name">${poke.species} <span style="font-size:0.78rem; color:#94a3b8;">Lv. ${poke.level}</span></span>
+            <span class="si-side-badge ${side}">${side === "player" ? "Tu Pokémon" : "Rival"}</span>
+          </div>
+          <div class="type-tags" style="margin-top:4px;">${typesHtml}</div>
+          <div class="si-sub-row">
+            <span>❤️ <strong>${poke.current_hp} / ${poke.max_hp}</strong> (${hpPct}%)</span>
+            <span class="si-iv-pill">0 IVs · 0 EVs</span>
+          </div>
+        </div>
+      </div>
+      <div class="si-meta-grid">
+        <div class="si-meta-box">
+          <span class="si-meta-label">Naturaleza</span>
+          <span class="si-meta-val">${natInfo.es}</span>
+        </div>
+        <div class="si-meta-box">
+          <span class="si-meta-label">Habilidad</span>
+          <span class="si-meta-val">${abEs}</span>
+        </div>
+        <div class="si-meta-box" style="grid-column: 1 / -1;">
+          <span class="si-meta-label">Objeto</span>
+          <span class="si-meta-val">${itEs}</span>
+        </div>
+      </div>
+      <div class="si-stats-list">${rowsHtml}</div>
+      <div class="si-footer-notes">
+        <span>${extraNotes.length ? extraNotes.join(" · ") : "Fórmula oficial Pokémon Showdown"}</span>
+        <span>Suelta para cerrar</span>
+      </div>
+    `;
+
+    this.dom.statsInspector.classList.add("open");
+    this.dom.statsInspector.setAttribute("aria-hidden", "false");
+  }
+
+  hideStatsInspector() {
+    if (!this.dom.statsInspector) return;
+    this.dom.statsInspector.classList.remove("open");
+    this.dom.statsInspector.setAttribute("aria-hidden", "true");
+    this.dom.wrapPlayerSprite?.classList.remove("inspecting");
+    this.dom.wrapAiSprite?.classList.remove("inspecting");
   }
 
   async init() {
@@ -126,8 +353,7 @@ class PVEBattleController {
             species: "Swampert",
             types: ["Water", "Ground"],
             level: 50,
-            current_hp: 170, max_hp: 170,
-            stats: { hp: 170, atk: 130, def: 110, spa: 105, spd: 110, spe: 80 },
+            stats: { hp: 100, atk: 110, def: 90, spa: 85, spd: 90, spe: 60 },
             moves: [
               { name: "Waterfall", type: "Water", category: "physical", base_power: 80, accuracy: 1.0 },
               { name: "Earthquake", type: "Ground", category: "physical", base_power: 100, accuracy: 1.0 },
@@ -139,8 +365,7 @@ class PVEBattleController {
             species: "Charizard",
             types: ["Fire", "Flying"],
             level: 50,
-            current_hp: 150, max_hp: 150,
-            stats: { hp: 150, atk: 100, def: 90, spa: 130, spd: 100, spe: 120 },
+            stats: { hp: 78, atk: 84, def: 78, spa: 109, spd: 85, spe: 100 },
             moves: [
               { name: "Flamethrower", type: "Fire", category: "special", base_power: 90, accuracy: 1.0 },
               { name: "Air Slash", type: "Flying", category: "special", base_power: 75, accuracy: 0.95 },

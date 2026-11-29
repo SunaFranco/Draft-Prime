@@ -20,9 +20,14 @@ from ..core.models import (
 )
 from ..core.damage import (
     calculate_damage,
+    calculate_confusion_damage,
     get_effective_speed,
+    get_effective_move_type,
     get_accuracy_evasion_multiplier,
     get_crit_chance,
+    has_sheer_force_boost,
+    RESIST_BERRIES,
+    _compute_move_effectiveness,
 )
 from ..core.types import get_type_effectiveness
 from ..core.megas import check_can_mega, trigger_mega_evolution
@@ -56,6 +61,7 @@ class CombatEngine:
 
     def __init__(self, tracker: Optional[OpponentTracker] = None):
         self.tracker: OpponentTracker = tracker or OpponentTracker()
+        self._last_self_faint_side: Optional[str] = None
 
     def resolve_turn(
         self,
@@ -64,6 +70,7 @@ class CombatEngine:
         ai_action: Action,
     ) -> TurnResult:
         events: List[Dict[str, Any]] = []
+        self._last_self_faint_side = None
 
         player_poke = snapshot.player_active
         ai_poke = snapshot.ai_active
@@ -77,6 +84,15 @@ class CombatEngine:
 
         player_poke.revealed = True
         ai_poke.revealed = True
+
+        # Reiniciar marcadores efímeros de turno para Sucker Punch / Counter / Mirror Coat / Avalanche / Payback
+        for active_p in (player_poke, ai_poke):
+            active_p.volatiles.pop("acted_this_turn", None)
+            active_p.volatiles.pop("took_damage_this_turn", None)
+            active_p.volatiles.pop("last_damage_taken", None)
+            active_p.volatiles.pop("last_damage_category", None)
+            active_p.volatiles.pop("selected_move_category", None)
+            active_p.volatiles.pop("switched_in_this_turn", None)
 
         # 1. Reemplazos obligatorios tras debilitarse en el turno previo (Faint Switches)
         if player_poke.is_fainted and player_action.type.upper() == "SWITCH":
@@ -178,17 +194,21 @@ class CombatEngine:
         # 4. FASE DE ATAQUES
         if player_switched and not ai_switched:
             if current_ai and not current_ai.is_fainted and current_player and not current_player.is_fainted:
-                ai_move = self._find_move(current_ai, ai_action.choice)
+                ai_move = self._resolve_effective_move(current_ai, ai_action.choice)
+                current_ai.volatiles["selected_move_category"] = ai_move.category if ai_move else "physical"
                 self._execute_action("ai", current_ai, ai_action, ai_move, snapshot.player_active, "player", snapshot, events)
 
         elif ai_switched and not player_switched:
             if current_player and not current_player.is_fainted and current_ai and not current_ai.is_fainted:
-                p_move = self._find_move(current_player, player_action.choice)
+                p_move = self._resolve_effective_move(current_player, player_action.choice)
+                current_player.volatiles["selected_move_category"] = p_move.category if p_move else "physical"
                 self._execute_action("player", current_player, player_action, p_move, snapshot.ai_active, "ai", snapshot, events)
 
         elif not player_switched and not ai_switched:
-            p_move = self._find_move(current_player, player_action.choice)
-            ai_move = self._find_move(current_ai, ai_action.choice)
+            p_move = self._resolve_effective_move(current_player, player_action.choice)
+            ai_move = self._resolve_effective_move(current_ai, ai_action.choice)
+            current_player.volatiles["selected_move_category"] = p_move.category if p_move else "physical"
+            current_ai.volatiles["selected_move_category"] = ai_move.category if ai_move else "physical"
 
             first_side, _ = determine_turn_order(
                 player_action, current_player, p_move,
@@ -313,7 +333,7 @@ class CombatEngine:
                 })
                 return False
 
-        # 5. Mofa (Taunt): impide movimientos de categoría status
+        # 5. Mofa (Taunt) y Chaleco Asalto (Assault Vest): impiden movimientos de categoría status
         if actor.volatiles.get("taunt", 0) > 0 and move.category == "status":
             events.append({
                 "type": "MESSAGE",
@@ -323,7 +343,16 @@ class CombatEngine:
             })
             return False
 
-        # 6. Confusión (Confusion): dura 1-4 turnos; 33% de golpearse a sí mismo (40 BP físico sin tipo)
+        if (actor.item or "").lower() == "assault vest" and move.category == "status":
+            events.append({
+                "type": "MESSAGE",
+                "side": side,
+                "pokemon": actor.species,
+                "text": f"¡El Chaleco Asalto impide que {actor.species} use {move.name}!",
+            })
+            return False
+
+        # 6. Confusión (Confusion): dura 1-4 turnos; 33% de golpearse a sí mismo (fórmula exacta Showdown 40 BP físico sin tipo)
         if "confusion" in actor.volatiles:
             actor.volatiles["confusion"] = int(actor.volatiles["confusion"]) - 1
             if actor.volatiles["confusion"] <= 0:
@@ -342,10 +371,7 @@ class CombatEngine:
                     "text": f"¡{actor.species} está confuso!",
                 })
                 if random.random() < 0.33:
-                    conf_move = MoveState(id="confusion-hit", name="Confusión", type="Normal", category="physical", base_power=40)
-                    self_dmg, _, _ = calculate_damage(actor, actor, conf_move, rng_factor=random.uniform(0.85, 1.0))
-                    # Sin STAB ni efectividad en el autodaño por confusión
-                    self_dmg = max(1, math.floor(self_dmg / 1.5)) if "Normal" in actor.types else max(1, self_dmg)
+                    self_dmg = calculate_confusion_damage(actor, rng_factor=random.uniform(0.85, 1.0))
                     actor.current_hp = max(0, actor.current_hp - self_dmg)
                     events.append({
                         "type": "DAMAGE",
@@ -401,19 +427,92 @@ class CombatEngine:
                 base_power=50,
                 accuracy=1.0,
                 never_miss=True,
-                recoil_percent=0.25,
+                makes_contact=True,
             )
 
-        # Chequeos previos al movimiento (Sueño, Congelación, Retroceso, Confusión, Parálisis, Mofa, Recarga)
+        # Al iniciar su turno, Destiny Bond expira
+        actor.volatiles.pop("destiny_bond", None)
+
+        # Chequeos previos al movimiento (Sueño, Congelación, Retroceso, Confusión, Parálisis, Mofa, Recarga, Chaleco Asalto)
         if not self._can_execute_move(side, actor, move, events):
             actor.protect_counter = 0
+            actor.volatiles.pop("charging_move", None)
+            actor.volatiles.pop("semi_invulnerable", None)
+            actor.volatiles.pop("rampage_turns", None)
+            actor.volatiles.pop("rampage_move", None)
             return
+
+        actor.volatiles["acted_this_turn"] = True
+        actor.volatiles["last_move_used"] = move.id
+
+        # Bloqueo de Choice Band / Choice Specs / Choice Scarf
+        if (actor.item or "").lower() in ("choice band", "choice specs", "choice scarf") and move.id != "struggle":
+            actor.volatiles["choice_lock"] = move.id
 
         if move.volatile_status != "protect":
             actor.protect_counter = 0
 
-        # Descontar PP
-        if move.pp > 0:
+        # Movimientos de dos turnos (Fly, Dig, Dive, Bounce, Phantom/Shadow Force, Solar Beam/Blade, Meteor Beam, Electro Shot, Geomancy, Skull Bash)
+        is_releasing_charge = (actor.volatiles.get("charging_move") == move.id)
+        if move.two_turn and not is_releasing_charge:
+            skip_charge = False
+            if move.two_turn == "solar" and snapshot.weather == "Sun":
+                skip_charge = True
+            elif move.two_turn == "electro_shot":
+                # Electro Shot siempre sube +1 SpA al inicio; en Lluvia dispara en el mismo turno
+                self._apply_stat_boosts(side, actor, {"spa": 1}, events)
+                if snapshot.weather == "Rain":
+                    skip_charge = True
+            elif move.two_turn == "meteor_beam":
+                self._apply_stat_boosts(side, actor, {"spa": 1}, events)
+            elif move.two_turn == "skull_bash":
+                self._apply_stat_boosts(side, actor, {"def": 1}, events)
+
+            if not skip_charge and (actor.item or "").lower() == "power herb":
+                actor.item = None
+                skip_charge = True
+                events.append({
+                    "type": "ITEM",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "text": f"¡{actor.species} cargó instantáneamente gracias a su Hierba Única!",
+                })
+
+            if not skip_charge:
+                actor.volatiles["charging_move"] = move.id
+                semi_map = {
+                    "fly": ("air", f"¡{actor.species} voló muy alto!"),
+                    "bounce": ("air", f"¡{actor.species} dio un gran salto!"),
+                    "dig": ("ground", f"¡{actor.species} excavó bajo tierra!"),
+                    "dive": ("water", f"¡{actor.species} se sumergió en el agua!"),
+                    "phantom": ("phantom", f"¡{actor.species} desapareció al instante!"),
+                    "solar": (None, f"¡{actor.species} absorbió luz solar!"),
+                    "meteor_beam": (None, f"¡{actor.species} acumula energía cósmica!"),
+                    "electro_shot": (None, f"¡{actor.species} acumula electricidad!"),
+                    "geomancy": (None, f"¡{actor.species} está absorbiendo energía!"),
+                    "skull_bash": (None, f"¡{actor.species} bajó la cabeza!"),
+                }
+                semi_state, charge_msg = semi_map.get(move.two_turn, (None, f"¡{actor.species} está cargando {move.name}!"))
+                if semi_state:
+                    actor.volatiles["semi_invulnerable"] = semi_state
+                events.append({
+                    "type": "MESSAGE",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "text": charge_msg,
+                })
+                return
+        elif is_releasing_charge:
+            actor.volatiles.pop("charging_move", None)
+            actor.volatiles.pop("semi_invulnerable", None)
+            if move.two_turn == "geomancy":
+                if move.pp > 0:
+                    move.pp -= 1
+                self._apply_stat_boosts(side, actor, {"spa": 2, "spd": 2, "spe": 2}, events)
+                return
+
+        # Descontar PP (solo si no es un turno extra de rampage)
+        if move.pp > 0 and not (move.rampage and actor.volatiles.get("rampage_turns", 0) > 0):
             move.pp -= 1
 
         if side == "player":
@@ -429,17 +528,34 @@ class CombatEngine:
             "text": f"¡{actor.species} usó {move_es}!",
         })
 
+        # Habilidad Humedad (Damp) bloquea explosiones (Explosion, Self-Destruct, Misty Explosion, Mind Blown)
+        if move.id in ("explosion", "self-destruct", "misty-explosion", "mind-blown"):
+            if (actor.ability or "").lower() == "damp" or (defender.ability or "").lower() == "damp":
+                events.append({"type": "MESSAGE", "text": "¡Humedad impidió que se produjera la explosión!"})
+                return
+
         # Fake Out / First Impression solo funcionan en el primer turno activo del Pokémon en el campo
         if move.id in ("fake-out", "first-impression") and actor.active_turns > 0:
             events.append({"type": "MESSAGE", "text": "¡Pero falló! (Solo funciona al entrar al campo)"})
             return
 
-        # Sucker Punch falla si el objetivo no iba a atacar o ya actuó
-        # Protección (Protect / Detect)
+        # Sucker Punch falla si el objetivo ya actuó este turno o no seleccionó un movimiento de ataque (físico/especial)
+        if move.id == "sucker-punch":
+            def_cat = defender.volatiles.get("selected_move_category")
+            if defender.volatiles.get("acted_this_turn") or def_cat not in ("physical", "special"):
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (El objetivo no estaba preparando un ataque)"})
+                return
+
+        # Poltergeist falla si el objetivo no lleva ningún objeto equipado
+        if move.id == "poltergeist" and not defender.item:
+            events.append({"type": "MESSAGE", "text": f"¡Pero falló! ({defender.species} no lleva ningún objeto)"})
+            return
+
+        # Protección (Protect / Detect / King's Shield / Spiky Shield / Baneful Bunker / Obstruct / Silk Trap / Burning Bulwark)
         if move.volatile_status == "protect":
             chance = 1.0 / (3 ** actor.protect_counter)
             if random.random() <= chance:
-                actor.volatiles["protect"] = True
+                actor.volatiles["protect"] = move.id
                 actor.protect_counter += 1
                 events.append({
                     "type": "VOLATILE",
@@ -453,7 +569,31 @@ class CombatEngine:
                 events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
             return
 
-        targets_opponent = self._move_targets_opponent(move)
+        # Auto-debilitamiento previo a golpe (Explosion / Self-Destruct / Misty Explosion)
+        # En Showdown, debilitan al usuario antes de calcular daño (incluso si el rival usa Protect o es Fantasma)
+        if move.self_faint and move.id in ("explosion", "self-destruct", "misty-explosion"):
+            self._last_self_faint_side = side
+            actor.current_hp = 0
+            self._check_and_emit_faint(side, actor, events)
+
+        # Daño de retroceso del 50% de PS máx (Mind Blown / Steel Beam / Chloroblast):
+        # En Showdown ocurre al ejecutarse (redondeado hacia arriba), ignora Rock Head, solo Magic Guard lo evita
+        if move.id in ("mind-blown", "steel-beam", "chloroblast"):
+            if (actor.ability or "").lower() != "magic guard":
+                half_dmg = max(1, math.ceil(actor.max_hp / 2.0))
+                actor.current_hp = max(0, actor.current_hp - half_dmg)
+                events.append({
+                    "type": "DAMAGE", "side": side, "pokemon": actor.species, "damage": half_dmg,
+                    "remaining_hp": actor.current_hp, "max_hp": actor.max_hp, "hp_percent": round(actor.hp_percent, 3),
+                    "text": f"¡{actor.species} perdió la mitad de sus PS máximos (-{half_dmg} PS)!",
+                })
+                if actor.current_hp <= 0:
+                    self._last_self_faint_side = side
+                    self._check_and_emit_faint(side, actor, events)
+                else:
+                    self._check_hp_berries(side, actor, events)
+
+        targets_opponent = self._move_targets_opponent(move, actor=actor)
 
         # Bloqueo por Campo Psíquico (Psychic Terrain bloquea movimientos con prioridad > 0 contra rivales en tierra)
         eff_prio = get_effective_priority(actor, move)
@@ -479,17 +619,90 @@ class CombatEngine:
             })
             return
 
-        # Chequeo de Protect en el defensor
-        if targets_opponent and defender.volatiles.get("protect"):
+        # Cuerpo Áureo (Good as Gold) bloquea movimientos de estado rivales
+        if (
+            targets_opponent
+            and move.category == "status"
+            and (defender.ability or "").lower() == "good as gold"
+            and (actor.ability or "").lower() not in ("mold breaker", "teravolt", "turboblaze")
+        ):
             events.append({
-                "type": "PROTECTED",
+                "type": "IMMUNE",
                 "side": def_side,
                 "pokemon": defender.species,
-                "text": f"¡{defender.species} se protegió del ataque!",
+                "text": f"¡Cuerpo Áureo hace a {defender.species} inmune al movimiento de estado!",
             })
             return
 
-        # Chequeo de precisión y evasión (con overrides climáticos de Showdown)
+        # Chequeo de estado semi-invulnerable (Fly / Dig / Dive / Phantom Force)
+        if targets_opponent and defender.volatiles.get("semi_invulnerable"):
+            semi = defender.volatiles.get("semi_invulnerable")
+            no_guard = (actor.ability or "").lower() == "no guard" or (defender.ability or "").lower() == "no guard"
+            can_hit_semi = no_guard
+            if semi == "ground" and move.id in ("earthquake", "magnitude", "fissure"):
+                can_hit_semi = True
+            elif semi == "water" and move.id in ("surf", "whirlpool"):
+                can_hit_semi = True
+            elif semi == "air" and move.id in ("thunder", "hurricane", "gust", "twister", "sky-uppercut", "smack-down", "thousand-arrows"):
+                can_hit_semi = True
+            if not can_hit_semi:
+                events.append({
+                    "type": "MISS",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "text": f"¡{actor.species} falló porque {defender.species} no está a su alcance!",
+                })
+                if move.id in ("high-jump-kick", "jump-kick") and not actor.is_fainted:
+                    self._apply_crash_damage(side, actor, events)
+                return
+
+        # Chequeo de Protect en el defensor (y movimientos que rompen/atraviesan Protect como Feint/Phantom Force/Unseen Fist)
+        def_protect = defender.volatiles.get("protect")
+        if targets_opponent and def_protect:
+            unseen_fist = (actor.ability or "").lower() == "unseen fist" and move.makes_contact
+            if move.bypasses_protect or unseen_fist:
+                if move.id in ("feint", "phantom-force", "shadow-force", "hyperspace-hole", "hyperspace-fury"):
+                    defender.volatiles.pop("protect", None)
+                    events.append({
+                        "type": "MESSAGE",
+                        "text": f"¡{actor.species} rompió la protección de {defender.species}!",
+                    })
+            else:
+                # King's Shield / Obstruct / Silk Trap / Burning Bulwark no bloquean movimientos de estado (salvo Protect/Detect/Spiky/Baneful)
+                if move.category == "status" and def_protect in ("kings-shield", "obstruct", "silk-trap", "burning-bulwark"):
+                    pass
+                else:
+                    events.append({
+                        "type": "PROTECTED",
+                        "side": def_side,
+                        "pokemon": defender.species,
+                        "text": f"¡{defender.species} se protegió del ataque!",
+                    })
+                    # Penalización de contacto de variantes de Protect
+                    if move.makes_contact and (actor.item or "").lower() != "protective pads" and not actor.is_fainted:
+                        if def_protect == "kings-shield":
+                            self._apply_stat_boosts(side, actor, {"atk": -1}, events)
+                        elif def_protect == "obstruct":
+                            self._apply_stat_boosts(side, actor, {"def": -2}, events)
+                        elif def_protect == "silk-trap":
+                            self._apply_stat_boosts(side, actor, {"spe": -1}, events)
+                        elif def_protect == "spiky-shield" and (actor.ability or "").lower() != "magic guard":
+                            sp_dmg = max(1, math.floor(actor.max_hp / 8.0))
+                            actor.current_hp = max(0, actor.current_hp - sp_dmg)
+                            events.append({
+                                "type": "DAMAGE", "side": side, "pokemon": actor.species,
+                                "damage": sp_dmg, "remaining_hp": actor.current_hp, "max_hp": actor.max_hp,
+                                "hp_percent": round(actor.hp_percent, 3),
+                                "text": f"¡Las púas del escudo hirieron a {actor.species} (-{sp_dmg} PS)!",
+                            })
+                            self._check_and_emit_faint(side, actor, events)
+                        elif def_protect == "baneful-bunker":
+                            self._try_inflict_status(side, actor, "PSN", snapshot, events)
+                        elif def_protect == "burning-bulwark":
+                            self._try_inflict_status(side, actor, "BRN", snapshot, events)
+                    return
+
+        # Chequeo de precisión y evasión (con overrides climáticos, Toxic de Veneno, OHKO, Compound Eyes)
         if targets_opponent and not self._check_move_accuracy(actor, defender, move, snapshot.weather):
             events.append({
                 "type": "MISS",
@@ -497,22 +710,32 @@ class CombatEngine:
                 "pokemon": actor.species,
                 "text": f"¡El ataque de {actor.species} falló!",
             })
+            if move.id in ("high-jump-kick", "jump-kick") and not actor.is_fainted:
+                self._apply_crash_damage(side, actor, events)
             return
 
-        # Movimientos de estado (Categoría "status" o sin potencia)
-        if move.category == "status" or move.base_power <= 0:
+        # Movimientos de estado (SOLO categoría "status" — ataques con base_power==0 como Low Kick/Seismic Toss siguen abajo!)
+        if move.category == "status":
             self._resolve_status_move_effects(side, actor, def_side, defender, move, snapshot, events)
+            return
+
+        # =====================================================================
+        # MOVIMIENTOS DE DAÑO FIJO / ESPECIAL / OHKO (Seismic Toss, Night Shade, Super Fang, Endeavor, Counter, Mirror Coat, Fissure...)
+        # =====================================================================
+        if move.fixed_damage:
+            self._resolve_fixed_damage_move(side, actor, def_side, defender, move, snapshot, events)
             return
 
         # =====================================================================
         # MOVIMIENTOS DE DAÑO (Físicos / Especiales, incluyendo Multi-Hit)
         # =====================================================================
+        own_side = snapshot.player_side if side == "player" else snapshot.ai_side
         defender_side = snapshot.player_side if def_side == "player" else snapshot.ai_side
 
         # Demolición (Brick Break) y Psicocolmillo (Psychic Fangs): destruyen pantallas antes de calcular el daño (salvo inmunidad)
         if move.id in ("brick-break", "brickbreak", "psychic-fangs", "psychicfangs"):
-            eff_check = get_type_effectiveness(move.type, defender.types)
-            if eff_check > 0.0:
+            eff_check, imm_check = _compute_move_effectiveness(move, defender, attacker=actor, weather=snapshot.weather)
+            if not imm_check and eff_check > 0.0:
                 cleared_scr = defender_side.clear_screens()
                 if cleared_scr:
                     events.append({
@@ -522,17 +745,40 @@ class CombatEngine:
                     })
 
         num_hits = self._determine_num_hits(actor, move)
+        per_hit_acc = move.id in ("triple-axel", "population-bomb")
 
         total_damage_dealt = 0
         hit_count_actual = 0
         hit_substitute = False
+        sheer_force_active = ((actor.ability or "").lower() == "sheer force") and has_sheer_force_boost(move)
+        ignores_def_ab = (actor.ability or "").lower() in ("mold breaker", "teravolt", "turboblaze")
 
-        for _ in range(num_hits):
+        # Crit ratio efectivo (Focus Energy +2, Super Luck / Scope Lens / Razor Claw +1)
+        eff_crit_ratio = int(move.crit_ratio)
+        if actor.volatiles.get("focus_energy"):
+            eff_crit_ratio += 2
+        if (actor.ability or "").lower() == "super luck":
+            eff_crit_ratio += 1
+        if (actor.item or "").lower() in ("scope lens", "razor claw"):
+            eff_crit_ratio += 1
+        if (defender.ability or "").lower() in ("battle armor", "shell armor") and not ignores_def_ab:
+            eff_crit_ratio = 0
+
+        for hit_idx in range(num_hits):
             if defender.is_fainted or defender.current_hp <= 0:
                 break
 
-            is_crit = random.random() < get_crit_chance(move.crit_ratio)
+            # Para Triple Axel / Population Bomb, los golpes 2..N vuelven a comprobar precisión
+            if per_hit_acc and hit_idx > 0:
+                if not self._check_move_accuracy(actor, defender, move, snapshot.weather):
+                    break
+
+            is_crit = (eff_crit_ratio > 0) and (random.random() < get_crit_chance(eff_crit_ratio))
             rng_roll = random.uniform(0.85, 1.00)
+
+            override_bp = None
+            if move.id == "triple-axel":
+                override_bp = float(20 * (hit_idx + 1))
 
             damage, effectiveness, is_immune = calculate_damage(
                 actor,
@@ -543,6 +789,8 @@ class CombatEngine:
                 defender_side=defender_side,
                 rng_factor=rng_roll,
                 is_critical=is_crit,
+                attacker_side=own_side,
+                override_base_power=override_bp,
             )
 
             if is_immune:
@@ -552,12 +800,47 @@ class CombatEngine:
                     "pokemon": defender.species,
                     "text": f"No afecta a {defender.species}...",
                 })
+                if move.id in ("high-jump-kick", "jump-kick") and not actor.is_fainted:
+                    self._apply_crash_damage(side, actor, events)
                 return
 
             hit_count_actual += 1
 
-            # Verificar si el defensor tiene un Sustituto activo (salvo habilidad Infiltrator)
-            if defender.substitute_hp > 0 and (actor.ability or "").lower() != "infiltrator":
+            # Verificar si se consumió una Baya reductora de daño (Yache, Occa, Chilan, etc.)
+            def_item_low = (defender.item or "").lower()
+            eff_move_type = get_effective_move_type(actor, move, snapshot.weather)
+            if def_item_low in RESIST_BERRIES and RESIST_BERRIES[def_item_low] == eff_move_type:
+                if def_item_low == "chilan berry" or effectiveness > 1.0:
+                    consumed_berry = defender.item
+                    defender.item = None
+                    events.append({
+                        "type": "ITEM",
+                        "side": def_side,
+                        "pokemon": defender.species,
+                        "text": f"¡La {consumed_berry} de {defender.species} redujo el daño recibido!",
+                    })
+
+            # Habilidad Disfraz (Disguise - Mimikyu): absorbe el primer golpe perdiendo 1/8 PS máx
+            if (
+                not ignores_def_ab
+                and (defender.ability or "").lower() == "disguise"
+                and not defender.volatiles.get("disguise_busted")
+            ):
+                defender.volatiles["disguise_busted"] = True
+                bust_dmg = max(1, math.floor(defender.max_hp / 8.0))
+                defender.current_hp = max(0, defender.current_hp - bust_dmg)
+                events.append({
+                    "type": "ABILITY",
+                    "side": def_side,
+                    "pokemon": defender.species,
+                    "text": f"¡El Disfraz de {defender.species} absorbió el golpe y se rompió (-{bust_dmg} PS)!",
+                })
+                self._check_and_emit_faint(def_side, defender, events)
+                continue
+
+            # Verificar si el defensor tiene un Sustituto activo (salvo Infiltrator o movimientos de sonido)
+            bypasses_sub = (actor.ability or "").lower() == "infiltrator" or move.sound_based
+            if defender.substitute_hp > 0 and not bypasses_sub:
                 hit_substitute = True
                 sub_dmg = min(defender.substitute_hp, damage)
                 defender.substitute_hp -= sub_dmg
@@ -594,7 +877,7 @@ class CombatEngine:
                             "pokemon": defender.species,
                             "text": f"¡{defender.species} resistió el golpe usando su Focus Sash!",
                         })
-                    elif (defender.ability or "").lower() == "sturdy":
+                    elif (defender.ability or "").lower() == "sturdy" and not ignores_def_ab:
                         actual_dmg = defender.current_hp - 1
                         events.append({
                             "type": "ABILITY",
@@ -605,6 +888,9 @@ class CombatEngine:
 
                 defender.current_hp = max(0, defender.current_hp - actual_dmg)
                 total_damage_dealt += actual_dmg
+                defender.volatiles["took_damage_this_turn"] = int(defender.volatiles.get("took_damage_this_turn", 0)) + actual_dmg
+                defender.volatiles["last_damage_taken"] = actual_dmg
+                defender.volatiles["last_damage_category"] = move.category
                 hp_pct = round(defender.hp_percent, 3)
 
                 events.append({
@@ -638,7 +924,7 @@ class CombatEngine:
                     })
 
                 # Knock Off: elimina el objeto del defensor (salvo Mega Piedra)
-                if move.id == "knock-off" and defender.item and not defender.can_mega and actual_dmg > 0:
+                if move.id == "knock-off" and defender.item and not defender.can_mega and not defender.mega_stone and actual_dmg > 0:
                     lost_item = defender.item
                     defender.item = None
                     events.append({
@@ -648,11 +934,23 @@ class CombatEngine:
                         "text": f"¡{actor.species} desarmó el {lost_item} de {defender.species}!",
                     })
 
+                # Bayas de curación inmediata (Sitrus Berry / Oran Berry) si sobrevivió
+                if defender.current_hp > 0:
+                    self._check_hp_berries(def_side, defender, events)
+
                 # Efectos de contacto (Rocky Helmet, Rough Skin, Iron Barbs, Static, Flame Body)
                 if move.makes_contact and not actor.is_fainted and actor.current_hp > 0:
-                    self._apply_contact_punishment(side, actor, def_side, defender, events)
+                    self._apply_contact_punishment(side, actor, def_side, defender, snapshot, events)
 
-                self._check_and_emit_faint(def_side, defender, events)
+                fainted_now = self._check_and_emit_faint(def_side, defender, events)
+                # Mismo Destino (Destiny Bond): si el defensor cae por ataque directo, arrastra al atacante
+                if fainted_now and defender.volatiles.get("destiny_bond") and not actor.is_fainted and actor.current_hp > 0:
+                    actor.current_hp = 0
+                    events.append({
+                        "type": "MESSAGE",
+                        "text": f"¡{defender.species} arrastró consigo a {actor.species} por Mismo Destino!",
+                    })
+                    self._check_and_emit_faint(side, actor, events)
 
         if num_hits > 1 and hit_count_actual > 0:
             events.append({
@@ -660,7 +958,7 @@ class CombatEngine:
                 "text": f"¡Golpeó {hit_count_actual} veces!",
             })
 
-        # Drenaje de vida (Giga Drain, Drain Punch, Draining Kiss)
+        # Drenaje de vida (Giga Drain, Drain Punch, Draining Kiss, Horn Leech, Bitter Blade)
         if move.drain_percent > 0 and total_damage_dealt > 0 and not actor.is_fainted and actor.current_hp > 0:
             heal_amt = max(1, math.floor(total_damage_dealt * move.drain_percent))
             actor.current_hp = min(actor.max_hp, actor.current_hp + heal_amt)
@@ -675,8 +973,22 @@ class CombatEngine:
                 "text": f"¡{actor.species} drenó energía de {defender.species} (+{heal_amt} PS)!",
             })
 
-        # Daño de retroceso (Flare Blitz, Brave Bird, Wood Hammer, Wild Charge, Double-Edge)
-        if move.recoil_percent > 0 and total_damage_dealt > 0 and not actor.is_fainted and actor.current_hp > 0:
+        # Daño de retroceso: Struggle = 1/4 del max_hp (incluso con Rock Head/Magic Guard); resto = recoil_percent * daño
+        if move.id == "struggle" and total_damage_dealt > 0 and not actor.is_fainted and actor.current_hp > 0:
+            recoil_dmg = max(1, math.floor(actor.max_hp / 4.0))
+            actor.current_hp = max(0, actor.current_hp - recoil_dmg)
+            events.append({
+                "type": "DAMAGE",
+                "side": side,
+                "pokemon": actor.species,
+                "damage": recoil_dmg,
+                "remaining_hp": actor.current_hp,
+                "max_hp": actor.max_hp,
+                "hp_percent": round(actor.hp_percent, 3),
+                "text": f"¡{actor.species} sufrió {recoil_dmg} PS de daño por Forcejeo!",
+            })
+            self._check_and_emit_faint(side, actor, events)
+        elif move.recoil_percent > 0 and total_damage_dealt > 0 and not actor.is_fainted and actor.current_hp > 0:
             if (actor.ability or "").lower() not in ("rock head", "magic guard"):
                 recoil_dmg = max(1, math.floor(total_damage_dealt * move.recoil_percent))
                 actor.current_hp = max(0, actor.current_hp - recoil_dmg)
@@ -690,15 +1002,18 @@ class CombatEngine:
                     "hp_percent": round(actor.hp_percent, 3),
                     "text": f"¡{actor.species} sufrió {recoil_dmg} PS de daño por retroceso!",
                 })
+                if actor.current_hp > 0:
+                    self._check_hp_berries(side, actor, events)
                 self._check_and_emit_faint(side, actor, events)
 
-        # Daño de Life Orb (10% del max HP del atacante)
+        # Daño de Life Orb (10% del max HP del atacante; suprimido por Magic Guard o Sheer Force en ataque potenciado)
         if (
             (actor.item or "").lower() == "life orb"
             and total_damage_dealt > 0
             and not actor.is_fainted
             and actor.current_hp > 0
             and (actor.ability or "").lower() != "magic guard"
+            and not sheer_force_active
         ):
             lo_dmg = max(1, math.floor(actor.max_hp * 0.10))
             actor.current_hp = max(0, actor.current_hp - lo_dmg)
@@ -716,7 +1031,6 @@ class CombatEngine:
 
         # Limpieza de Hazards con golpe (Rapid Spin / Mortal Spin)
         if move.hazard_clear == "rapid_spin" and not actor.is_fainted:
-            own_side = snapshot.player_side if side == "player" else snapshot.ai_side
             cleared = own_side.clear_hazards()
             actor.volatiles.pop("leech_seed", None)
             actor.volatiles.pop("partially_trapped", None)
@@ -746,13 +1060,28 @@ class CombatEngine:
         if move.boosts and not defender.is_fainted and not hit_substitute:
             self._apply_stat_boosts(def_side, defender, move.boosts, events)
 
-        # Estado volátil primario en movimiento de daño (ej. Fire Spin -> partially_trapped)
+        # Estado volátil primario en movimiento de daño (ej. Fire Spin -> partially_trapped, Salt Cure -> salt_cure)
         if move.volatile_status and not defender.is_fainted and not hit_substitute:
             self._inflict_volatile(def_side, defender, move.volatile_status, events)
 
         # Efectos secundarios (Secondary: probabilidad de quemar, paralizar, congelar, retroceder, bajar stats)
         if move.secondary and not defender.is_fainted and defender.current_hp > 0:
             self._resolve_secondary_effects(side, actor, def_side, defender, move.secondary, hit_substitute, snapshot, events)
+
+        # Bloqueo de furia (Outrage / Thrash / Petal Dance / Raging Fury: 2-3 turnos y luego confusión)
+        if move.rampage and not actor.is_fainted and actor.current_hp > 0:
+            rem_rampage = int(actor.volatiles.get("rampage_turns", 0))
+            if rem_rampage <= 0:
+                actor.volatiles["rampage_turns"] = random.choice([1, 2])
+                actor.volatiles["rampage_move"] = move.id
+            else:
+                rem_rampage -= 1
+                if rem_rampage <= 0:
+                    actor.volatiles.pop("rampage_turns", None)
+                    actor.volatiles.pop("rampage_move", None)
+                    self._inflict_volatile(side, actor, "confusion", events)
+                else:
+                    actor.volatiles["rampage_turns"] = rem_rampage
 
         # Recarga en el siguiente turno (Hyper Beam / Giga Impact)
         if move.must_recharge and not actor.is_fainted:
@@ -765,6 +1094,162 @@ class CombatEngine:
         # Pivot (U-turn / Volt Switch / Flip Turn): el atacante vuelve a la banca tras golpear
         if move.self_switch and not actor.is_fainted and actor.current_hp > 0:
             self._auto_pivot_switch(side, snapshot, events)
+
+    # =========================================================================
+    # MOVIMIENTOS DE DAÑO FIJO / POR NIVEL / CONTRAATAQUE / OHKO
+    # =========================================================================
+
+    def _apply_crash_damage(
+        self,
+        side: str,
+        actor: PokemonState,
+        events: List[Dict[str, Any]],
+    ) -> None:
+        if (actor.ability or "").lower() == "magic guard":
+            return
+        crash_dmg = max(1, math.floor(actor.max_hp / 2.0))
+        actor.current_hp = max(0, actor.current_hp - crash_dmg)
+        events.append({
+            "type": "DAMAGE",
+            "side": side,
+            "pokemon": actor.species,
+            "damage": crash_dmg,
+            "remaining_hp": actor.current_hp,
+            "max_hp": actor.max_hp,
+            "hp_percent": round(actor.hp_percent, 3),
+            "text": f"¡{actor.species} siguió de largo y se golpeó a sí mismo (-{crash_dmg} PS)!",
+        })
+        if actor.current_hp > 0:
+            self._check_hp_berries(side, actor, events)
+        self._check_and_emit_faint(side, actor, events)
+
+    def _resolve_fixed_damage_move(
+        self,
+        side: str,
+        actor: PokemonState,
+        def_side: str,
+        defender: PokemonState,
+        move: MoveState,
+        snapshot: BattleSnapshot,
+        events: List[Dict[str, Any]],
+    ) -> None:
+        fd = move.fixed_damage
+        ignores_def_ab = (actor.ability or "").lower() in ("mold breaker", "teravolt", "turboblaze")
+
+        # Verificar inmunidad de tipo (Seismic Toss vs Ghost, Night Shade vs Normal, Super Fang vs Ghost, Fissure vs Flying, etc.)
+        eff, is_immune = _compute_move_effectiveness(move, defender, attacker=actor, weather=snapshot.weather)
+        if is_immune or eff == 0.0:
+            events.append({
+                "type": "IMMUNE",
+                "side": def_side,
+                "pokemon": defender.species,
+                "text": f"No afecta a {defender.species}...",
+            })
+            return
+
+        if fd == "ohko":
+            if (defender.ability or "").lower() == "sturdy" and not ignores_def_ab:
+                events.append({"type": "IMMUNE", "side": def_side, "pokemon": defender.species, "text": f"¡Robustez protege a {defender.species} de ataques fulminantes!"})
+                return
+            if move.id == "sheer-cold" and "Ice" in defender.types:
+                events.append({"type": "IMMUNE", "side": def_side, "pokemon": defender.species, "text": f"No afecta a {defender.species}..."})
+                return
+            if actor.level < defender.level:
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (Nivel inferior al objetivo)"})
+                return
+            dmg = defender.current_hp
+        elif fd == "level":
+            dmg = max(1, int(actor.level))
+        elif fd == "40":
+            dmg = 40
+        elif fd == "20":
+            dmg = 20
+        elif fd == "half_hp":
+            dmg = max(1, math.floor(defender.current_hp / 2.0))
+        elif fd == "endeavor":
+            if actor.current_hp >= defender.current_hp:
+                events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
+                return
+            dmg = defender.current_hp - actor.current_hp
+        elif fd == "final_gambit":
+            dmg = actor.current_hp
+            self._last_self_faint_side = side
+            actor.current_hp = 0
+            self._check_and_emit_faint(side, actor, events)
+        elif fd == "counter":
+            last_dmg = int(actor.volatiles.get("last_damage_taken", 0))
+            last_cat = actor.volatiles.get("last_damage_category")
+            if last_dmg <= 0 or last_cat != "physical":
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (No recibió ningún ataque físico)"})
+                return
+            dmg = last_dmg * 2
+        elif fd == "mirror_coat":
+            last_dmg = int(actor.volatiles.get("last_damage_taken", 0))
+            last_cat = actor.volatiles.get("last_damage_category")
+            if last_dmg <= 0 or last_cat != "special":
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (No recibió ningún ataque especial)"})
+                return
+            dmg = last_dmg * 2
+        elif fd == "metal_burst":
+            last_dmg = int(actor.volatiles.get("last_damage_taken", 0))
+            if last_dmg <= 0:
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (No recibió daño este turno)"})
+                return
+            dmg = max(1, math.floor(last_dmg * 1.5))
+        else:
+            return
+
+        # Sustituto
+        if defender.substitute_hp > 0 and (actor.ability or "").lower() != "infiltrator":
+            sub_dmg = min(defender.substitute_hp, dmg)
+            defender.substitute_hp -= sub_dmg
+            if defender.substitute_hp <= 0:
+                defender.substitute_hp = 0
+                defender.volatiles.pop("substitute", None)
+                events.append({
+                    "type": "VOLATILE_END", "side": def_side, "pokemon": defender.species, "volatile": "substitute",
+                    "text": f"¡El sustituto de {defender.species} recibió el golpe y se rompió!",
+                })
+            else:
+                events.append({"type": "MESSAGE", "side": def_side, "pokemon": defender.species, "text": f"¡El sustituto absorbió el daño por {defender.species}!"})
+            return
+
+        was_full_hp = defender.current_hp >= defender.max_hp
+        actual_dmg = min(defender.current_hp, dmg)
+        if was_full_hp and dmg >= defender.current_hp and defender.max_hp > 1:
+            if (defender.item or "").lower() == "focus sash":
+                actual_dmg = defender.current_hp - 1
+                defender.item = None
+                events.append({"type": "ITEM", "side": def_side, "pokemon": defender.species, "text": f"¡{defender.species} resistió el golpe usando su Focus Sash!"})
+            elif (defender.ability or "").lower() == "sturdy" and not ignores_def_ab and fd != "ohko":
+                actual_dmg = defender.current_hp - 1
+                events.append({"type": "ABILITY", "side": def_side, "pokemon": defender.species, "text": f"¡{defender.species} resistió el golpe gracias a Sturdy!"})
+
+        defender.current_hp = max(0, defender.current_hp - actual_dmg)
+        defender.volatiles["took_damage_this_turn"] = int(defender.volatiles.get("took_damage_this_turn", 0)) + actual_dmg
+        defender.volatiles["last_damage_taken"] = actual_dmg
+        defender.volatiles["last_damage_category"] = move.category
+        events.append({
+            "type": "DAMAGE",
+            "side": def_side,
+            "pokemon": defender.species,
+            "damage": actual_dmg,
+            "remaining_hp": defender.current_hp,
+            "max_hp": defender.max_hp,
+            "hp_percent": round(defender.hp_percent, 3),
+            "critical": False,
+            "effectiveness": 1.0,
+            "text": "¡Golpe fulminante!" if fd == "ohko" else f"¡{defender.species} recibió {actual_dmg} puntos de daño!",
+        })
+        if defender.current_hp > 0:
+            self._check_hp_berries(def_side, defender, events)
+        if move.makes_contact and not actor.is_fainted and actor.current_hp > 0:
+            self._apply_contact_punishment(side, actor, def_side, defender, snapshot, events)
+        fainted_now = self._check_and_emit_faint(def_side, defender, events)
+        if fainted_now and defender.volatiles.get("destiny_bond") and not actor.is_fainted and actor.current_hp > 0:
+            actor.current_hp = 0
+            events.append({"type": "MESSAGE", "text": f"¡{defender.species} arrastró consigo a {actor.species} por Mismo Destino!"})
+            self._check_and_emit_faint(side, actor, events)
 
     # =========================================================================
     # EFECTOS DE MOVIMIENTOS DE ESTADO Y CAMPO
@@ -844,6 +1329,111 @@ class CombatEngine:
                 "ai_boosts": snapshot.ai_active.boosts.to_dict() if snapshot.ai_active else {},
                 "text": "¡Se han eliminado todos los cambios de características en el combate!",
             })
+            return
+
+        if move.id == "pain-split":
+            avg_hp = max(1, math.floor((actor.current_hp + defender.current_hp) / 2.0))
+            actor.current_hp = min(actor.max_hp, avg_hp)
+            defender.current_hp = min(defender.max_hp, avg_hp)
+            events.append({
+                "type": "MESSAGE",
+                "text": f"¡{actor.species} y {defender.species} compartieron su dolor (PS igualados a {avg_hp})!",
+            })
+            return
+
+        if move.id == "wish":
+            if own_side.wish_turns > 0:
+                events.append({"type": "MESSAGE", "text": "¡Pero ya hay un Deseo pendiente!"})
+            else:
+                own_side.wish_turns = 2
+                own_side.wish_heal = max(1, math.floor(actor.max_hp / 2.0))
+                events.append({
+                    "type": "FIELD",
+                    "side": side,
+                    "text": f"¡{actor.species} pidió un Deseo!",
+                })
+            return
+
+        if move.id in ("heal-bell", "aromatherapy"):
+            team = ([snapshot.player_active] + snapshot.player_bench) if side == "player" else ([snapshot.ai_active] + snapshot.ai_bench)
+            cured = 0
+            for p in team:
+                if p and not p.is_fainted and p.status is not None:
+                    p.status = None
+                    p.status_counter = 0
+                    p.sleep_turns = 0
+                    cured += 1
+            events.append({
+                "type": "STATUS_CURE",
+                "side": side,
+                "pokemon": actor.species,
+                "text": f"¡El sonido curativo sanó los problemas de estado del equipo ({cured} curados)!",
+            })
+            return
+
+        if move.id == "perish-song":
+            for s_lbl, p in ((side, actor), (def_side, defender)):
+                if p and not p.is_fainted and "perish_count" not in p.volatiles and (p.ability or "").lower() != "soundproof":
+                    p.volatiles["perish_count"] = 3
+            events.append({
+                "type": "MESSAGE",
+                "text": "¡Todo Pokémon que escuchó el Canto Mortal caerá en 3 turnos!",
+            })
+            return
+
+        if move.id == "clangorous-soul":
+            cost = math.floor(actor.max_hp / 3.0)
+            if actor.current_hp <= cost:
+                events.append({"type": "MESSAGE", "text": "¡Pero no tiene suficientes PS!"})
+                return
+            actor.current_hp -= cost
+            events.append({
+                "type": "DAMAGE", "side": side, "pokemon": actor.species, "damage": cost,
+                "remaining_hp": actor.current_hp, "max_hp": actor.max_hp, "hp_percent": round(actor.hp_percent, 3),
+                "text": f"¡{actor.species} sacrificó PS (-{cost}) para potenciar todas sus estadísticas!",
+            })
+            self._apply_stat_boosts(side, actor, {"atk": 1, "def": 1, "spa": 1, "spd": 1, "spe": 1}, events)
+            return
+
+        if move.id == "fillet-away":
+            cost = math.floor(actor.max_hp / 2.0)
+            if actor.current_hp <= cost:
+                events.append({"type": "MESSAGE", "text": "¡Pero no tiene suficientes PS!"})
+                return
+            actor.current_hp -= cost
+            events.append({
+                "type": "DAMAGE", "side": side, "pokemon": actor.species, "damage": cost,
+                "remaining_hp": actor.current_hp, "max_hp": actor.max_hp, "hp_percent": round(actor.hp_percent, 3),
+                "text": f"¡{actor.species} sacrificó la mitad de sus PS (-{cost})!",
+            })
+            self._apply_stat_boosts(side, actor, {"atk": 2, "spa": 2, "spe": 2}, events)
+            return
+
+        if move.id in ("healing-wish", "lunar-dance"):
+            bench = snapshot.player_bench if side == "player" else snapshot.ai_bench
+            has_alive_teammate = any(not p.is_fainted and p.current_hp > 0 for p in bench)
+            if not has_alive_teammate:
+                events.append({"type": "MESSAGE", "text": "¡Pero falló! (No hay compañeros disponibles en la banca)"})
+                return
+            self._last_self_faint_side = side
+            actor.current_hp = 0
+            self._check_and_emit_faint(side, actor, events)
+            own_side.healing_wish_pending = move.id
+            events.append({
+                "type": "FIELD",
+                "side": side,
+                "text": f"¡El deseo curativo de {actor.species} aguardará al próximo aliado!",
+            })
+            return
+
+        if move.id == "memento":
+            if defender.substitute_hp > 0 or (defender.boosts.atk <= -6 and defender.boosts.spa <= -6):
+                events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
+                return
+            self._apply_stat_boosts(def_side, defender, {"atk": -2, "spa": -2}, events)
+            self._last_self_faint_side = side
+            actor.current_hp = 0
+            self._check_and_emit_faint(side, actor, events)
             return
 
         # 1. Clima (Sunny Day, Rain Dance, Sandstorm, Snowscape)
@@ -963,22 +1553,26 @@ class CombatEngine:
                 "text": f"¡{actor.species} despejó el campo de batalla ({', '.join(all_cleared) if all_cleared else 'niebla despejada'})!",
             })
 
-        # 6. Curación directa (Recover, Roost, Synthesis, Soft-Boiled, Slack Off, Rest)
+        # 6. Curación directa (Recover, Roost, Synthesis, Moonlight, Morning Sun, Soft-Boiled, Slack Off, Rest)
         if move.heal_fraction > 0:
             if actor.current_hp >= actor.max_hp:
                 events.append({"type": "MESSAGE", "text": f"¡Los PS de {actor.species} ya están al máximo!"})
             else:
                 frac = move.heal_fraction
-                if move.id == "synthesis":
+                if move.id in ("synthesis", "moonlight", "morning-sun"):
                     if snapshot.weather == "Sun":
                         frac = 0.667
                     elif snapshot.weather in ("Rain", "Sandstorm", "Snow"):
                         frac = 0.25
                 heal_amt = max(1, math.floor(actor.max_hp * frac))
                 actor.current_hp = min(actor.max_hp, actor.current_hp + heal_amt)
+                if move.id == "roost":
+                    actor.volatiles["roosted"] = True
                 if move.id == "rest":
                     actor.status = "SLP"
-                    actor.sleep_turns = 2
+                    # En Showdown, Rest duerme exactamente 2 turnos completos y despierta en el 3º
+                    # (como _can_execute_move decrementa antes de comprobar <= 0, 3 -> 2(duerme) -> 1(duerme) -> 0(despierta))
+                    actor.sleep_turns = 3
                     actor.status_counter = 0
                     events.append({
                         "type": "STATUS",
@@ -987,6 +1581,7 @@ class CombatEngine:
                         "status": "SLP",
                         "text": f"¡{actor.species} se durmió y recuperó toda su salud!",
                     })
+                    self._check_status_berries(side, actor, events)
                 events.append({
                     "type": "HEAL",
                     "side": side,
@@ -1019,9 +1614,23 @@ class CombatEngine:
                     "text": f"¡{actor.species} creó un sustituto ({sub_cost} PS)!",
                 })
 
-        # 8. Otros estados volátiles al rival (Leech Seed, Taunt, Confusion)
+        # 8. Otros estados volátiles (propios como focus_energy/destiny_bond o rivales como Leech Seed/Taunt/Confusion/Encore/Yawn)
         elif move.volatile_status and move.volatile_status != "protect":
-            if defender.substitute_hp > 0:
+            if move.volatile_status in ("focus_energy", "destiny_bond"):
+                actor.volatiles[move.volatile_status] = True
+                v_msg = (
+                    f"¡{actor.species} está concentrando su energía (críticos aumentados)!"
+                    if move.volatile_status == "focus_energy"
+                    else f"¡{actor.species} está intentando arrastrar a su rival con Mismo Destino!"
+                )
+                events.append({
+                    "type": "VOLATILE",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "volatile": move.volatile_status,
+                    "text": v_msg,
+                })
+            elif defender.substitute_hp > 0 and not move.sound_based:
                 events.append({"type": "MESSAGE", "text": "¡Pero el sustituto bloqueó el efecto!"})
             else:
                 self._inflict_volatile(def_side, defender, move.volatile_status, events, move_type=move.type)
@@ -1108,6 +1717,7 @@ class CombatEngine:
 
         new_active.active_turns = 0
         new_active.revealed = True
+        new_active.volatiles["switched_in_this_turn"] = True
         if side == "player":
             snapshot.player_active = new_active
             events.append({
@@ -1131,6 +1741,35 @@ class CombatEngine:
 
         # Aplicar Entry Hazards al entrar al campo
         self._apply_switch_in_hazards(side, new_active, snapshot, events)
+
+        # Deseo Cura (Healing Wish) / Danza Lunar (Lunar Dance): cura al aliado al entrar (Gen 8/9: solo si lo necesita)
+        own_side = snapshot.player_side if side == "player" else snapshot.ai_side
+        if own_side.healing_wish_pending and not new_active.is_fainted and new_active.current_hp > 0:
+            hw_kind = own_side.healing_wish_pending
+            needs_hp = new_active.current_hp < new_active.max_hp
+            needs_status = new_active.status is not None
+            needs_pp = (hw_kind == "lunar-dance") and any(m.pp < m.max_pp for m in new_active.moves)
+            if needs_hp or needs_status or needs_pp:
+                heal_amt = new_active.max_hp - new_active.current_hp
+                new_active.current_hp = new_active.max_hp
+                new_active.status = None
+                new_active.status_counter = 0
+                new_active.sleep_turns = 0
+                if hw_kind == "lunar-dance":
+                    for m in new_active.moves:
+                        m.pp = m.max_pp
+                own_side.healing_wish_pending = None
+                hw_label = "La Danza Lunar" if hw_kind == "lunar-dance" else "El Deseo Cura"
+                events.append({
+                    "type": "HEAL",
+                    "side": side,
+                    "pokemon": new_active.species,
+                    "heal_amount": heal_amt,
+                    "remaining_hp": new_active.current_hp,
+                    "max_hp": new_active.max_hp,
+                    "hp_percent": 1.0,
+                    "text": f"¡{hw_label} restauró por completo a {new_active.species}!",
+                })
 
         # Si sobrevivió a las hazards, activar habilidades de entrada (Intimidate, Drizzle, Drought, etc.)
         if not new_active.is_fainted and new_active.current_hp > 0:
@@ -1275,11 +1914,12 @@ class CombatEngine:
         snapshot: BattleSnapshot,
         events: List[Dict[str, Any]],
     ) -> None:
-        # 1. Limpiar volátiles de 1 turno (Protect / Flinch) e incrementar active_turns
+        # 1. Limpiar volátiles de 1 turno (Protect / Flinch / Roost) e incrementar active_turns
         for poke in (snapshot.player_active, snapshot.ai_active):
             if poke and not poke.is_fainted and poke.current_hp > 0:
                 poke.volatiles.pop("protect", None)
                 poke.volatiles.pop("flinch", None)
+                poke.volatiles.pop("roosted", None)
                 poke.active_turns += 1
 
         # 2. Clima: Daño residual de Tormenta de Arena y contador de turnos
@@ -1365,6 +2005,21 @@ class CombatEngine:
                 sc.tailwind_turns -= 1
                 if sc.tailwind_turns == 0:
                     events.append({"type": "FIELD", "side": side_label, "text": f"¡El Viento Afín del lado {'jugador' if side_label == 'player' else 'rival'} cesó!"})
+            if sc.wish_turns > 0:
+                sc.wish_turns -= 1
+                if sc.wish_turns == 0:
+                    target_p = snapshot.player_active if side_label == "player" else snapshot.ai_active
+                    if target_p and not target_p.is_fainted and target_p.current_hp > 0:
+                        heal_val = min(target_p.max_hp - target_p.current_hp, sc.wish_heal)
+                        if heal_val > 0:
+                            target_p.current_hp += heal_val
+                            events.append({
+                                "type": "HEAL", "side": side_label, "pokemon": target_p.species,
+                                "heal_amount": heal_val, "remaining_hp": target_p.current_hp,
+                                "max_hp": target_p.max_hp, "hp_percent": round(target_p.hp_percent, 3),
+                                "text": f"¡El Deseo se hizo realidad y curó a {target_p.species} (+{heal_val} PS)!",
+                            })
+                    sc.wish_heal = 0
 
         # 6. Efectos residuales individuales en orden de velocidad (Objetos, Leech Seed, BRN, PSN, TOX, Trapped, Speed Boost)
         for side, poke in self._get_speed_ordered_actives(snapshot):
@@ -1545,12 +2200,48 @@ class CombatEngine:
                 if self._check_and_emit_faint(side, poke, events):
                     continue
 
-            # 6g. Contador de Mofa (Taunt)
+            # 6f3. Salazón (Salt Cure: 1/8 PS máx, o 1/4 si el objetivo es Agua o Acero)
+            if poke.volatiles.get("salt_cure") and ability != "magic guard":
+                frac = 0.25 if any(t in poke.types for t in ("Water", "Steel")) else 0.125
+                sc_dmg = max(1, math.floor(poke.max_hp * frac))
+                poke.current_hp = max(0, poke.current_hp - sc_dmg)
+                events.append({
+                    "type": "DAMAGE", "side": side, "pokemon": poke.species, "damage": sc_dmg,
+                    "remaining_hp": poke.current_hp, "max_hp": poke.max_hp, "hp_percent": round(poke.hp_percent, 3),
+                    "text": f"¡La Salazón deshidrata a {poke.species} (-{sc_dmg} PS)!",
+                })
+                if self._check_and_emit_faint(side, poke, events):
+                    continue
+
+            # 6g. Contadores de Mofa (Taunt), Otra Vez (Encore), Bostezo (Yawn) y Canto Mortal (Perish Song)
             if "taunt" in poke.volatiles:
                 poke.volatiles["taunt"] = int(poke.volatiles["taunt"]) - 1
                 if poke.volatiles["taunt"] <= 0:
                     poke.volatiles.pop("taunt", None)
                     events.append({"type": "MESSAGE", "side": side, "text": f"¡El efecto de la Mofa sobre {poke.species} terminó!"})
+
+            if "encore_turns" in poke.volatiles:
+                poke.volatiles["encore_turns"] = int(poke.volatiles["encore_turns"]) - 1
+                if poke.volatiles["encore_turns"] <= 0:
+                    poke.volatiles.pop("encore_turns", None)
+                    poke.volatiles.pop("encore_move", None)
+                    events.append({"type": "MESSAGE", "side": side, "text": f"¡El efecto de Otra Vez sobre {poke.species} terminó!"})
+
+            if "yawn" in poke.volatiles:
+                poke.volatiles["yawn"] = int(poke.volatiles["yawn"]) - 1
+                if poke.volatiles["yawn"] <= 0:
+                    poke.volatiles.pop("yawn", None)
+                    self._try_inflict_status(side, poke, "SLP", snapshot, events)
+
+            if "perish_count" in poke.volatiles:
+                poke.volatiles["perish_count"] = int(poke.volatiles["perish_count"]) - 1
+                rem_p = poke.volatiles["perish_count"]
+                events.append({"type": "MESSAGE", "side": side, "text": f"¡El contador de Canto Mortal de {poke.species} bajó a {rem_p}!"})
+                if rem_p <= 0:
+                    poke.volatiles.pop("perish_count", None)
+                    poke.current_hp = 0
+                    if self._check_and_emit_faint(side, poke, events):
+                        continue
 
             # 6h. Activación de Flame Orb / Toxic Orb al final del turno
             if item == "flame orb" and poke.status is None:
@@ -1558,22 +2249,27 @@ class CombatEngine:
             elif item == "toxic orb" and poke.status is None:
                 self._try_inflict_status(side, poke, "TOX", snapshot, events)
 
-            # 6i. Habilidad Impulso (Speed Boost)
-            if ability == "speed boost" and poke.active_turns > 0:
+            # 6i. Habilidad Impulso (Speed Boost): NO se activa el mismo turno en que entra por cambio
+            if ability == "speed boost" and not poke.volatiles.get("switched_in_this_turn"):
                 events.append({"type": "ABILITY", "side": side, "pokemon": poke.species, "text": f"¡Impulso de {poke.species} aumentó su Velocidad!"})
                 self._apply_stat_boosts(side, poke, {"spe": 1}, events)
+            poke.volatiles.pop("switched_in_this_turn", None)
 
     # =========================================================================
     # MÉTODOS AUXILIARES DE ESTADOS, BOOSTS, SECUNDARIOS Y PRECISIÓN
     # =========================================================================
 
-    def _move_targets_opponent(self, move: MoveState) -> bool:
+    def _move_targets_opponent(self, move: MoveState, actor: Optional[PokemonState] = None) -> bool:
         """Determina si el movimiento apunta al Pokémon oponente (y por tanto está sujeto a Protect/Precisión)."""
-        if move.category in ("physical", "special") and move.base_power > 0:
+        if move.category in ("physical", "special"):
             return True
         if move.target_status or move.boosts or move.force_switch:
             return True
-        if move.volatile_status in ("leech_seed", "taunt", "confusion", "partially_trapped"):
+        if move.volatile_status in ("leech_seed", "taunt", "confusion", "partially_trapped", "encore", "yawn", "salt_cure"):
+            return True
+        if move.id in ("pain-split", "memento"):
+            return True
+        if move.id == "curse" and actor and "Ghost" in actor.types:
             return True
         return False
 
@@ -1584,7 +2280,20 @@ class CombatEngine:
         move: MoveState,
         weather: Optional[str],
     ) -> bool:
+        # Movimientos OHKO usan fórmula especial de nivel de Showdown (ignoran etapas de precisión/evasión)
+        if move.fixed_damage == "ohko":
+            if actor.level < defender.level:
+                return False
+            if (actor.ability or "").lower() == "no guard" or (defender.ability or "").lower() == "no guard":
+                return True
+            base_ohko = 0.20 if (move.id == "sheer-cold" and "Ice" not in actor.types) else 0.30
+            ohko_acc = min(1.0, base_ohko + 0.01 * (actor.level - defender.level))
+            return random.random() <= ohko_acc
+
         if move.never_miss or move.accuracy > 1.0:
+            return True
+        # En Showdown (Gen 6+), Tóxico nunca falla si el usuario es de tipo Veneno
+        if move.id == "toxic" and "Poison" in actor.types:
             return True
         if (actor.ability or "").lower() == "no guard" or (defender.ability or "").lower() == "no guard":
             return True
@@ -1599,6 +2308,14 @@ class CombatEngine:
                 base_acc = 0.50
         elif move.id == "blizzard" and weather == "Snow":
             return True
+
+        atk_ab = (actor.ability or "").lower()
+        if atk_ab == "compound eyes":
+            base_acc *= 1.3
+        elif atk_ab == "hustle" and move.category == "physical":
+            base_acc *= 0.8
+        if (actor.item or "").lower() == "wide lens":
+            base_acc *= 1.1
 
         stage_mult = get_accuracy_evasion_multiplier(actor.boosts.accuracy, defender.boosts.evasion)
         final_acc = base_acc * stage_mult
@@ -1733,6 +2450,7 @@ class CombatEngine:
             "status": st,
             "text": status_texts.get(st, f"¡{target.species} sufrió {st}!"),
         })
+        self._check_status_berries(side, target, events)
         return True
 
     def _inflict_volatile(
@@ -1764,6 +2482,7 @@ class CombatEngine:
                 return False
             target.volatiles["confusion"] = random.randint(2, 5)
             events.append({"type": "VOLATILE", "side": side, "pokemon": target.species, "volatile": "confusion", "text": f"¡{target.species} se ha confundido!"})
+            self._check_status_berries(side, target, events)
             return True
 
         if volatile == "partially_trapped":
@@ -1772,7 +2491,117 @@ class CombatEngine:
                 events.append({"type": "VOLATILE", "side": side, "pokemon": target.species, "volatile": "partially_trapped", "text": f"¡{target.species} quedó atrapado en el vórtice!"})
                 return True
 
+        if volatile == "salt_cure":
+            if "salt_cure" not in target.volatiles:
+                target.volatiles["salt_cure"] = True
+                events.append({"type": "VOLATILE", "side": side, "pokemon": target.species, "volatile": "salt_cure", "text": f"¡{target.species} ha quedado cubierto de sal (Salazón)!"})
+                return True
+
+        if volatile == "yawn":
+            if target.status is None and "yawn" not in target.volatiles:
+                target.volatiles["yawn"] = 2
+                events.append({"type": "VOLATILE", "side": side, "pokemon": target.species, "volatile": "yawn", "text": f"¡{target.species} empezó a adormecerse por el Bostezo!"})
+                return True
+            events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
+            return False
+
+        if volatile == "encore":
+            last_m = target.volatiles.get("last_move_used")
+            if last_m and last_m != "struggle" and "encore_move" not in target.volatiles:
+                target.volatiles["encore_move"] = last_m
+                target.volatiles["encore_turns"] = 3
+                events.append({"type": "VOLATILE", "side": side, "pokemon": target.species, "volatile": "encore", "text": f"¡{target.species} ha quedado encerrado por Otra Vez!"})
+                return True
+            events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
+            return False
+
         return False
+
+    def _check_hp_berries(
+        self,
+        side: str,
+        pokemon: PokemonState,
+        events: List[Dict[str, Any]],
+    ) -> None:
+        """Comprueba bayas curativas (Sitrus Berry / Oran Berry) al bajar al 50% de PS o menos."""
+        if pokemon.is_fainted or pokemon.current_hp <= 0:
+            return
+        item_low = (pokemon.item or "").lower()
+        if pokemon.current_hp * 2 <= pokemon.max_hp:
+            if item_low == "sitrus berry":
+                heal = max(1, math.floor(pokemon.max_hp / 4.0))
+                pokemon.current_hp = min(pokemon.max_hp, pokemon.current_hp + heal)
+                pokemon.item = None
+                events.append({
+                    "type": "HEAL", "side": side, "pokemon": pokemon.species, "heal_amount": heal,
+                    "remaining_hp": pokemon.current_hp, "max_hp": pokemon.max_hp,
+                    "hp_percent": round(pokemon.hp_percent, 3),
+                    "text": f"¡{pokemon.species} comió su Baya Zidra y recuperó {heal} PS!",
+                })
+            elif item_low == "oran berry":
+                heal = 10
+                pokemon.current_hp = min(pokemon.max_hp, pokemon.current_hp + heal)
+                pokemon.item = None
+                events.append({
+                    "type": "HEAL", "side": side, "pokemon": pokemon.species, "heal_amount": heal,
+                    "remaining_hp": pokemon.current_hp, "max_hp": pokemon.max_hp,
+                    "hp_percent": round(pokemon.hp_percent, 3),
+                    "text": f"¡{pokemon.species} comió su Baya Aranja y recuperó {heal} PS!",
+                })
+
+    def _check_status_berries(
+        self,
+        side: str,
+        pokemon: PokemonState,
+        events: List[Dict[str, Any]],
+    ) -> None:
+        """Comprueba bayas curativas de estado (Lum, Chesto, Pecha, Rawst, Cheri, Aspear, Persim)."""
+        if pokemon.is_fainted or pokemon.current_hp <= 0:
+            return
+        item_low = (pokemon.item or "").lower()
+        if not item_low:
+            return
+
+        if item_low == "lum berry" and (pokemon.status is not None or "confusion" in pokemon.volatiles):
+            cured_st = pokemon.status or "confusion"
+            pokemon.status = None
+            pokemon.status_counter = 0
+            pokemon.sleep_turns = 0
+            pokemon.volatiles.pop("confusion", None)
+            pokemon.item = None
+            events.append({
+                "type": "STATUS_CURE", "side": side, "pokemon": pokemon.species, "status": cured_st,
+                "text": f"¡La Baya Ziuela curó los problemas de estado de {pokemon.species}!",
+            })
+            return
+
+        berry_status_map = {
+            "chesto berry": ("SLP", "Baya Atania"),
+            "pecha berry": ("PSN", "Baya Meloc"),
+            "rawst berry": ("BRN", "Baya Safre"),
+            "cheri berry": ("PAR", "Baya Zreza"),
+            "aspear berry": ("FRZ", "Baya Perasi"),
+        }
+        if item_low in berry_status_map:
+            req_st, b_es = berry_status_map[item_low]
+            matches = (pokemon.status == req_st) or (req_st == "PSN" and pokemon.status == "TOX")
+            if matches:
+                old_st = pokemon.status
+                pokemon.status = None
+                pokemon.status_counter = 0
+                pokemon.sleep_turns = 0
+                pokemon.item = None
+                events.append({
+                    "type": "STATUS_CURE", "side": side, "pokemon": pokemon.species, "status": old_st,
+                    "text": f"¡La {b_es} curó el estado de {pokemon.species}!",
+                })
+        elif item_low == "persim berry" and "confusion" in pokemon.volatiles:
+            pokemon.volatiles.pop("confusion", None)
+            pokemon.item = None
+            events.append({
+                "type": "MESSAGE", "side": side, "pokemon": pokemon.species,
+                "text": f"¡La Baya Caquic quitó la confusión a {pokemon.species}!",
+            })
 
     def _resolve_secondary_effects(
         self,
@@ -1824,6 +2653,7 @@ class CombatEngine:
         actor: PokemonState,
         def_side: str,
         defender: PokemonState,
+        snapshot: BattleSnapshot,
         events: List[Dict[str, Any]],
     ) -> None:
         if (actor.item or "").lower() == "protective pads":
@@ -1861,6 +2691,15 @@ class CombatEngine:
                 "text": f"¡La habilidad de {defender.species} hirió a {actor.species} al contacto (-{ab_dmg} PS)!",
             })
             self._check_and_emit_faint(atk_side, actor, events)
+
+        # Static (30% PAR), Flame Body (30% BRN), Poison Point (30% PSN)
+        if not actor.is_fainted and actor.current_hp > 0:
+            if def_ab == "static" and random.random() < 0.30:
+                self._try_inflict_status(atk_side, actor, "PAR", snapshot, events)
+            elif def_ab == "flame body" and random.random() < 0.30:
+                self._try_inflict_status(atk_side, actor, "BRN", snapshot, events)
+            elif def_ab == "poison point" and random.random() < 0.30:
+                self._try_inflict_status(atk_side, actor, "PSN", snapshot, events)
 
     def _force_random_switch(
         self,
@@ -1923,10 +2762,17 @@ class CombatEngine:
 
     def _check_battle_status(self, snapshot: BattleSnapshot) -> str:
         ai_alive = [p for p in ([snapshot.ai_active] + snapshot.ai_bench) if p and not p.is_fainted and p.current_hp > 0]
+        player_alive = [p for p in ([snapshot.player_active] + snapshot.player_bench) if p and not p.is_fainted and p.current_hp > 0]
+
+        # En Showdown, si ambos equipos caen en el mismo turno por un ataque suicida (Explosion/Final Gambit), pierde quien lo usó
+        if not ai_alive and not player_alive:
+            if self._last_self_faint_side == "player":
+                return "lost"
+            return "won"
+
         if not ai_alive:
             return "won"
 
-        player_alive = [p for p in ([snapshot.player_active] + snapshot.player_bench) if p and not p.is_fainted and p.current_hp > 0]
         if not player_alive:
             return "lost"
 
@@ -1937,6 +2783,42 @@ class CombatEngine:
             return "waiting_ai_switch"
 
         return "in_progress"
+
+    def _resolve_effective_move(self, pokemon: PokemonState, move_id_or_name: str) -> Optional[MoveState]:
+        """
+        Resuelve el movimiento efectivo respetando bloqueos de Showdown:
+        1) Movimiento en carga de 2 turnos (Fly, Dig, Solar Beam, etc.)
+        2) Movimiento de furia (Outrage, Thrash, Petal Dance)
+        3) Encore (Otra Vez)
+        4) Bloqueo de objeto Choice (Band / Specs / Scarf)
+        5) Si no quedan movimientos con PP disponible, devuelve None (se ejecuta Struggle)
+        """
+        forced_id = (
+            pokemon.volatiles.get("charging_move")
+            or pokemon.volatiles.get("rampage_move")
+            or pokemon.volatiles.get("encore_move")
+            or (
+                pokemon.volatiles.get("choice_lock")
+                if (pokemon.item or "").lower() in ("choice band", "choice specs", "choice scarf")
+                else None
+            )
+        )
+        if forced_id:
+            m = self._find_move(pokemon, str(forced_id))
+            if m and (m.pp > 0 or pokemon.volatiles.get("charging_move") or pokemon.volatiles.get("rampage_move")):
+                return m
+
+        chosen = self._find_move(pokemon, move_id_or_name)
+        if chosen and chosen.pp > 0:
+            return chosen
+
+        # Si el movimiento elegido se quedó sin PP, buscar si queda alguno con PP; si ninguno tiene PP -> Struggle (None)
+        if chosen and chosen.pp <= 0:
+            usable = [m for m in pokemon.moves if m.pp > 0]
+            if not usable:
+                return None
+            return chosen
+        return chosen
 
     def _find_move(self, pokemon: PokemonState, move_id_or_name: str) -> Optional[MoveState]:
         clean = move_id_or_name.strip().lower()

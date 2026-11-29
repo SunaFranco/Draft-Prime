@@ -297,7 +297,8 @@ def test_adapt_draft_pokemon_conversion():
     assert adapted.species == "Charizard"
     assert adapted.level == 35
     assert adapted.types == ("Fire", "Flying")
-    assert adapted.max_hp > 100  # HP calculado a nivel 35
+    # Con 0 IVs y 0 EVs (fórmula oficial Showdown), Charizard (base HP 78) a Lv 35 tiene floor(2*78*35/100) + 35 + 10 = 99 HP
+    assert adapted.max_hp == 99
     assert adapted.current_hp == adapted.max_hp
     assert adapted.can_mega is True
     assert adapted.mega_stone == "Charizardite X"

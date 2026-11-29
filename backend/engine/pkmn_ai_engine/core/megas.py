@@ -159,7 +159,8 @@ def check_can_mega(pokemon: PokemonState) -> Optional[str]:
 def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     """
     Transforma el PokemonState en su forma Mega in-place.
-    Actualiza stats, tipos, habilidad y marca is_mega = True.
+    Actualiza stats (recalculando con fórmula Showdown 0 IV / 0 EV si tiene base_stats),
+    tipos, habilidad y marca is_mega = True.
     """
     stone = stone_key.strip().lower()
     if stone not in MEGA_DATABASE:
@@ -171,15 +172,43 @@ def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     pokemon.types = info["types"]
     pokemon.ability = info.get("ability", pokemon.ability)
 
-    # Actualizar stats sumando los bonus
     bonus = info["stat_bonus"]
-    current_stats = pokemon.stats
-    pokemon.stats = StatBlock(
-        hp=current_stats.hp,
-        atk=current_stats.atk + bonus[0],
-        def_=current_stats.def_ + bonus[1],
-        spa=current_stats.spa + bonus[2],
-        spd=current_stats.spd + bonus[3],
-        spe=current_stats.spe + bonus[4],
-    )
+    if pokemon.base_stats is not None:
+        from .adapter import calculate_showdown_stats
+        new_base = StatBlock(
+            hp=pokemon.base_stats.hp,
+            atk=pokemon.base_stats.atk + bonus[0],
+            def_=pokemon.base_stats.def_ + bonus[1],
+            spa=pokemon.base_stats.spa + bonus[2],
+            spd=pokemon.base_stats.spd + bonus[3],
+            spe=pokemon.base_stats.spe + bonus[4],
+        )
+        pokemon.base_stats = new_base
+        recalc = calculate_showdown_stats(
+            base_stats=new_base,
+            level=pokemon.level,
+            nature=pokemon.nature,
+            species=pokemon.species,
+        )
+        # En Showdown, los PS nunca cambian al megaevolucionar
+        pokemon.stats = StatBlock(
+            hp=pokemon.stats.hp,
+            atk=recalc.atk,
+            def_=recalc.def_,
+            spa=recalc.spa,
+            spd=recalc.spd,
+            spe=recalc.spe,
+        )
+    else:
+        import math
+        current_stats = pokemon.stats
+        lvl = max(1, int(pokemon.level or 50))
+        pokemon.stats = StatBlock(
+            hp=current_stats.hp,
+            atk=current_stats.atk + math.floor((2 * bonus[0] * lvl) / 100.0),
+            def_=current_stats.def_ + math.floor((2 * bonus[1] * lvl) / 100.0),
+            spa=current_stats.spa + math.floor((2 * bonus[2] * lvl) / 100.0),
+            spd=current_stats.spd + math.floor((2 * bonus[3] * lvl) / 100.0),
+            spe=current_stats.spe + math.floor((2 * bonus[4] * lvl) / 100.0),
+        )
     return True

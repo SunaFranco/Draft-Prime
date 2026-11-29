@@ -80,29 +80,251 @@ def get_effective_speed(
     return math.floor(speed)
 
 
-def _compute_move_effectiveness(move: MoveState, defender: PokemonState) -> Tuple[float, bool]:
-    """Calcula la efectividad de tipos considerando inmunidades por habilidad, objeto y Freeze-Dry."""
+# Objetos potenciadores de tipo (1.2x en Showdown)
+TYPE_BOOST_ITEMS = {
+    "charcoal": "Fire", "flame plate": "Fire",
+    "mystic water": "Water", "splash plate": "Water", "sea incense": "Water", "wave incense": "Water",
+    "miracle seed": "Grass", "meadow plate": "Grass", "rose incense": "Grass",
+    "magnet": "Electric", "zap plate": "Electric",
+    "never-melt ice": "Ice", "nevermeltice": "Ice", "icicle plate": "Ice",
+    "black belt": "Fighting", "fist plate": "Fighting",
+    "poison barb": "Poison", "toxic plate": "Poison",
+    "soft sand": "Ground", "earth plate": "Ground",
+    "sharp beak": "Flying", "sky plate": "Flying",
+    "twisted spoon": "Psychic", "mind plate": "Psychic", "odd incense": "Psychic",
+    "silver powder": "Bug", "insect plate": "Bug",
+    "hard stone": "Rock", "stone plate": "Rock", "rock incense": "Rock",
+    "spell tag": "Ghost", "spooky plate": "Ghost",
+    "dragon fang": "Dragon", "draco plate": "Dragon",
+    "metal coat": "Steel", "iron plate": "Steel",
+    "black glasses": "Dark", "dread plate": "Dark",
+    "fairy feather": "Fairy", "pixie plate": "Fairy",
+    "silk scarf": "Normal", "blank plate": "Normal",
+}
+
+# Bayas reductoras de daño súper eficaz (0.5x en Showdown; Chilan Berry reduce Normal 0.5x)
+RESIST_BERRIES = {
+    "occa berry": "Fire", "passho berry": "Water", "wacan berry": "Electric",
+    "rindo berry": "Grass", "yache berry": "Ice", "chople berry": "Fighting",
+    "kebia berry": "Poison", "shuca berry": "Ground", "coba berry": "Flying",
+    "payapa berry": "Psychic", "tanga berry": "Bug", "charti berry": "Rock",
+    "kasib berry": "Ghost", "haban berry": "Dragon", "colbur berry": "Dark",
+    "babiri berry": "Steel", "roseli berry": "Fairy", "chilan berry": "Normal",
+}
+
+_PULSE_MOVES = {"aura-sphere", "dark-pulse", "dragon-pulse", "water-pulse", "origin-pulse", "terrain-pulse", "heal-pulse"}
+_SLICING_MOVES = {
+    "sacred-sword", "secret-sword", "aqua-cutter", "kowtow-cleave", "bitter-blade",
+    "psyblade", "night-slash", "x-scissor", "razor-shell", "leaf-blade",
+    "air-slash", "air-cutter", "psycho-cut", "stone-axe", "ceaseless-edge",
+    "solar-blade", "population-bomb", "slash", "fury-cutter", "cross-poison", "aerial-ace",
+}
+_PUNCH_MOVES = {
+    "fire-punch", "ice-punch", "thunder-punch", "drain-punch", "mach-punch",
+    "bullet-punch", "shadow-punch", "sky-uppercut", "focus-punch", "mega-punch",
+    "dynamic-punch", "hammer-arm", "ice-hammer", "meteor-mash", "power-up-punch",
+    "plasma-fists", "wicked-blow", "surging-strikes", "rage-fist", "jet-punch",
+    "headlong-rush", "double-iron-bash",
+}
+_BITE_MOVES = {"crunch", "bite", "fire-fang", "ice-fang", "thunder-fang", "psychic-fangs", "poison-fang", "hyper-fang", "fishious-rend", "jaw-lock"}
+_ATE_ABILITIES = {
+    "pixilate": "Fairy",
+    "aerilate": "Flying",
+    "refrigerate": "Ice",
+    "galvanize": "Electric",
+}
+_PINCH_ABILITIES = {
+    "blaze": "Fire",
+    "torrent": "Water",
+    "overgrow": "Grass",
+    "swarm": "Bug",
+}
+_MOLD_BREAKER_ABILITIES = {"mold breaker", "teravolt", "turboblaze"}
+
+
+def get_effective_move_type(
+    attacker: PokemonState,
+    move: MoveState,
+    weather: Optional[str] = None,
+) -> str:
+    """Devuelve el tipo efectivo de un movimiento considerando Weather Ball y habilidades -ate."""
+    if move.id == "struggle":
+        return "Typeless"
     move_t = move.type.capitalize()
+    if move.id == "weather-ball":
+        if weather == "Sun":
+            return "Fire"
+        if weather == "Rain":
+            return "Water"
+        if weather == "Sandstorm":
+            return "Rock"
+        if weather == "Snow":
+            return "Ice"
+        return "Normal"
+
+    atk_ability = (attacker.ability or "").lower()
+    if move_t == "Normal" and atk_ability in _ATE_ABILITIES and move.category != "status":
+        return _ATE_ABILITIES[atk_ability]
+    return move_t
+
+
+def has_sheer_force_boost(move: MoveState) -> bool:
+    """En Showdown, Sheer Force potencia 1.3x movimientos con efecto secundario (y suprime dicho efecto y recoil de Life Orb)."""
+    if move.category == "status":
+        return False
+    return bool(move.secondary)
+
+
+def get_dynamic_base_power(
+    attacker: PokemonState,
+    defender: PokemonState,
+    move: MoveState,
+    weather: Optional[str] = None,
+    attacker_side: Optional[SideConditions] = None,
+    defender_side: Optional[SideConditions] = None,
+) -> float:
+    """Calcula el poder base dinámico para movimientos de poder variable según Showdown Gen 9."""
+    mid = move.id
+
+    if mid in ("low-kick", "grass-knot"):
+        w = max(0.1, float(defender.weight_kg or 50.0))
+        if w < 10.0:
+            return 20.0
+        if w < 25.0:
+            return 40.0
+        if w < 50.0:
+            return 60.0
+        if w < 100.0:
+            return 80.0
+        if w < 200.0:
+            return 100.0
+        return 120.0
+
+    if mid in ("heavy-slam", "heat-crash"):
+        ratio = max(0.1, float(attacker.weight_kg or 50.0)) / max(0.1, float(defender.weight_kg or 50.0))
+        if ratio >= 5.0:
+            return 120.0
+        if ratio >= 4.0:
+            return 100.0
+        if ratio >= 3.0:
+            return 80.0
+        if ratio >= 2.0:
+            return 60.0
+        return 40.0
+
+    if mid == "gyro-ball":
+        user_spe = max(1.0, get_effective_speed(attacker, side_conditions=attacker_side, weather=weather))
+        target_spe = max(1.0, get_effective_speed(defender, side_conditions=defender_side, weather=weather))
+        return float(min(150, math.floor(25.0 * target_spe / user_spe) + 1))
+
+    if mid == "electro-ball":
+        user_spe = max(1.0, get_effective_speed(attacker, side_conditions=attacker_side, weather=weather))
+        target_spe = max(1.0, get_effective_speed(defender, side_conditions=defender_side, weather=weather))
+        ratio = user_spe / target_spe
+        if ratio >= 4.0:
+            return 150.0
+        if ratio >= 3.0:
+            return 120.0
+        if ratio >= 2.0:
+            return 80.0
+        if ratio >= 1.0:
+            return 60.0
+        return 40.0
+
+    if mid in ("flail", "reversal"):
+        n = math.floor(48.0 * max(1, attacker.current_hp) / max(1, attacker.max_hp))
+        if n <= 1:
+            return 200.0
+        if n <= 4:
+            return 150.0
+        if n <= 9:
+            return 100.0
+        if n <= 16:
+            return 80.0
+        if n <= 32:
+            return 40.0
+        return 20.0
+
+    if mid in ("eruption", "water-spout", "dragon-energy"):
+        return float(max(1, math.floor(150.0 * max(1, attacker.current_hp) / max(1, attacker.max_hp))))
+
+    if mid in ("stored-power", "power-trip"):
+        b = attacker.boosts
+        total_pos = sum(max(0, s) for s in (b.atk, b.def_, b.spa, b.spd, b.spe, b.accuracy, b.evasion))
+        return float(20 + 20 * total_pos)
+
+    if mid == "weather-ball":
+        if weather in ("Sun", "Rain", "Sandstorm", "Snow"):
+            return 100.0
+        return 50.0
+
+    return float(move.base_power)
+
+
+def calculate_confusion_damage(pokemon: PokemonState, rng_factor: float = 0.925) -> int:
+    """
+    Fórmula oficial de daño propio por confusión en Pokémon Showdown:
+    Ataque físico sin tipo de 40 BP usando Atk (con etapas y quemadura) vs Def (con etapas),
+    sin STAB, sin objetos ni habilidades ofensivas.
+    """
+    atk = float(pokemon.stats.atk) * get_boost_multiplier(pokemon.boosts.atk)
+    dfn = max(1.0, float(pokemon.stats.def_) * get_boost_multiplier(pokemon.boosts.def_))
+    level_factor = math.floor((2.0 * pokemon.level) / 5.0) + 2
+    base_dmg = math.floor((level_factor * 40.0 * (atk / dfn)) / 50.0) + 2
+    burn_mult = 0.5 if (pokemon.status == "BRN" and (pokemon.ability or "").lower() != "guts") else 1.0
+    return max(1, math.floor(base_dmg * rng_factor * burn_mult))
+
+
+def _compute_move_effectiveness(
+    move: MoveState,
+    defender: PokemonState,
+    attacker: Optional[PokemonState] = None,
+    weather: Optional[str] = None,
+) -> Tuple[float, bool]:
+    """Calcula la efectividad de tipos considerando inmunidades por habilidad, objeto, Mold Breaker, Scrappy, Freeze-Dry y Flying Press."""
+    if move.id == "struggle":
+        return 1.0, False
+
+    move_t = get_effective_move_type(attacker, move, weather) if attacker else move.type.capitalize()
+    atk_ability = (attacker.ability or "").lower() if attacker else ""
     def_ability = (defender.ability or "").lower()
+    ignores_def_ability = atk_ability in _MOLD_BREAKER_ABILITIES
 
     # Inmunidades por habilidad o suelo (Ground)
     if move_t == "Ground" and not defender.is_grounded():
-        return 0.0, True
-    if move_t == "Ground" and def_ability in ("levitate", "earth eater"):
-        return 0.0, True
-    if move_t == "Fire" and def_ability in ("flash fire", "well-baked body"):
-        return 0.0, True
-    if move_t == "Water" and def_ability in ("water absorb", "storm drain", "dry skin"):
-        return 0.0, True
-    if move_t == "Electric" and def_ability in ("volt absorb", "lightning rod", "motor drive"):
-        return 0.0, True
-    if move_t == "Grass" and def_ability == "sap sipper":
-        return 0.0, True
+        # Si la única razón de no tocar suelo es Levitate y el atacante tiene Mold Breaker, sí golpea
+        only_levitate = (
+            "Flying" not in defender.types
+            and (defender.item or "").lower() != "air balloon"
+            and def_ability == "levitate"
+        )
+        if not (ignores_def_ability and only_levitate):
+            return 0.0, True
+    if not ignores_def_ability:
+        if move_t == "Ground" and def_ability in ("levitate", "earth eater"):
+            return 0.0, True
+        if move_t == "Fire" and def_ability in ("flash fire", "well-baked body"):
+            return 0.0, True
+        if move_t == "Water" and def_ability in ("water absorb", "storm drain", "dry skin"):
+            return 0.0, True
+        if move_t == "Electric" and def_ability in ("volt absorb", "lightning rod", "motor drive"):
+            return 0.0, True
+        if move_t == "Grass" and def_ability == "sap sipper":
+            return 0.0, True
+
+    # Tipos efectivos del defensor (Roost quita el tipo Flying durante ese turno)
+    def_types = list(defender.types)
+    if defender.volatiles.get("roosted") and "Flying" in def_types:
+        non_flying = [t for t in def_types if t != "Flying"]
+        def_types = non_flying if non_flying else ["Normal"]
+
+    # Scrappy / Mind's Eye permiten que Normal y Fighting golpeen a Ghost
+    scrappy = atk_ability in ("scrappy", "mind's eye", "minds eye")
 
     # Caso especial de Showdown: Freeze-Dry es súper eficaz (2x) contra tipo Water
     if move.id == "freeze-dry":
         total = 1.0
-        for dt in defender.types:
+        for dt in def_types:
             if not dt:
                 continue
             if dt.capitalize() == "Water":
@@ -111,7 +333,29 @@ def _compute_move_effectiveness(move: MoveState, defender: PokemonState) -> Tupl
                 total *= get_single_effectiveness("Ice", dt)
         return total, (total == 0.0)
 
-    eff = get_type_effectiveness(move_t, defender.types)
+    # Caso especial de Showdown: Flying Press combina efectividad de Fighting y Flying
+    if move.id == "flying-press":
+        total = 1.0
+        for dt in def_types:
+            if not dt:
+                continue
+            f_eff = 1.0 if (scrappy and dt.capitalize() == "Ghost") else get_single_effectiveness("Fighting", dt)
+            fl_eff = get_single_effectiveness("Flying", dt)
+            total *= f_eff * fl_eff
+        return total, (total == 0.0)
+
+    if scrappy and move_t in ("Normal", "Fighting") and any(dt.capitalize() == "Ghost" for dt in def_types if dt):
+        total = 1.0
+        for dt in def_types:
+            if not dt:
+                continue
+            if dt.capitalize() == "Ghost":
+                total *= 1.0
+            else:
+                total *= get_single_effectiveness(move_t, dt)
+        return total, (total == 0.0)
+
+    eff = get_type_effectiveness(move_t, def_types)
     return eff, (eff == 0.0)
 
 
@@ -124,47 +368,90 @@ def calculate_damage(
     defender_side: Optional[SideConditions] = None,
     rng_factor: float = 1.0,
     is_critical: bool = False,
+    attacker_side: Optional[SideConditions] = None,
+    override_base_power: Optional[float] = None,
 ) -> Tuple[int, float, bool]:
     """
     Calcula el daño infligido siguiendo la fórmula oficial Gen 9 de Pokémon Showdown.
     Devuelve: (daño_entero, multiplicador_efectividad, fue_inmune)
     """
-    if move.category == "status" or move.base_power <= 0:
+    if move.category == "status":
         return 0, 1.0, False
 
     # 1. Efectividad de tipos e inmunidades
-    effectiveness, is_immune = _compute_move_effectiveness(move, defender)
+    effectiveness, is_immune = _compute_move_effectiveness(move, defender, attacker=attacker, weather=weather)
     if is_immune or effectiveness == 0.0:
         return 0, 0.0, True
 
     atk_ability = (attacker.ability or "").lower()
     def_ability = (defender.ability or "").lower()
+    ignores_def_ability = atk_ability in _MOLD_BREAKER_ABILITIES
     atk_item = (attacker.item or "").lower()
     def_item = (defender.item or "").lower()
-    move_t = move.type.capitalize()
+    move_t = get_effective_move_type(attacker, move, weather)
 
     # 2. Poder base dinámico (onBasePower en Showdown)
-    base_power = float(move.base_power)
+    if override_base_power is not None:
+        base_power = float(override_base_power)
+    else:
+        base_power = get_dynamic_base_power(
+            attacker, defender, move, weather=weather,
+            attacker_side=attacker_side, defender_side=defender_side,
+        )
+
+    if base_power <= 0:
+        return 0, effectiveness, False
 
     if move.id == "hex" and defender.status is not None:
         base_power *= 2.0
     elif move.id == "acrobatics" and not attacker.item:
         base_power *= 2.0
-    elif move.id == "knock-off" and defender.item:
+    elif move.id == "knock-off" and defender.item and not defender.mega_stone:
         base_power *= 1.5
     elif move.id == "facade" and attacker.status in ("BRN", "PAR", "PSN", "TOX"):
         base_power *= 2.0
     elif move.id == "venoshock" and defender.status in ("PSN", "TOX"):
         base_power *= 2.0
+    elif move.id == "brine" and defender.current_hp * 2 <= defender.max_hp:
+        base_power *= 2.0
+    elif move.id in ("avalanche", "revenge") and attacker.volatiles.get("took_damage_this_turn"):
+        base_power *= 2.0
+    elif move.id == "payback" and defender.volatiles.get("acted_this_turn"):
+        base_power *= 2.0
+    elif move.id in ("solar-beam", "solar-blade") and weather in ("Rain", "Sandstorm", "Snow"):
+        base_power *= 0.5
+    elif move.id == "misty-explosion" and terrain == "Misty" and attacker.is_grounded():
+        base_power *= 1.5
+
+    # Habilidades -ate (Pixilate, Aerilate, Refrigerate, Galvanize) dan 1.2x a ataques Normal convertidos
+    if move.type.capitalize() == "Normal" and atk_ability in _ATE_ABILITIES and move.id != "struggle":
+        base_power *= 1.2
 
     if atk_ability == "technician" and base_power <= 60:
         base_power *= 1.5
     if atk_ability == "tough claws" and move.makes_contact:
         base_power *= 1.3
-    if atk_ability == "iron fist" and "punch" in move.id:
+    if atk_ability == "iron fist" and (move.id in _PUNCH_MOVES or "punch" in move.id):
         base_power *= 1.2
-    if atk_ability == "strong jaw" and move.id in ("crunch", "bite", "fire-fang", "ice-fang", "thunder-fang", "psychic-fangs"):
+    if atk_ability == "strong jaw" and move.id in _BITE_MOVES:
         base_power *= 1.5
+    if atk_ability == "mega launcher" and move.id in _PULSE_MOVES:
+        base_power *= 1.5
+    if atk_ability == "sharpness" and move.id in _SLICING_MOVES:
+        base_power *= 1.5
+    if atk_ability == "sheer force" and has_sheer_force_boost(move):
+        base_power *= 1.3
+    if atk_ability in _PINCH_ABILITIES and _PINCH_ABILITIES[atk_ability] == move_t:
+        if attacker.current_hp * 3 <= attacker.max_hp:
+            base_power *= 1.5
+
+    # Objetos potenciadores de categoría o tipo
+    if atk_item == "muscle band" and move.category == "physical":
+        base_power *= 1.1
+    elif atk_item == "wise glasses" and move.category == "special":
+        base_power *= 1.1
+    elif TYPE_BOOST_ITEMS.get(atk_item) == move_t:
+        base_power *= 1.2
 
     # Modificadores de Terreno (Gen 9: 1.3x para Electric/Grassy/Psychic, 0.5x Misty vs Dragon)
     if terrain == "Electric" and attacker.is_grounded() and move_t == "Electric":
@@ -179,12 +466,23 @@ def calculate_damage(
     if terrain == "Grassy" and defender.is_grounded() and move.id in ("earthquake", "bulldoze"):
         base_power *= 0.5
 
-    # 3. Selección de estadísticas de Ataque y Defensa (respetando críticos y overrides como Psyshock / Body Press)
-    if move.override_offensive_stat == "def":
-        off_stage = max(0, attacker.boosts.def_) if is_critical else attacker.boosts.def_
+    # 3. Selección de estadísticas de Ataque y Defensa (respetando críticos, Foul Play, Unaware, Sacred Sword, Psyshock, Body Press)
+    def_unaware = (def_ability == "unaware") and not ignores_def_ability
+    atk_unaware = (atk_ability == "unaware")
+
+    if move.use_target_atk or move.id == "foul-play":
+        raw_stage = 0 if def_unaware else defender.boosts.atk
+        off_stage = max(0, raw_stage) if is_critical else raw_stage
+        atk = float(defender.stats.atk) * get_boost_multiplier(off_stage)
+        if atk_item == "choice band":
+            atk *= 1.5
+    elif move.override_offensive_stat == "def":
+        raw_stage = 0 if def_unaware else attacker.boosts.def_
+        off_stage = max(0, raw_stage) if is_critical else raw_stage
         atk = float(attacker.stats.def_) * get_boost_multiplier(off_stage)
     elif move.category == "physical":
-        off_stage = max(0, attacker.boosts.atk) if is_critical else attacker.boosts.atk
+        raw_stage = 0 if def_unaware else attacker.boosts.atk
+        off_stage = max(0, raw_stage) if is_critical else raw_stage
         atk = float(attacker.stats.atk) * get_boost_multiplier(off_stage)
         if atk_ability in ("huge power", "pure power"):
             atk *= 2.0
@@ -192,21 +490,30 @@ def calculate_damage(
             atk *= 1.5
         if atk_item == "choice band":
             atk *= 1.5
+        if atk_item == "light ball" and "pikachu" in attacker.species.lower():
+            atk *= 2.0
     else:  # "special"
-        off_stage = max(0, attacker.boosts.spa) if is_critical else attacker.boosts.spa
+        raw_stage = 0 if def_unaware else attacker.boosts.spa
+        off_stage = max(0, raw_stage) if is_critical else raw_stage
         atk = float(attacker.stats.spa) * get_boost_multiplier(off_stage)
         if atk_item == "choice specs":
             atk *= 1.5
+        if atk_item == "light ball" and "pikachu" in attacker.species.lower():
+            atk *= 2.0
 
     use_phys_def = (move.override_defensive_stat == "def") or (move.category == "physical" and move.override_defensive_stat != "spd")
     if use_phys_def:
-        def_stage = min(0, defender.boosts.def_) if is_critical else defender.boosts.def_
+        raw_def_stage = 0 if (atk_unaware or move.ignore_defensive_boosts) else defender.boosts.def_
+        def_stage = min(0, raw_def_stage) if is_critical else raw_def_stage
         dfn = float(defender.stats.def_) * get_boost_multiplier(def_stage)
+        if not ignores_def_ability and def_ability == "marvel scale" and defender.status is not None:
+            dfn *= 1.5
         # En Gen 9, Snow aumenta 1.5x la Defensa física de los tipo Ice
         if weather == "Snow" and "Ice" in defender.types:
             dfn *= 1.5
     else:
-        def_stage = min(0, defender.boosts.spd) if is_critical else defender.boosts.spd
+        raw_def_stage = 0 if (atk_unaware or move.ignore_defensive_boosts) else defender.boosts.spd
+        def_stage = min(0, raw_def_stage) if is_critical else raw_def_stage
         dfn = float(defender.stats.spd) * get_boost_multiplier(def_stage)
         # Sandstorm aumenta 1.5x la Defensa Especial de los tipo Rock
         if weather == "Sandstorm" and "Rock" in defender.types:
@@ -235,17 +542,20 @@ def calculate_damage(
     elif weather == "Sun":
         if move_t == "Fire":
             weather_mult = 1.5
+        elif move.id == "hydro-steam":
+            weather_mult = 1.5
         elif move_t == "Water":
             weather_mult = 0.5
 
-    # 6. Golpe Crítico (1.5x en Gen 9)
-    crit_mult = 1.5 if is_critical else 1.0
+    # 6. Golpe Crítico (1.5x en Gen 9; 2.25x con Sniper)
+    crit_mult = (2.25 if atk_ability == "sniper" else 1.5) if is_critical else 1.0
 
-    # 7. STAB (Same Type Attack Bonus)
+    # 7. STAB (Same Type Attack Bonus) - Struggle nunca tiene STAB
     stab_mult = 1.0
-    attacker_types = [t.capitalize() for t in attacker.types if t]
-    if move_t in attacker_types:
-        stab_mult = 2.0 if atk_ability == "adaptability" else 1.5
+    if move.id != "struggle":
+        attacker_types = [t.capitalize() for t in attacker.types if t]
+        if move_t in attacker_types:
+            stab_mult = 2.0 if atk_ability == "adaptability" else 1.5
 
     # 8. Quemadura (0.5x en ataques físicos salvo Guts o Facade)
     burn_mult = 1.0
@@ -262,19 +572,29 @@ def calculate_damage(
         elif move.category == "special" and defender_side.light_screen_turns > 0:
             screen_mult = 0.5
 
-    # 10. Otros modificadores (Thick Fat, Multiscale, Filter, Life Orb, Expert Belt)
+    # 10. Otros modificadores (Thick Fat, Multiscale, Filter, Tinted Lens, Life Orb, Expert Belt, Bayas reductoras)
     other_mult = 1.0
-    if def_ability == "thick fat" and move_t in ("Fire", "Ice"):
-        other_mult *= 0.5
-    if def_ability in ("multiscale", "shadow shield") and defender.current_hp >= defender.max_hp:
-        other_mult *= 0.5
-    if def_ability in ("filter", "solid rock", "prism armor") and effectiveness > 1.0:
-        other_mult *= 0.75
+    if not ignores_def_ability:
+        if def_ability == "thick fat" and move_t in ("Fire", "Ice"):
+            other_mult *= 0.5
+        if def_ability in ("multiscale", "shadow shield") and defender.current_hp >= defender.max_hp:
+            other_mult *= 0.5
+        if def_ability in ("filter", "solid rock", "prism armor") and effectiveness > 1.0:
+            other_mult *= 0.75
+
+    if atk_ability == "tinted lens" and effectiveness < 1.0:
+        other_mult *= 2.0
 
     if atk_item == "life orb":
         other_mult *= 1.3
     elif atk_item == "expert belt" and effectiveness > 1.0:
         other_mult *= 1.2
+
+    # Baya reductora de daño (Chilan aplica a Normal, las demás a súper eficaz)
+    resist_type = RESIST_BERRIES.get(def_item)
+    if resist_type and resist_type == move_t:
+        if (def_item == "chilan berry") or (effectiveness > 1.0):
+            other_mult *= 0.5
 
     # 11. Daño final
     final_dmg = (

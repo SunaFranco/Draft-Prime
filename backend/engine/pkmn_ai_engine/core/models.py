@@ -124,6 +124,9 @@ class SideConditions:
     light_screen_turns: int = 0   # 0 a 8 turnos
     aurora_veil_turns: int = 0    # 0 a 8 turnos
     tailwind_turns: int = 0       # 0 a 4 turnos
+    wish_turns: int = 0           # 2 -> 1 -> cura al final del siguiente turno
+    wish_heal: int = 0            # Cantidad de HP que curará Wish
+    healing_wish_pending: Optional[str] = None  # "healing-wish" o "lunar-dance" al entrar un aliado
 
     def clear_hazards(self) -> List[str]:
         cleared = []
@@ -164,6 +167,9 @@ class SideConditions:
             "light_screen_turns": self.light_screen_turns,
             "aurora_veil_turns": self.aurora_veil_turns,
             "tailwind_turns": self.tailwind_turns,
+            "wish_turns": self.wish_turns,
+            "wish_heal": self.wish_heal,
+            "healing_wish_pending": self.healing_wish_pending,
         }
 
     @classmethod
@@ -179,6 +185,9 @@ class SideConditions:
             light_screen_turns=max(0, int(data.get("light_screen_turns", 0))),
             aurora_veil_turns=max(0, int(data.get("aurora_veil_turns", 0))),
             tailwind_turns=max(0, int(data.get("tailwind_turns", 0))),
+            wish_turns=max(0, int(data.get("wish_turns", 0))),
+            wish_heal=max(0, int(data.get("wish_heal", 0))),
+            healing_wish_pending=data.get("healing_wish_pending"),
         )
 
 
@@ -216,6 +225,14 @@ class MoveState:
     override_offensive_stat: Optional[str] = None     # "def" para Body Press
     must_recharge: bool = False                       # True para Hyper Beam, Giga Impact
     makes_contact: bool = False                       # True para movimientos de contacto
+    fixed_damage: Optional[str] = None                # "level", "40", "20", "half_hp", "endeavor", "final_gambit", "counter", "mirror_coat", "metal_burst", "ohko"
+    self_faint: bool = False                          # True para Explosion, Self-Destruct, Misty Explosion, Memento, Healing Wish, Final Gambit
+    two_turn: Optional[str] = None                    # "fly", "dig", "dive", "bounce", "phantom", "solar", "meteor_beam", "electro_shot", "geomancy", "skull_bash"
+    rampage: bool = False                             # True para Outrage, Thrash, Petal Dance, Raging Fury
+    bypasses_protect: bool = False                    # True para Feint, Hyperspace Hole/Fury, Shadow/Phantom Force
+    sound_based: bool = False                         # True para ataques de sonido (atraviesan Sustituto)
+    ignore_defensive_boosts: bool = False             # True para Sacred Sword, Darkest Lariat, Chip Away
+    use_target_atk: bool = False                      # True para Foul Play
     name_es: str = ""                                 # Nombre oficial en español (Showdown data/text/es/moves.ts)
     desc_es: str = ""                                 # Descripción en español
 
@@ -273,6 +290,22 @@ class MoveState:
             d["must_recharge"] = self.must_recharge
         if self.makes_contact:
             d["makes_contact"] = self.makes_contact
+        if self.fixed_damage:
+            d["fixed_damage"] = self.fixed_damage
+        if self.self_faint:
+            d["self_faint"] = self.self_faint
+        if self.two_turn:
+            d["two_turn"] = self.two_turn
+        if self.rampage:
+            d["rampage"] = self.rampage
+        if self.bypasses_protect:
+            d["bypasses_protect"] = self.bypasses_protect
+        if self.sound_based:
+            d["sound_based"] = self.sound_based
+        if self.ignore_defensive_boosts:
+            d["ignore_defensive_boosts"] = self.ignore_defensive_boosts
+        if self.use_target_atk:
+            d["use_target_atk"] = self.use_target_atk
         return d
 
     @classmethod
@@ -311,6 +344,14 @@ class MoveState:
             override_offensive_stat=data.get("override_offensive_stat"),
             must_recharge=bool(data.get("must_recharge", False)),
             makes_contact=bool(data.get("makes_contact", False)),
+            fixed_damage=data.get("fixed_damage"),
+            self_faint=bool(data.get("self_faint", False)),
+            two_turn=data.get("two_turn"),
+            rampage=bool(data.get("rampage", False)),
+            bypasses_protect=bool(data.get("bypasses_protect", False)),
+            sound_based=bool(data.get("sound_based", False)),
+            ignore_defensive_boosts=bool(data.get("ignore_defensive_boosts", False)),
+            use_target_atk=bool(data.get("use_target_atk", False)),
             name_es=str(data.get("name_es") or ""),
             desc_es=str(data.get("desc_es") or ""),
         )
@@ -325,6 +366,9 @@ class PokemonState:
     current_hp: int = 100
     max_hp: int = 100
     stats: StatBlock = field(default_factory=StatBlock)
+    base_stats: Optional[StatBlock] = None
+    nature: str = "Hardy"
+    weight_kg: float = 50.0
     boosts: StatBoosts = field(default_factory=StatBoosts)
     status: Optional[str] = None                  # "BRN", "PAR", "SLP", "PSN", "TOX", "FRZ", None
     status_counter: int = 0                       # Contador de turnos para TOX (veneno grave)
@@ -352,6 +396,10 @@ class PokemonState:
 
     def is_grounded(self) -> bool:
         """Determina si el Pokémon toca el suelo (afectado por Spikes, Sticky Web y Terrenos)."""
+        if self.volatiles.get("roosted") or self.volatiles.get("smack_down") or self.volatiles.get("ingrain"):
+            return True
+        if (self.item or "").lower() == "iron ball":
+            return True
         if "Flying" in self.types:
             return False
         if (self.ability or "").lower() == "levitate":
@@ -382,6 +430,11 @@ class PokemonState:
             "max_hp": self.max_hp,
             "hp_percent": round(self.hp_percent, 3),
             "stats": self.stats.to_dict(),
+            "base_stats": self.base_stats.to_dict() if self.base_stats else None,
+            "nature": self.nature,
+            "weight_kg": self.weight_kg,
+            "ivs": {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0},
+            "evs": {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0},
             "boosts": self.boosts.to_dict(),
             "status": self.status,
             "status_counter": self.status_counter,
@@ -420,6 +473,7 @@ class PokemonState:
 
         cur_hp = int(data.get("current_hp", data.get("max_hp", 100)))
         max_hp = int(data.get("max_hp", 100))
+        raw_base = data.get("base_stats")
 
         return cls(
             id=str(data.get("id", data.get("species", data.get("name", "pikachu")))),
@@ -429,6 +483,9 @@ class PokemonState:
             current_hp=cur_hp,
             max_hp=max_hp,
             stats=StatBlock.from_dict(data.get("stats")),
+            base_stats=StatBlock.from_dict(raw_base) if isinstance(raw_base, dict) else None,
+            nature=str(data.get("nature") or "Hardy"),
+            weight_kg=float(data.get("weight_kg", 50.0) or 50.0),
             boosts=StatBoosts.from_dict(data.get("boosts")),
             status=data.get("status"),
             status_counter=int(data.get("status_counter", 1 if data.get("status") == "TOX" else 0)),

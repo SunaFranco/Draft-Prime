@@ -134,13 +134,27 @@ class PokemonAIAgent:
         weather: Optional[str]
     ) -> Tuple[float, str]:
         """Calcula el puntaje heurístico para un movimiento individual."""
-        if move.category == "status" or move.base_power <= 0:
+        if move.category == "status":
             return self._evaluate_status_move(ai, opp, move)
 
-        # Cálculo de daño considerando precisión
-        predicted_dmg, effectiveness, is_immune = calculate_damage(
-            ai, opp, move, weather=weather, rng_factor=1.0
-        )
+        # Cálculo de daño considerando movimientos de daño fijo/dinámico y precisión
+        if move.fixed_damage == "level":
+            predicted_dmg, effectiveness, is_immune = ai.level, 1.0, False
+        elif move.fixed_damage == "half_hp":
+            predicted_dmg, effectiveness, is_immune = max(1, opp.current_hp // 2), 1.0, False
+        elif move.fixed_damage == "40":
+            predicted_dmg, effectiveness, is_immune = 40, 1.0, False
+        elif move.fixed_damage == "20":
+            predicted_dmg, effectiveness, is_immune = 20, 1.0, False
+        elif move.fixed_damage == "endeavor":
+            predicted_dmg = max(0, opp.current_hp - ai.current_hp)
+            effectiveness, is_immune = 1.0, (predicted_dmg <= 0)
+        elif move.fixed_damage == "ohko":
+            predicted_dmg, effectiveness, is_immune = (opp.current_hp if ai.level >= opp.level else 0), 1.0, (ai.level < opp.level)
+        else:
+            predicted_dmg, effectiveness, is_immune = calculate_damage(
+                ai, opp, move, weather=weather, rng_factor=1.0
+            )
 
         if is_immune or effectiveness == 0.0:
             return -500.0, f"{move.name}: Inmune (0x daño)."

@@ -773,8 +773,8 @@ def apply_order_exclusive_event(
                 "is_negative": False,
             },
             {
-                "name": "Leftovers",
-                "display": "🍎 ¡Manjar Supremo! Conseguiste Leftovers",
+                "name": "Restos",
+                "display": "🍎 ¡Manjar Supremo! Conseguiste Restos",
                 "image": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/leftovers.png",
                 "is_negative": False,
             },

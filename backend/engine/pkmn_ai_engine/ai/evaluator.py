@@ -69,9 +69,18 @@ def evaluate_max_threat(
     max_dmg = 0
     best_move = None
     for m in moves:
-        if m.category == "status" or m.base_power <= 0:
+        if m.category == "status":
             continue
-        dmg, _, is_immune = calculate_damage(attacker, defender, m, weather=weather, rng_factor=1.0)
+        if m.fixed_damage == "level":
+            dmg, is_immune = attacker.level, False
+        elif m.fixed_damage == "half_hp":
+            dmg, is_immune = max(1, defender.current_hp // 2), False
+        elif m.fixed_damage == "40":
+            dmg, is_immune = 40, False
+        elif m.fixed_damage == "20":
+            dmg, is_immune = 20, False
+        else:
+            dmg, _, is_immune = calculate_damage(attacker, defender, m, weather=weather, rng_factor=1.0)
         if not is_immune and dmg > max_dmg:
             max_dmg = dmg
             best_move = m

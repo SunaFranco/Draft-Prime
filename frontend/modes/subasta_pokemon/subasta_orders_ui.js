@@ -4,6 +4,8 @@
  * Selección de Eventos 1-de-3, Eventos Exclusivos de Orden y Fusión de Lujuria.
  */
 
+import { getItemTextEs } from "../../js/showdown_text_es.js";
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -157,7 +159,7 @@ export function renderOrderHudBanner(state) {
     const spy = orders.marked_rival_inventory;
     const itemEntries = Object.entries(spy.items || {});
     const itemsHtml = itemEntries.length
-      ? itemEntries.map(([name, qty]) => `<span class="order-spy-pill">${escapeHtml(name)} x${qty} (-20%)</span>`).join("")
+      ? itemEntries.map(([name, qty]) => `<span class="order-spy-pill" title="${escapeHtml(getItemTextEs(name).desc || name)}">${escapeHtml(getItemTextEs(name).es)} x${qty} (-20%)</span>`).join("")
       : `<span class="text-muted">Mochila vacía por ahora</span>`;
     envidiaSpyPanel = `
       <div class="order-spy-box">
@@ -336,7 +338,7 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
         <div class="order-event-controls">
           <label for="order-event-item-select"><strong>Elige un objeto rival para copiar gratis:</strong></label>
           <select id="order-event-item-select">
-            ${rivalItems.map((entry) => `<option value="${escapeHtml(entry.username)}::${escapeHtml(entry.itemName)}">${escapeHtml(entry.itemName)} (de ${escapeHtml(entry.username)})</option>`).join("")}
+            ${rivalItems.map((entry) => `<option value="${escapeHtml(entry.username)}::${escapeHtml(entry.itemName)}">${escapeHtml(getItemTextEs(entry.itemName).es)} (de ${escapeHtml(entry.username)})</option>`).join("")}
           </select>
           <button type="button" id="btn-resolve-order-event" class="btn btn-primary btn-large" data-mode="copy_item">
             🎭 Copiar Objeto Gratis
@@ -404,7 +406,7 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
           <span class="order-spy-pill" style="border-color: rgba(239,68,68,0.5); color: #fca5a5;">35% 🤢 Empacho (-$50K)</span>
           <span class="order-spy-pill" style="border-color: rgba(245,158,11,0.5); color: #fde68a;">25% 💰 +$150K</span>
           <span class="order-spy-pill" style="border-color: rgba(168,85,247,0.5); color: #d8b4fe;">20% 🟣 Master Ball</span>
-          <span class="order-spy-pill" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">20% 🍎 Leftovers</span>
+          <span class="order-spy-pill" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">20% 🍎 Restos</span>
         </div>
         <button type="button" id="btn-resolve-order-event" class="btn btn-warning btn-large" data-mode="simple">
           🎰 Girar la Ruleta del Bufé

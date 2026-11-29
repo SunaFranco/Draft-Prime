@@ -4,7 +4,7 @@
 
 import { BaseGameModeUI } from "../base_mode.js";
 import { showScreen } from "../../js/core/ui.js";
-import { getMoveTextEs, getAbilityTextEs } from "../../js/showdown_text_es.js";
+import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
 import { openPveTeamBuilderModal } from "./subasta_pve_team_builder.js";
 import {
   renderOrderDraftModal,
@@ -42,9 +42,13 @@ const ROULETTE_ITEMS = [
 
 function rouletteItemName(item) {
   if (typeof item === "object" && item !== null) {
-    return item.name || item.display || "";
+    const raw = item.name || item.display || "";
+    const translated = getItemTextEs(raw);
+    return translated.es !== raw ? translated.es : raw;
   }
-  return String(item || "").startsWith("MT ") ? String(item).slice(3) : String(item || "");
+  const raw = String(item || "");
+  if (!raw) return "";
+  return getItemTextEs(raw).es || raw;
 }
 
 function rouletteItemImage(item) {
@@ -132,7 +136,10 @@ async function playMysteryBoxRoulette(boxData, onComplete, onReroll = null) {
 
   const resultColor = reward.is_negative ? "#ef4444" : "var(--accent-gold)";
   const resultPrefix = reward.is_negative ? "Resultado: " : "Has obtenido: ";
-  status.innerHTML = `<span style="color: ${resultColor}; font-size: 1.1rem; font-weight: bold;">${resultPrefix}${reward.display || rouletteItemName(reward)}</span>`;
+  const translatedRewardLabel = (reward.display && reward.display !== reward.name)
+    ? reward.display
+    : rouletteItemName(reward);
+  status.innerHTML = `<span style="color: ${resultColor}; font-size: 1.1rem; font-weight: bold;">${resultPrefix}${translatedRewardLabel}</span>`;
   if (reward.is_negative && closeBtn) {
     closeBtn.textContent = "Aceptar";
   }
@@ -627,6 +634,12 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
           const strong = document.createElement("strong");
           strong.textContent = mvInfo.es;
           pill.appendChild(strong);
+          if (mvInfo.statsLabel) {
+            const statsSub = document.createElement("span");
+            statsSub.className = "move-stats-sub";
+            statsSub.textContent = mvInfo.statsLabel;
+            pill.appendChild(statsSub);
+          }
           if (mvInfo.desc) {
             const small = document.createElement("small");
             small.style.cssText = "display:block;font-size:0.68rem;opacity:0.88;font-weight:normal;margin-top:2px;";
@@ -1771,7 +1784,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         btn.dataset.revealed = "true";
         const isSuccess = btn.dataset.success === "1";
         const rewardText = btn.dataset.rewardText || "";
-        const itemName = btn.dataset.itemName || rewardText;
+        const rawItemName = btn.dataset.itemName || rewardText;
+        const itemEs = getItemTextEs(rawItemName);
+        const itemName = itemEs.es || rawItemName;
+        const itemTooltip = itemEs.desc ? ` title="${itemEs.desc.replace(/"/g, "&quot;")}"` : "";
         const isDoubled = btn.dataset.doubled === "1";
         const isGula = btn.dataset.isGula === "1";
         const orderNotes = btn.dataset.orderNotes || "";
@@ -1789,7 +1805,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
             const imgA = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon farming-double-icon-a" onerror="this.style.display='none'" />` : "";
             const imgB = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon farming-double-icon-b" onerror="this.style.display='none'" />` : "";
             content = `
-              <div class="farming-gula-double-card">
+              <div class="farming-gula-double-card"${itemTooltip}>
                 <div class="farming-gula-double-top">
                   <span class="farming-gula-double-sprites">${imgA}${imgB}</span>
                   <span class="farming-revealed-val success item">${itemName}</span>
@@ -1801,7 +1817,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
             const imgTag = sprite ? `<img src="${sprite}" alt="" class="farming-reward-icon" onerror="this.style.display='none'" /> ` : "";
             const gulaX1Tag = isGula ? `<span class="farming-gula-x1-badge">x1 (Sin duplicar)</span>` : "";
             content = `
-              <div class="farming-reward-single-wrap">
+              <div class="farming-reward-single-wrap"${itemTooltip}>
                 <span class="farming-revealed-val success item">${imgTag}${itemName}</span>
                 ${gulaX1Tag}
               </div>

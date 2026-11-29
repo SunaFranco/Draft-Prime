@@ -465,6 +465,38 @@
       justify-content: center;
       position: relative;
       flex-shrink: 0;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+      border-radius: 12px;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .sprite-container:active,
+    .sprite-container.inspecting {
+      background: rgba(59, 130, 246, 0.22);
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.7);
+      transform: scale(0.96);
+    }
+
+    .sprite-hold-hint {
+      position: absolute;
+      bottom: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.52rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+      padding: 1px 5px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0.82;
     }
 
     .poke-sprite {
@@ -475,6 +507,9 @@
       object-fit: contain;
       filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
       transition: transform 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
     }
 
     .poke-sprite.shake {
@@ -699,18 +734,219 @@
         padding: 8px 10px;
       }
     }
-      border-radius: 10px;
-      border: 1px solid var(--border-color);
-      background: rgba(255, 255, 255, 0.08);
-      color: white;
-      font-weight: 700;
-      font-size: 0.85rem;
-      cursor: pointer;
+
+    /* Overlay Inspector de Stats al mantener presionado el sprite (estilo Showdown) */
+    .stats-inspector-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 180;
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 16px;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
+    }
+
+    .stats-inspector-overlay.open {
+      opacity: 1;
+    }
+
+    .stats-inspector-card {
+      width: 100%;
+      max-width: 360px;
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(30, 41, 59, 0.98));
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.72);
+      color: #f8fafc;
+      transform: scale(0.95);
+      transition: transform 0.14s ease;
+    }
+
+    .stats-inspector-overlay.open .stats-inspector-card {
+      transform: scale(1);
+    }
+
+    .si-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+    }
+
+    .si-sprite {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .si-title-block {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .si-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 6px;
-      transition: background 0.15s ease;
+    }
+
+    .si-name {
+      font-size: 1rem;
+      font-weight: 900;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .si-side-badge {
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .si-side-badge.player { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.5); }
+    .si-side-badge.ai { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5); }
+
+    .si-sub-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 0.7rem;
+      color: #cbd5e1;
+    }
+
+    .si-iv-pill {
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    .si-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .si-meta-box {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.7rem;
+    }
+
+    .si-meta-label {
+      font-size: 0.6rem;
+      text-transform: uppercase;
+      color: #94a3b8;
+      font-weight: 800;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .si-meta-val {
+      font-weight: 800;
+      color: #f1f5f9;
+      display: block;
+    }
+
+    .si-stats-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .si-stat-row {
+      display: grid;
+      grid-template-columns: 58px 1fr 78px;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+    }
+
+    .si-stat-label {
+      font-weight: 800;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .si-stat-label.nat-up { color: #86efac; }
+    .si-stat-label.nat-down { color: #fca5a5; }
+
+    .si-stat-bar-bg {
+      height: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .si-stat-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .si-stat-nums {
+      text-align: right;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .si-stat-eff {
+      color: #fde047;
+      font-size: 0.68rem;
+      margin-left: 3px;
+    }
+
+    .si-stat-stage {
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 0 4px;
+      border-radius: 4px;
+      margin-left: 3px;
+    }
+
+    .si-stat-stage.up { background: rgba(34, 197, 94, 0.25); color: #86efac; }
+    .si-stat-stage.down { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+
+    .si-footer-notes {
+      margin-top: 9px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 0.66rem;
+      color: #94a3b8;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
     }
 
     .btn-action:hover {
@@ -892,8 +1128,9 @@
 
       <!-- Zona del Rival (Arriba) -->
       <div class="side-zone ai-side">
-        <div class="sprite-container">
-          <img id="img-ai-sprite" class="poke-sprite" src="" alt="Rival">
+        <div id="wrap-ai-sprite" class="sprite-container" title="Mantén presionado para ver stats">
+          <img id="img-ai-sprite" class="poke-sprite" src="" alt="Rival" draggable="false">
+          <span class="sprite-hold-hint">📊 Stats</span>
         </div>
         <div class="poke-info-card">
           <div class="poke-header">
@@ -915,8 +1152,9 @@
 
       <!-- Zona del Jugador (Abajo) -->
       <div class="side-zone player-side">
-        <div class="sprite-container">
-          <img id="img-player-sprite" class="poke-sprite" src="" alt="Jugador">
+        <div id="wrap-player-sprite" class="sprite-container" title="Mantén presionado para ver stats">
+          <img id="img-player-sprite" class="poke-sprite" src="" alt="Jugador" draggable="false">
+          <span class="sprite-hold-hint">📊 Stats</span>
         </div>
         <div class="poke-info-card">
           <div class="poke-header">
@@ -995,6 +1233,11 @@
     </div>
   </div>
 
+  <!-- Overlay Inspector de Estadísticas (Mantener presionado sobre el sprite) -->
+  <div id="poke-stats-inspector" class="stats-inspector-overlay" aria-hidden="true">
+    <div id="poke-stats-inspector-card" class="stats-inspector-card"></div>
+  </div>
+
   <!-- Modal Fin de Batalla -->
   <div id="modal-end" class="end-modal">
     <div class="end-card">
@@ -1004,7 +1247,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=20261111_sd5"></script>
-  <script type="module" src="js/pve_battle_ui.js?v=20261111_sd5"></script>
+  <script src="config.js?v=20261129_sd6"></script>
+  <script type="module" src="js/pve_battle_ui.js?v=20261129_sd6"></script>
 </body>
 </html>

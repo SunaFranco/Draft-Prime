@@ -141,45 +141,123 @@ DEFAULT_TYPE_MOVES: Dict[str, List[str]] = {
 }
 
 
-def normalize_stats(raw_stats: Any, level: int = 50) -> tuple[StatBlock, int]:
-    """
-    Normaliza estadísticas desde PokeAPI (nombres largos como special-attack)
-    o formato abreviado (spa, spd). Calcula HP real para el nivel.
-    Devuelve (StatBlock, max_hp_calculado).
-    """
-    if not isinstance(raw_stats, dict):
-        base_hp, base_atk, base_def, base_spa, base_spd, base_spe = 80, 80, 80, 80, 80, 80
-    else:
-        base_hp = int(raw_stats.get("hp", 80))
-        base_atk = int(raw_stats.get("attack", raw_stats.get("atk", 80)))
-        base_def = int(raw_stats.get("defense", raw_stats.get("def", raw_stats.get("def_", 80))))
-        base_spa = int(raw_stats.get("special-attack", raw_stats.get("spa", 80)))
-        base_spd = int(raw_stats.get("special-defense", raw_stats.get("spd", 80)))
-        base_spe = int(raw_stats.get("speed", raw_stats.get("spe", 80)))
+NATURES_MODIFIERS: Dict[str, tuple[Optional[str], Optional[str]]] = {
+    "hardy": (None, None), "docile": (None, None), "serious": (None, None), "bashful": (None, None), "quirky": (None, None),
+    "lonely": ("atk", "def"), "brave": ("atk", "spe"), "adamant": ("atk", "spa"), "naughty": ("atk", "spd"),
+    "bold": ("def", "atk"), "relaxed": ("def", "spe"), "impish": ("def", "spa"), "lax": ("def", "spd"),
+    "timid": ("spe", "atk"), "hasty": ("spe", "def"), "jolly": ("spe", "spa"), "naive": ("spe", "spd"),
+    "modest": ("spa", "atk"), "mild": ("spa", "def"), "quiet": ("spa", "spe"), "rash": ("spa", "spd"),
+    "calm": ("spd", "atk"), "gentle": ("spd", "def"), "sassy": ("spd", "spe"), "careful": ("spd", "spa"),
+}
 
-    # Fórmula oficial de estadísticas de Pokémon a nivel L con IVs neutros (15) y sin EVs
-    # HP = floor(((2 * Base + 31) * Level) / 100) + Level + 10
-    max_hp = math.floor(((2 * base_hp + 31) * level) / 100.0) + level + 10
-    calc_atk = math.floor(((2 * base_atk + 31) * level) / 100.0) + 5
-    calc_def = math.floor(((2 * base_def + 31) * level) / 100.0) + 5
-    calc_spa = math.floor(((2 * base_spa + 31) * level) / 100.0) + 5
-    calc_spd = math.floor(((2 * base_spd + 31) * level) / 100.0) + 5
-    calc_spe = math.floor(((2 * base_spe + 31) * level) / 100.0) + 5
+# Pesos de referencia en kg (Showdown pokedex) para Low Kick, Grass Knot, Heavy Slam, Heat Crash
+SPECIES_WEIGHTS_KG: Dict[str, float] = {
+    "pikachu": 6.0, "gastly": 0.1, "haunter": 0.1, "gengar": 40.5, "alakazam": 48.0,
+    "charizard": 90.5, "blastoise": 85.5, "venusaur": 100.0, "gyarados": 235.0, "lapras": 220.0,
+    "snorlax": 460.0, "dragonite": 210.0, "mewtwo": 122.0, "tyranitar": 202.0, "scizor": 118.0,
+    "blissey": 46.8, "skarmory": 50.5, "swampert": 81.9, "blaziken": 52.0, "sceptile": 52.2,
+    "gardevoir": 48.4, "salamence": 102.6, "metagross": 550.0, "aggron": 360.0, "groudon": 950.0,
+    "kyogre": 352.0, "rayquaza": 206.5, "garchomp": 95.0, "lucario": 54.0, "togekiss": 38.0,
+    "milotic": 162.0, "roserade": 14.5, "spiritomb": 108.0, "geodude": 20.0, "onix": 210.0,
+    "golem": 300.0, "kabutops": 40.5, "omastar": 35.0, "aerodactyl": 59.0, "jolteon": 24.5,
+    "excadrill": 40.4, "ferrothorn": 110.0, "gliscor": 42.5, "hippowdon": 300.0, "celesteela": 999.9,
+    "cosmoem": 999.9, "kartana": 0.1, "wailord": 398.0, "steelix": 400.0, "dialga": 683.0,
+    "palkia": 336.0, "giratina": 750.0, "arceus": 320.0, "mudsdale": 920.0, "copperajah": 650.0,
+    "shedinja": 1.2, "rotom": 0.3, "chansey": 34.6, "volcarona": 46.0, "dragapult": 50.0,
+    "kingambit": 120.0, "gholdengo": 30.0, "great-tusk": 320.0, "flutter-mane": 4.0,
+}
+
+
+def get_nature_multiplier(nature: Optional[str], stat_key: str) -> float:
+    """Devuelve 1.1, 0.9 o 1.0 según la naturaleza oficial de Pokémon Showdown."""
+    if not nature:
+        return 1.0
+    inc, dec = NATURES_MODIFIERS.get(str(nature).strip().lower(), (None, None))
+    if inc == stat_key:
+        return 1.1
+    if dec == stat_key:
+        return 0.9
+    return 1.0
+
+
+def calculate_showdown_stats(
+    base_stats: StatBlock,
+    level: int = 50,
+    nature: str = "Hardy",
+    species: str = "",
+    ivs: Optional[Dict[str, int]] = None,
+    evs: Optional[Dict[str, int]] = None,
+) -> StatBlock:
+    """
+    Fórmula oficial de Pokémon Showdown (Gen 9).
+    Por defecto usa 0 IVs y 0 EVs en todas las estadísticas.
+    """
+    lvl = max(1, min(100, int(level or 50)))
+    iv_map = ivs or {}
+    ev_map = evs or {}
+
+    def _iv(k: str) -> int:
+        return max(0, min(31, int(iv_map.get(k, 0))))
+
+    def _ev(k: str) -> int:
+        return max(0, min(252, int(ev_map.get(k, 0))))
+
+    if "shedinja" in str(species or "").lower():
+        calc_hp = 1
+    else:
+        calc_hp = math.floor(((2 * base_stats.hp + _iv("hp") + (_ev("hp") // 4)) * lvl) / 100.0) + lvl + 10
+
+    def _calc_other(base_val: int, stat_key: str) -> int:
+        raw = math.floor(((2 * base_val + _iv(stat_key) + (_ev(stat_key) // 4)) * lvl) / 100.0) + 5
+        return math.floor(raw * get_nature_multiplier(nature, stat_key))
 
     return StatBlock(
-        hp=max_hp,
-        atk=calc_atk,
-        def_=calc_def,
-        spa=calc_spa,
-        spd=calc_spd,
-        spe=calc_spe,
-    ), max_hp
+        hp=calc_hp,
+        atk=_calc_other(base_stats.atk, "atk"),
+        def_=_calc_other(base_stats.def_, "def"),
+        spa=_calc_other(base_stats.spa, "spa"),
+        spd=_calc_other(base_stats.spd, "spd"),
+        spe=_calc_other(base_stats.spe, "spe"),
+    )
+
+
+def normalize_stats(
+    raw_stats: Any,
+    level: int = 50,
+    nature: str = "Hardy",
+    species: str = "",
+) -> tuple[StatBlock, int]:
+    """
+    Normaliza estadísticas base desde PokeAPI (nombres largos como special-attack)
+    o formato abreviado (spa, spd).
+    Calcula las estadísticas oficiales de Showdown con 0 IVs y 0 EVs.
+    Devuelve (StatBlock_calculado, max_hp_calculado).
+    """
+    if not isinstance(raw_stats, dict):
+        base_block = StatBlock(hp=80, atk=80, def_=80, spa=80, spd=80, spe=80)
+    else:
+        base_block = StatBlock(
+            hp=int(raw_stats.get("hp", 80)),
+            atk=int(raw_stats.get("attack", raw_stats.get("atk", 80))),
+            def_=int(raw_stats.get("defense", raw_stats.get("def", raw_stats.get("def_", 80)))),
+            spa=int(raw_stats.get("special-attack", raw_stats.get("spa", 80))),
+            spd=int(raw_stats.get("special-defense", raw_stats.get("spd", 80))),
+            spe=int(raw_stats.get("speed", raw_stats.get("spe", 80))),
+        )
+
+    calc_block = calculate_showdown_stats(
+        base_stats=base_block,
+        level=level,
+        nature=nature,
+        species=species,
+    )
+    return calc_block, calc_block.hp
 
 
 def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = None) -> PokemonState:
     """
     Convierte un Pokémon de la subasta draft en un PokemonState listo para combate PVE.
-    Garantiza que siempre tenga 4 movimientos con poder y stats coherentes.
+    Garantiza que siempre tenga 4 movimientos con poder y stats oficiales de Showdown (0 IV / 0 EV).
     Si se especifica override_level (ej. 20 en Año 1, 40 en Año 2, 100 en Año 3),
     escala el nivel, HP y estadísticas del Pokémon a ese nivel.
     """
@@ -188,6 +266,7 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
     slug = species.lower().replace(" ", "-")
 
     level = int(override_level) if override_level is not None else int(data.get("level", 50))
+    nature = str(data.get("nature") or "Hardy").strip() or "Hardy"
 
     # 1. Normalizar tipos
     raw_types = data.get("types") or [data.get("primary_type", "Normal")]
@@ -202,14 +281,45 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         types_list = ["Normal"]
     primary_type = types_list[0]
 
-    # 2. Normalizar estadísticas y HP
-    stat_block, calculated_hp = normalize_stats(data.get("stats"), level=level)
-    if override_level is not None:
-        max_hp = calculated_hp
-        current_hp = calculated_hp
+    # 2. Normalizar estadísticas base y calcular stats Showdown (0 IVs, 0 EVs)
+    raw_base_src = data.get("base_stats") or data.get("stats")
+    if isinstance(raw_base_src, dict):
+        base_block = StatBlock(
+            hp=int(raw_base_src.get("hp", 80)),
+            atk=int(raw_base_src.get("attack", raw_base_src.get("atk", 80))),
+            def_=int(raw_base_src.get("defense", raw_base_src.get("def", raw_base_src.get("def_", 80)))),
+            spa=int(raw_base_src.get("special-attack", raw_base_src.get("spa", 80))),
+            spd=int(raw_base_src.get("special-defense", raw_base_src.get("spd", 80))),
+            spe=int(raw_base_src.get("speed", raw_base_src.get("spe", 80))),
+        )
     else:
-        max_hp = int(data.get("max_hp", calculated_hp))
-        current_hp = int(data.get("current_hp", max_hp))
+        base_block = StatBlock(hp=80, atk=80, def_=80, spa=80, spd=80, spe=80)
+
+    stat_block = calculate_showdown_stats(
+        base_stats=base_block,
+        level=level,
+        nature=nature,
+        species=species,
+    )
+    max_hp = stat_block.hp
+    if override_level is not None or data.get("current_hp") is None:
+        current_hp = max_hp
+    else:
+        raw_cur = int(data.get("current_hp", max_hp))
+        raw_max = int(data.get("max_hp", max_hp) or max_hp)
+        if raw_max > 0 and raw_cur < raw_max:
+            current_hp = max(0, min(max_hp, math.floor(max_hp * (raw_cur / raw_max))))
+        else:
+            current_hp = max_hp
+
+    # Peso del Pokémon en kg (PokeAPI suele guardarlo en hectogramos en "weight")
+    weight_kg = data.get("weight_kg")
+    if weight_kg is None:
+        if data.get("weight") is not None:
+            w_val = float(data.get("weight"))
+            weight_kg = round(w_val / 10.0, 2) if w_val > 1000 or isinstance(data.get("weight"), int) else w_val
+        else:
+            weight_kg = SPECIES_WEIGHTS_KG.get(slug, 50.0)
 
     # 3. Normalizar Movimientos (selected_moves de la subasta)
     raw_moves = data.get("selected_moves") or data.get("moves") or []
@@ -238,11 +348,9 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         can_mega = True
 
     # 5. Imagen / Sprite oficial
-    # Si viene con image_url de la subasta, usarlo directamente
     image_url = data.get("image_url") or data.get("sprite")
     if not image_url:
         clean_slug = slug.replace("mega-", "").replace("-mega", "").replace("-x", "").replace("-y", "")
-        # URL oficial y confiable de Showdown gen5 sprite
         image_url = f"https://play.pokemonshowdown.com/sprites/gen5/{clean_slug}.png"
 
     poke_id = str(data.get("id") or f"{slug}-{data.get('acquisition_year', 1)}")
@@ -261,6 +369,9 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         current_hp=current_hp,
         max_hp=max_hp,
         stats=stat_block,
+        base_stats=base_block,
+        nature=nature,
+        weight_kg=float(weight_kg),
         boosts=StatBoosts.from_dict(data.get("boosts")),
         status=data.get("status"),
         item=item,
