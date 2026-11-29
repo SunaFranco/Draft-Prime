@@ -749,22 +749,17 @@ class PVEBattleController {
 
       const mvInfo = getMoveTextEs(move.name || move.id);
       const moveNameEs = mvInfo.es || move.name_es || move.name;
-      // Priorizar la descripción competitiva shortDesc de Pokémon Showdown (con porcentajes exactos y etapas)
-      const moveDescEs = mvInfo.desc || move.desc_es || "";
       const typeEs = TYPE_LABELS_ES[move.type] || move.type;
 
       const ppText = move.max_pp ? `PP ${move.pp ?? move.max_pp}/${move.max_pp}` : "";
       const catIcon = move.category === "physical" ? "💥 Fís" : (move.category === "special" ? "✨ Esp" : "🛡️ Est");
       const accText = move.never_miss ? "—%" : `${Math.round((move.accuracy ?? 1.0) * 100)}%`;
-      const effectFallback = !moveDescEs ? this.describeMoveEffect(move) : "";
 
-      btn.title = moveDescEs ? `${moveNameEs} (${move.name}): ${moveDescEs}` : moveNameEs;
       btn.innerHTML = `
         <div class="move-header-row">
           <span class="move-name">${moveNameEs}</span>
           <span class="move-pp-badge">${ppText}</span>
         </div>
-        ${moveDescEs ? `<div class="move-flavor-desc" title="${moveDescEs.replace(/"/g, '&quot;')}">${moveDescEs}</div>` : (effectFallback ? `<div class="move-flavor-desc">${effectFallback}</div>` : "")}
         <div class="move-meta">
           <span>${typeEs} · ${catIcon}</span>
           <span>${move.base_power > 0 ? `Pot ${move.base_power}` : "—"} · ${accText}</span>
