@@ -47,6 +47,8 @@ def _make_draft_poke(name: str, poke_id: int, ptype: str = "Fire", move: str = "
         "name": name,
         "types": [ptype],
         "primary_type": ptype,
+        "abilities": ["Blaze", "Solar Power"],
+        "ability_slots": [1, 3],
         "ability": "Blaze",
         "nature": "Modest",
         "level": level,
@@ -77,7 +79,12 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         p2_act = PokemonState(
             id="p2-venu", species="Venusaur", types=("Grass", "Poison"), level=50,
             current_hp=75, max_hp=150, stats=StatBlock(hp=150, atk=85, def_=95, spa=115, spd=110, spe=90),
+            base_stats=StatBlock(hp=80, atk=82, def_=83, spa=100, spd=100, spe=80),
             nature="Calm", ability="Chlorophyll", item="Black Sludge",
+            possible_abilities=[
+                {"name": "Overgrow", "name_es": "Espesura", "slot": 1, "is_hidden": False},
+                {"name": "Chlorophyll", "name_es": "Clorofila", "slot": 3, "is_hidden": True},
+            ],
             moves=[MoveState(id="giga-drain", name="Giga Drain", type="Grass", category="special", base_power=75)],
             revealed=True, slot_index=0,
         )
@@ -110,6 +117,13 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         self.assertEqual(st_p1["ai_active"]["stats"], {})
         self.assertIsNone(st_p1["ai_active"]["ability"])
         self.assertIsNone(st_p1["ai_active"]["item"])
+        # Fog of War conserva stats base y posibles habilidades públicas de la especie
+        self.assertEqual(st_p1["ai_active"]["base_stats"]["spa"], 100)
+        self.assertEqual(len(st_p1["ai_active"]["possible_abilities"]), 2)
+        self.assertTrue(st_p1["ai_active"]["possible_abilities"][1]["is_hidden"])
+        # Banca no revelada NO filtra base_stats ni possible_abilities
+        self.assertIsNone(st_p1["ai_bench"][0]["base_stats"])
+        self.assertEqual(st_p1["ai_bench"][0]["possible_abilities"], [])
         self.assertEqual(st_p1["ai_active"]["current_hp"], 50)
         self.assertEqual(st_p1["ai_active"]["max_hp"], 100)
         self.assertEqual(st_p1["ai_bench"][0]["species"], "???")
@@ -289,6 +303,10 @@ class TestPvpTournamentFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(match["status"], "team_preview")  # Espera a Gary
         await mode.handle_action(session, "Gary", "subasta_pvp_select_lead", {"match_id": mid, "slot_index": 2}, "ws-Gary", manager)
         self.assertEqual(match["status"], "in_progress")
+        # Verificar que adapt_draft_pokemon propagó possible_abilities y base_stats al snapshot
+        snap_p2_act = match["active_battle"]["snapshot"]["ai_active"]
+        self.assertEqual(len(snap_p2_act["possible_abilities"]), 2)
+        self.assertEqual(snap_p2_act["base_stats"]["spa"], 110)
 
         # Turno 1: Ash envía MOVE y puede cancelarlo antes de que Gary envíe
         await mode.handle_action(session, "Ash", "subasta_pvp_submit_action", {"match_id": mid, "action_type": "MOVE", "choice": "scald"}, "ws-Ash", manager)

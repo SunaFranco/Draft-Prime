@@ -245,21 +245,22 @@ class PVEBattleController {
       return `<span class="type-pill" style="background:${bg};">${TYPE_LABELS_ES[t] || t}</span>`;
     }).join("");
 
+    const base = poke.base_stats || {};
     const statRows = [
-      { key: "hp", label: "PS", raw: poke.max_hp || stats.hp || 0, eff: poke.max_hp || stats.hp || 0, color: "#22c55e" },
-      { key: "atk", label: "Ataque", raw: stats.atk || 0, eff: eff.atk, color: "#f97316" },
-      { key: "def", label: "Defensa", raw: stats.def || 0, eff: eff.def, color: "#eab308" },
-      { key: "spa", label: "At. Esp", raw: stats.spa || 0, eff: eff.spa, color: "#38bdf8" },
-      { key: "spd", label: "Def. Esp", raw: stats.spd || 0, eff: eff.spd, color: "#a855f7" },
-      { key: "spe", label: "Veloc.", raw: stats.spe || 0, eff: eff.spe, color: "#ec4899" },
+      { key: "hp", label: "PS", base: Number(base.hp || stats.hp || poke.max_hp || 0), raw: Number(poke.max_hp || stats.hp || 0), eff: Number(poke.max_hp || stats.hp || 0), color: "#22c55e" },
+      { key: "atk", label: "Ataque", base: Number(base.atk || stats.atk || 0), raw: Number(stats.atk || 0), eff: eff.atk, color: "#f97316" },
+      { key: "def", label: "Defensa", base: Number(base.def ?? base.def_ ?? stats.def ?? 0), raw: Number(stats.def || 0), eff: eff.def, color: "#eab308" },
+      { key: "spa", label: "At. Esp", base: Number(base.spa || stats.spa || 0), raw: Number(stats.spa || 0), eff: eff.spa, color: "#38bdf8" },
+      { key: "spd", label: "Def. Esp", base: Number(base.spd || stats.spd || 0), raw: Number(stats.spd || 0), eff: eff.spd, color: "#a855f7" },
+      { key: "spe", label: "Veloc.", base: Number(base.spe || stats.spe || 0), raw: Number(stats.spe || 0), eff: eff.spe, color: "#ec4899" },
     ];
 
-    const maxBarRef = Math.max(220, ...statRows.map(r => Math.max(r.raw, r.eff)));
+    const maxBarRef = Math.max(180, ...statRows.map(r => r.base));
     const rowsHtml = statRows.map(r => {
       const stage = r.key === "hp" ? 0 : Number(boosts[r.key] || 0);
       const natCls = natInfo.up === r.key ? "nat-up" : (natInfo.down === r.key ? "nat-down" : "");
       const natMark = natInfo.up === r.key ? "▲" : (natInfo.down === r.key ? "▼" : "");
-      const pct = Math.min(100, Math.round((Math.max(r.raw, r.eff) / maxBarRef) * 100));
+      const pct = Math.min(100, Math.round((r.base / maxBarRef) * 100));
       const stageHtml = stage !== 0
         ? `<span class="si-stat-stage ${stage > 0 ? "up" : "down"}">${stage > 0 ? `+${stage}` : stage}</span>`
         : "";
@@ -272,7 +273,7 @@ class PVEBattleController {
           <div class="si-stat-bar-bg">
             <div class="si-stat-bar-fill" style="width:${pct}%; background:${r.color};"></div>
           </div>
-          <div class="si-stat-nums">${r.raw}${effHtml}${stageHtml}</div>
+          <div class="si-stat-nums">${r.base}<span class="si-real-stat" title="Stat real en combate">(${r.raw}${effHtml})</span>${stageHtml}</div>
         </div>
       `;
     }).join("");
@@ -295,7 +296,7 @@ class PVEBattleController {
           <div class="type-tags" style="margin-top:4px;">${typesHtml}</div>
           <div class="si-sub-row">
             <span>❤️ <strong>${poke.current_hp} / ${poke.max_hp}</strong> (${hpPct}%)</span>
-            <span class="si-iv-pill">0 IVs · 0 EVs</span>
+            <span class="si-iv-pill">Base (Real · 0 IVs/EVs)</span>
           </div>
         </div>
       </div>

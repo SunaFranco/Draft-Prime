@@ -5094,3 +5094,18 @@ button.fusion-creature-slot:hover:not(:disabled) {
 #pvp-battle-overlay .type-pill { font-size: 0.65rem; font-weight: 800; padding: 2px 7px; border-radius: 4px; color: white; text-transform: uppercase; }
 #pvp-battle-overlay .mi-tags-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 #pvp-battle-overlay .mi-tag { font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(96, 165, 250, 0.16); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.35); }
+
+#pvp-battle-overlay .si-stat-row { grid-template-columns: 62px 1fr auto; }
+#pvp-battle-overlay .si-stat-label { font-weight: 800; color: #cbd5e1; display: flex; align-items: center; gap: 3px; }
+#pvp-battle-overlay .si-stat-label.nat-up { color: #86efac; }
+#pvp-battle-overlay .si-stat-label.nat-down { color: #fca5a5; }
+#pvp-battle-overlay .si-stat-nums { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#pvp-battle-overlay .si-real-stat { color: #93c5fd; font-size: 0.69rem; font-weight: 700; margin-left: 4px; }
+#pvp-battle-overlay .si-stat-eff { color: #fde047; font-size: 0.68rem; margin-left: 3px; }
+#pvp-battle-overlay .si-stat-stage { font-size: 0.62rem; font-weight: 800; padding: 0 4px; border-radius: 4px; margin-left: 3px; }
+#pvp-battle-overlay .si-stat-stage.up { background: rgba(34, 197, 94, 0.25); color: #86efac; }
+#pvp-battle-overlay .si-stat-stage.down { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+#pvp-battle-overlay .si-iv-pill { font-size: 0.62rem; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: rgba(148, 163, 184, 0.16); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3); }
+#pvp-battle-overlay .si-ab-chip { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 2px 6px; margin: 2px 3px 0 0; border-radius: 6px; background: rgba(59, 130, 246, 0.16); color: #dbeafe; border: 1px solid rgba(59, 130, 246, 0.35); }
+#pvp-battle-overlay .si-ab-chip.is-hidden-ab { background: rgba(168, 85, 247, 0.18); color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45); }
+#pvp-battle-overlay .si-ab-chip em { font-style: normal; opacity: 0.78; font-size: 0.62rem; }

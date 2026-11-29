@@ -379,6 +379,7 @@ class PokemonState:
     active_turns: int = 0                         # Turnos que lleva activo en el campo (para First Impression / Fake Out)
     item: Optional[str] = None
     ability: Optional[str] = None
+    possible_abilities: List[Dict[str, Any]] = field(default_factory=list)
     moves: List[MoveState] = field(default_factory=list)
     is_fainted: bool = False
     is_mega: bool = False
@@ -449,6 +450,7 @@ class PokemonState:
             "ability": self.ability,
             "ability_es": ab_es["es"],
             "ability_desc": ab_es["desc"],
+            "possible_abilities": list(self.possible_abilities),
             "moves": [m.to_dict() for m in self.moves],
             "is_fainted": self.is_fainted or self.current_hp <= 0,
             "is_mega": self.is_mega,
@@ -496,6 +498,7 @@ class PokemonState:
             active_turns=int(data.get("active_turns", 0)),
             item=data.get("item") or data.get("held_item"),
             ability=data.get("ability"),
+            possible_abilities=list(data.get("possible_abilities") or []),
             moves=raw_moves,
             is_fainted=data.get("is_fainted", cur_hp <= 0),
             is_mega=bool(data.get("is_mega", False)),

@@ -9,6 +9,7 @@ from typing import Dict, Any, List, Optional
 from .models import PokemonState, StatBlock, StatBoosts, MoveState
 from .moves_db import resolve_move
 from .megas import check_can_mega, MEGA_DATABASE
+from .text_es import get_ability_text_es
 
 DEFAULT_SPECIES_ABILITIES: Dict[str, str] = {
     "charizard": "Blaze",
@@ -361,6 +362,45 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         or DEFAULT_TYPE_ABILITIES.get(primary_type, "Inner Focus")
     )
 
+    possible_abilities: List[Dict[str, Any]] = []
+    raw_possible = data.get("possible_abilities")
+    if isinstance(raw_possible, list) and raw_possible:
+        for idx, entry in enumerate(raw_possible):
+            if isinstance(entry, dict) and entry.get("name"):
+                ab_name = str(entry["name"])
+                slot = int(entry.get("slot") or (idx + 1))
+                is_hid = bool(entry.get("is_hidden", slot == 3))
+                possible_abilities.append({
+                    "name": ab_name,
+                    "name_es": entry.get("name_es") or get_ability_text_es(ab_name)["es"],
+                    "slot": slot,
+                    "is_hidden": is_hid,
+                })
+    elif isinstance(data.get("abilities"), list) and data.get("abilities"):
+        raw_abs = data.get("abilities") or []
+        raw_slots = data.get("ability_slots") or []
+        for idx, ab_name in enumerate(raw_abs):
+            if not ab_name:
+                continue
+            ab_str = str(ab_name)
+            slot = int(raw_slots[idx]) if idx < len(raw_slots) and raw_slots[idx] is not None else (idx + 1)
+            is_hid = (slot == 3)
+            possible_abilities.append({
+                "name": ab_str,
+                "name_es": get_ability_text_es(ab_str)["es"],
+                "slot": slot,
+                "is_hidden": is_hid,
+            })
+    elif is_mega and mega_stone and str(mega_stone).lower() in MEGA_DATABASE:
+        mega_ab = MEGA_DATABASE[str(mega_stone).lower()].get("ability")
+        if mega_ab:
+            possible_abilities.append({
+                "name": mega_ab,
+                "name_es": get_ability_text_es(mega_ab)["es"],
+                "slot": 1,
+                "is_hidden": False,
+            })
+
     return PokemonState(
         id=poke_id,
         species=species,
@@ -376,6 +416,7 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         status=data.get("status"),
         item=item,
         ability=resolved_ability,
+        possible_abilities=possible_abilities,
         moves=resolved_moves,
         is_fainted=data.get("is_fainted", current_hp <= 0),
         is_mega=is_mega,

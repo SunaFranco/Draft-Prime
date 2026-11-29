@@ -171,6 +171,14 @@ def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     pokemon.species = info["mega_name"]
     pokemon.types = info["types"]
     pokemon.ability = info.get("ability", pokemon.ability)
+    if pokemon.ability:
+        from .text_es import get_ability_text_es
+        pokemon.possible_abilities = [{
+            "name": pokemon.ability,
+            "name_es": get_ability_text_es(pokemon.ability)["es"],
+            "slot": 1,
+            "is_hidden": False,
+        }]
 
     bonus = info["stat_bonus"]
     if pokemon.base_stats is not None:

@@ -539,6 +539,20 @@ export class PvpBattleOverlayController {
     wrapEl.addEventListener("contextmenu", (ev) => ev.preventDefault());
   }
 
+  _formatPossibleAbilitiesHtml(poke) {
+    const list = Array.isArray(poke?.possible_abilities) ? poke.possible_abilities : [];
+    if (!list.length) return "🔒 Oculta";
+    return list.map((entry, idx) => {
+      const rawName = typeof entry === "string" ? entry : (entry?.name || "");
+      const abInfo = getAbilityTextEs(rawName);
+      const abNameEs = (typeof entry === "object" && entry?.name_es) ? entry.name_es : (abInfo?.es || rawName);
+      const slot = typeof entry === "object" ? Number(entry?.slot || (idx + 1)) : (idx + 1);
+      const isHidden = typeof entry === "object" && (entry?.is_hidden || slot === 3);
+      const tag = isHidden ? "Hab. Oculta" : `Hab. ${slot}`;
+      return `<span class="si-ab-chip ${isHidden ? "is-hidden-ab" : ""}">${escapeHtml(abNameEs)} <em>(${tag})</em></span>`;
+    }).join(" ");
+  }
+
   _showStatsInspector(side) {
     if (!this.state || !this.dom.statsInspector || !this.dom.statsInspectorCard) return;
     const poke = side === "ai" ? this.state.ai_active : this.state.player_active;
@@ -550,21 +564,56 @@ export class PvpBattleOverlayController {
       `<span class="type-badge" style="background:${TYPE_COLORS[t] || "#475569"};">${TYPE_LABELS_ES[t] || t}</span>`
     ).join("");
 
-    const abEs = poke.ability ? (poke.ability_es || getAbilityTextEs(poke.ability).es || poke.ability) : "🔒 Oculta";
+    const hasRevealedAbility = Boolean(poke.ability);
+    const abEs = hasRevealedAbility ? (poke.ability_es || getAbilityTextEs(poke.ability).es || poke.ability) : "";
+    const abilityBoxLabel = hasRevealedAbility ? "Habilidad" : "Posibles Habilidades (Especie)";
+    const abilityBoxValHtml = hasRevealedAbility
+      ? escapeHtml(abEs)
+      : (isSanitized ? this._formatPossibleAbilitiesHtml(poke) : "Ninguna");
+
     const itEs = poke.item ? (poke.item_es || getItemTextEs(poke.item).es || poke.item) : (isSanitized ? "🔒 Oculto" : "Sin objeto");
     const natKey = String(poke.nature || "hardy").toLowerCase();
     const natInfo = NATURE_INFO_ES[natKey] || { es: poke.nature || "Neutral", up: null, down: null };
 
+    const base = poke.base_stats || {};
+    const hasBaseStats = Boolean(base && (base.hp || base.atk || base.def || base.def_ || base.spa || base.spd || base.spe));
+    const boosts = poke.boosts || {};
+
     let statsSectionHtml = "";
     if (isSanitized) {
-      statsSectionHtml = `
-        <div class="mi-desc-box" style="text-align:center;">
-          🔒 Stats base, naturaleza y moveset ocultos (Fog of War).
-        </div>
-      `;
+      if (hasBaseStats) {
+        const baseRows = [
+          { key: "hp", label: "PS", base: Number(base.hp || 0), color: "#22c55e" },
+          { key: "atk", label: "Ataque", base: Number(base.atk || 0), color: "#f97316" },
+          { key: "def", label: "Defensa", base: Number(base.def ?? base.def_ ?? 0), color: "#eab308" },
+          { key: "spa", label: "At. Esp", base: Number(base.spa || 0), color: "#38bdf8" },
+          { key: "spd", label: "Def. Esp", base: Number(base.spd || 0), color: "#a855f7" },
+          { key: "spe", label: "Veloc.", base: Number(base.spe || 0), color: "#ec4899" },
+        ];
+        const maxBaseRef = Math.max(180, ...baseRows.map((r) => r.base));
+        statsSectionHtml = `<div class="si-stats-list">${baseRows.map((r) => {
+          const stage = r.key === "hp" ? 0 : Number(boosts[r.key] || 0);
+          const pct = Math.min(100, Math.round((r.base / maxBaseRef) * 100));
+          const stageHtml = stage !== 0
+            ? `<span class="si-stat-stage ${stage > 0 ? "up" : "down"}">${stage > 0 ? `+${stage}` : stage}</span>`
+            : "";
+          return `
+            <div class="si-stat-row">
+              <div class="si-stat-label">${r.label}</div>
+              <div class="si-stat-bar-bg"><div class="si-stat-bar-fill" style="width:${pct}%; background:${r.color};"></div></div>
+              <div class="si-stat-nums">${r.base}${stageHtml}</div>
+            </div>
+          `;
+        }).join("")}</div>`;
+      } else {
+        statsSectionHtml = `
+          <div class="mi-desc-box" style="text-align:center;">
+            🔒 Naturaleza, stats reales y moveset ocultos (Fog of War).
+          </div>
+        `;
+      }
     } else {
       const stats = poke.stats || {};
-      const boosts = poke.boosts || {};
       const eff = {
         atk: Math.max(1, Math.round((stats.atk || 0) * getBoostMult(boosts.atk) * (poke.status === "BRN" && String(poke.ability || "").toLowerCase() !== "guts" ? 0.5 : 1))),
         def: Math.max(1, Math.round((stats.def || 0) * getBoostMult(boosts.def ?? boosts.def_))),
@@ -573,22 +622,28 @@ export class PvpBattleOverlayController {
         spe: Math.max(1, Math.round((stats.spe || 0) * getBoostMult(boosts.spe) * (poke.status === "PAR" ? 0.5 : 1))),
       };
       const rows = [
-        { key: "hp", label: "PS", raw: stats.hp || poke.max_hp, eff: stats.hp || poke.max_hp, color: "#22c55e" },
-        { key: "atk", label: "Ataque", raw: stats.atk || 0, eff: eff.atk, color: "#f97316" },
-        { key: "def", label: "Defensa", raw: stats.def || 0, eff: eff.def, color: "#eab308" },
-        { key: "spa", label: "At. Esp", raw: stats.spa || 0, eff: eff.spa, color: "#38bdf8" },
-        { key: "spd", label: "Def. Esp", raw: stats.spd || 0, eff: eff.spd, color: "#a855f7" },
-        { key: "spe", label: "Veloc.", raw: stats.spe || 0, eff: eff.spe, color: "#ec4899" },
+        { key: "hp", label: "PS", base: Number(base.hp || stats.hp || poke.max_hp || 0), raw: Number(poke.max_hp || stats.hp || 0), eff: Number(poke.max_hp || stats.hp || 0), color: "#22c55e" },
+        { key: "atk", label: "Ataque", base: Number(base.atk || stats.atk || 0), raw: Number(stats.atk || 0), eff: eff.atk, color: "#f97316" },
+        { key: "def", label: "Defensa", base: Number(base.def ?? base.def_ ?? stats.def ?? 0), raw: Number(stats.def || 0), eff: eff.def, color: "#eab308" },
+        { key: "spa", label: "At. Esp", base: Number(base.spa || stats.spa || 0), raw: Number(stats.spa || 0), eff: eff.spa, color: "#38bdf8" },
+        { key: "spd", label: "Def. Esp", base: Number(base.spd || stats.spd || 0), raw: Number(stats.spd || 0), eff: eff.spd, color: "#a855f7" },
+        { key: "spe", label: "Veloc.", base: Number(base.spe || stats.spe || 0), raw: Number(stats.spe || 0), eff: eff.spe, color: "#ec4899" },
       ];
-      const maxBarRef = Math.max(220, ...rows.map((r) => Math.max(r.raw, r.eff)));
+      const maxBarRef = Math.max(180, ...rows.map((r) => r.base));
       statsSectionHtml = `<div class="si-stats-list">${rows.map((r) => {
         const stage = r.key === "hp" ? 0 : Number(boosts[r.key] || 0);
-        const pct = Math.min(100, Math.round((Math.max(r.raw, r.eff) / maxBarRef) * 100));
+        const natCls = natInfo.up === r.key ? "nat-up" : (natInfo.down === r.key ? "nat-down" : "");
+        const natMark = natInfo.up === r.key ? "▲" : (natInfo.down === r.key ? "▼" : "");
+        const pct = Math.min(100, Math.round((r.base / maxBarRef) * 100));
+        const effHtml = (r.key !== "hp" && r.eff !== r.raw) ? `<span class="si-stat-eff">→${r.eff}</span>` : "";
+        const stageHtml = stage !== 0
+          ? `<span class="si-stat-stage ${stage > 0 ? "up" : "down"}">${stage > 0 ? `+${stage}` : stage}</span>`
+          : "";
         return `
           <div class="si-stat-row">
-            <div class="si-stat-label">${r.label}</div>
+            <div class="si-stat-label ${natCls}">${r.label}${natMark ? ` <span>${natMark}</span>` : ""}</div>
             <div class="si-stat-bar-bg"><div class="si-stat-bar-fill" style="width:${pct}%; background:${r.color};"></div></div>
-            <div class="si-stat-nums">${r.raw}${r.key !== "hp" && r.eff !== r.raw ? `<span class="si-stat-eff">→${r.eff}</span>` : ""}${stage !== 0 ? `<span class="si-stat-stage ${stage > 0 ? "up" : "down"}">${stage > 0 ? `+${stage}` : stage}</span>` : ""}</div>
+            <div class="si-stat-nums">${r.base}<span class="si-real-stat" title="Stat real en combate">(${r.raw}${effHtml})</span>${stageHtml}</div>
           </div>
         `;
       }).join("")}</div>`;
@@ -597,6 +652,14 @@ export class PvpBattleOverlayController {
     const sideBadgeText = this.viewerRole === "spectator"
       ? escapeHtml(side === "player" ? this.state.bottom_label : this.state.top_label)
       : (side === "player" ? "Tu Pokémon" : escapeHtml(this.state.top_label || "Rival"));
+
+    const ivLegend = isSanitized
+      ? `<span class="si-iv-pill">Stats Base de Especie</span>`
+      : `<span class="si-iv-pill">Base (Real · 0 IVs/EVs)</span>`;
+
+    const footerLeft = isSanitized
+      ? "Info de especie · Stats reales, naturaleza y moves ocultos"
+      : "Base (Real en combate)";
 
     this.dom.statsInspectorCard.innerHTML = `
       <div class="si-header">
@@ -609,6 +672,7 @@ export class PvpBattleOverlayController {
           <div class="type-tags" style="margin-top:4px;">${typesHtml}</div>
           <div class="si-sub-row">
             <span>❤️ <strong>${isSanitized ? `${hpPct}%` : `${poke.current_hp} / ${poke.max_hp} (${hpPct}%)`}</strong></span>
+            ${ivLegend}
           </div>
         </div>
       </div>
@@ -616,11 +680,11 @@ export class PvpBattleOverlayController {
         ${isSanitized ? "" : `
           <div class="si-meta-box"><span class="si-meta-label">Naturaleza</span><span class="si-meta-val">${escapeHtml(natInfo.es)}</span></div>
         `}
-        <div class="si-meta-box"><span class="si-meta-label">Habilidad</span><span class="si-meta-val">${escapeHtml(abEs)}</span></div>
-        <div class="si-meta-box" ${isSanitized ? "" : 'style="grid-column: 1 / -1;"'}><span class="si-meta-label">Objeto</span><span class="si-meta-val">${escapeHtml(itEs)}</span></div>
+        <div class="si-meta-box" ${isSanitized ? 'style="grid-column: 1 / -1;"' : ""}><span class="si-meta-label">${abilityBoxLabel}</span><div class="si-meta-val">${abilityBoxValHtml}</div></div>
+        <div class="si-meta-box" style="grid-column: 1 / -1;"><span class="si-meta-label">Objeto</span><span class="si-meta-val">${escapeHtml(itEs)}</span></div>
       </div>
       ${statsSectionHtml}
-      <div class="si-footer-notes"><span>Inspección</span><span>Suelta para cerrar</span></div>
+      <div class="si-footer-notes"><span>${footerLeft}</span><span>Suelta para cerrar</span></div>
     `;
 
     this.dom.statsInspector.classList.add("open");
