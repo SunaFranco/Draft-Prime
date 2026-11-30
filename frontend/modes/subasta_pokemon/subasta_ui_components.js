@@ -1687,7 +1687,10 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   ${displayedMoves.length
                     ? displayedMoves.map((moveName) => {
                         const mvInfo = getMoveTextEs(moveName);
-                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}"><strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</span>`;
+                        const typeBadge = mvInfo.typeEs
+                          ? `<span class="move-type-badge" style="background:${mvInfo.typeColor};">${escapeHtml(mvInfo.typeEs)}</span>`
+                          : "";
+                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}">${typeBadge}<strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</span>`;
                       }).join("")
                     : '<span class="text-muted">Sin movimientos seleccionados</span>'}
                 </div>
@@ -1707,8 +1710,11 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                       const isInitiallySelected = selectedMoves.includes(m.name);
                       const mvInfo = getMoveTextEs(m.name);
                       const moveUrl = buildWikidexUrl(mvInfo.es);
+                      const typeBadge = mvInfo.typeEs
+                        ? `<span class="move-type-badge" style="background:${mvInfo.typeColor};">${escapeHtml(mvInfo.typeEs)}</span>`
+                        : "";
                       return `
-                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}${mvInfo.desc ? `<span style="display:block;font-size:0.68rem;opacity:0.85;font-weight:normal;margin-top:2px;">${escapeHtml(mvInfo.desc)}</span>` : ""}</a>
+                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><span class="move-link-head"><strong>${escapeHtml(mvInfo.es)}</strong>${typeBadge}</span>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}${mvInfo.desc ? `<span style="display:block;font-size:0.68rem;opacity:0.85;font-weight:normal;margin-top:2px;">${escapeHtml(mvInfo.desc)}</span>` : ""}</a>
                       `;
                     }).join("")}
                   </div>

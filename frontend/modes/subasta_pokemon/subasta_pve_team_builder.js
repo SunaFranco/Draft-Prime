@@ -2,15 +2,16 @@
  * frontend/modes/subasta_pokemon/subasta_pve_team_builder.js
  * Modal mejorado de selección y preparación de los 6 elegidos para combate (PVE y PVP).
  * Incluye:
- * - Mini-caja 2x3 con Drag & Drop (Pointer + HTML5), botón de Líder rápido y badges de EVs/Ítem/Movs.
+ * - Mini-caja 2x3 con Drag & Drop (Pointer + HTML5), sprite de objeto equipado y badges de EVs.
  * - Panel Inspector del Pokémon elegido con pestañas:
- *     1. EVs y Stats en tiempo real (presupuesto por año: Año 1 = 100, Año 2 = 300, Año 3 = 510) + presets rápidos.
- *     2. Movimientos (selección rápida de hasta 4 movimientos desbloqueados).
+ *     1. EVs y Stats en tiempo real (presupuesto por año: Año 1 = 100, Año 2 = 300, Año 3 = 510).
+ *     2. Movimientos (selección rápida de hasta 4 movimientos desbloqueados con su tipo en español).
  *     3. Objeto equipado (equipar/quitar desde la mochila sin salir del modal).
  * - Buscador y pestañas de Cajas de origen.
  */
 
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
+import { buildItemSpriteUrl } from "./subasta_ui_components.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -144,44 +145,6 @@ function calculateRealStats(poke, evs, levelOverride = null) {
     spd: calcOther("spd"),
     spe: calcOther("spe"),
   };
-}
-
-function buildPresetEvSpread(presetType, evCap) {
-  const zero = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-  if (presetType === "reset") return zero;
-
-  // Distribuir en múltiplos de 4 respetando 252 por stat y el tope del año
-  const splitTwo = (statA, statB, thirdStat = "hp") => {
-    const out = { ...zero };
-    const half = Math.min(MAX_EV_PER_STAT, Math.floor((evCap / 2) / 4) * 4);
-    out[statA] = half;
-    const remAfterA = evCap - out[statA];
-    out[statB] = Math.min(MAX_EV_PER_STAT, Math.floor(remAfterA / 4) * 4);
-    const rem = evCap - out[statA] - out[statB];
-    if (rem >= 4 && thirdStat && thirdStat !== statA && thirdStat !== statB) {
-      out[thirdStat] = Math.min(MAX_EV_PER_STAT, Math.floor(rem / 4) * 4);
-    }
-    return out;
-  };
-
-  if (presetType === "phys_sweeper") return splitTwo("atk", "spe", "hp");
-  if (presetType === "spec_sweeper") return splitTwo("spa", "spe", "hp");
-  if (presetType === "phys_wall") return splitTwo("hp", "def", "spd");
-  if (presetType === "spec_wall") return splitTwo("hp", "spd", "def");
-  if (presetType === "balanced") {
-    const out = { ...zero };
-    const perStat = Math.floor((evCap / 6) / 4) * 4;
-    for (const s of EV_STATS) out[s.key] = Math.min(MAX_EV_PER_STAT, perStat);
-    let rem = evCap - sumEvs(out);
-    for (const key of ["hp", "spe", "atk", "spa"]) {
-      if (rem >= 4 && out[key] + 4 <= MAX_EV_PER_STAT) {
-        out[key] += 4;
-        rem -= 4;
-      }
-    }
-    return out;
-  }
-  return zero;
 }
 
 function getPokemonCleanName(poke) {
@@ -334,7 +297,7 @@ function _openTeamBuilderModal({
   const titleText = isPvp ? "⚔️ Preparar los 6 Elegidos (Torneo PvP)" : "⚔️ Preparar los 6 Elegidos (Combate PvE)";
   const subtitleText = isPvp
     ? `Año ${currentYear} · Nivel ${yearLevelCap} · Tope de <strong>${evCap} EVs</strong> por Pokémon. Configura tu alineación, EVs, movimientos y objetos antes de confirmar.`
-    : `Año ${currentYear} · Nivel ${yearLevelCap} · Tope de <strong>${evCap} EVs</strong> por Pokémon (la IA también cumple este límite). El <strong>Slot #1</strong> será tu Líder.`;
+    : `Año ${currentYear} · Nivel ${yearLevelCap} · Tope de <strong>${evCap} EVs</strong> por Pokémon (la IA también cumple este límite).`;
   const launchText = isPvp ? "💾 Guardar Alineación" : "⚔️ ¡Entrar al Combate!";
 
   overlay.innerHTML = `
@@ -442,9 +405,8 @@ function _openTeamBuilderModal({
     if (!gridEl) return;
 
     gridEl.innerHTML = currentTeamSlots.map((pokeIdx, slotIdx) => {
-      const isLeader = slotIdx === 0;
       const isInspected = slotIdx === inspectedSlotIdx;
-      const slotLabel = isLeader ? "👑 Líder" : `Slot ${slotIdx + 1}`;
+      const slotLabel = `Slot ${slotIdx + 1}`;
       const poke = pokeIdx !== null ? allPokemon[pokeIdx] : null;
 
       if (!poke) {
@@ -469,20 +431,21 @@ function _openTeamBuilderModal({
       const evStateCls = evTotal >= evCap - 2 ? "is-full" : (evTotal > 0 ? "is-partial" : "is-zero");
       const heldItem = poke.item || poke.held_item || "";
       const itemLabel = heldItem ? getItemTextEs(heldItem).es : "";
+      const itemSpriteUrl = heldItem ? buildItemSpriteUrl(heldItem) : "";
 
       return `
-        <div class="pve-team-slot is-filled ${isLeader ? "is-team-leader" : ""} ${isInspected ? "is-inspecting" : ""}"
+        <div class="pve-team-slot is-filled ${isInspected ? "is-inspecting" : ""}"
              data-team-slot="${slotIdx}" data-poke-idx="${pokeIdx}" draggable="true" role="button" tabindex="0">
           <div class="pve-slot-header">
             <span class="pve-slot-num">${slotLabel}</span>
-            <div class="pve-slot-header-btns">
-              ${!isLeader ? `<button type="button" class="btn-promote-slot" data-promote-slot="${slotIdx}" title="Mover al Slot 1 (Líder)">👑</button>` : ""}
-              <button type="button" class="btn-remove-slot" data-remove-slot="${slotIdx}" title="Quitar Pokémon del equipo">✕</button>
-            </div>
+            <button type="button" class="btn-remove-slot" data-remove-slot="${slotIdx}" title="Quitar Pokémon del equipo">✕</button>
           </div>
           <div class="pve-slot-content">
-            <img class="pve-slot-sprite" src="${showdownSprite}" alt="${escapeHtml(poke.name || poke.species)}"
-              onerror="if (!this.dataset.fallback) { this.dataset.fallback = '1'; this.src = '${escapeHtml(fallbackSprite)}'; } else { this.style.visibility = 'hidden'; }" />
+            <div class="pve-slot-sprite-wrap">
+              <img class="pve-slot-sprite" src="${showdownSprite}" alt="${escapeHtml(poke.name || poke.species)}"
+                onerror="if (!this.dataset.fallback) { this.dataset.fallback = '1'; this.src = '${escapeHtml(fallbackSprite)}'; } else { this.style.visibility = 'hidden'; }" />
+              ${itemSpriteUrl ? `<img class="pve-slot-item-icon" src="${escapeHtml(itemSpriteUrl)}" alt="${escapeHtml(itemLabel)}" title="${escapeHtml(itemLabel)}" onerror="this.style.display='none'" />` : ""}
+            </div>
             <div class="pve-slot-info">
               <span class="pve-slot-name">${escapeHtml(poke.name || poke.species || "Pokémon")}</span>
               <div class="pve-slot-types">
@@ -495,7 +458,6 @@ function _openTeamBuilderModal({
           </div>
           <div class="pve-slot-meta-bar">
             <span class="pve-ev-chip ${evStateCls}" title="EVs asignados">EV ${evTotal}/${evCap}</span>
-            ${itemLabel ? `<span class="pve-item-chip" title="${escapeHtml(itemLabel)}">🎒 ${escapeHtml(itemLabel)}</span>` : ""}
           </div>
         </div>
       `;
@@ -615,11 +577,9 @@ function _openTeamBuilderModal({
               </span>
             </div>
             <div class="pve-ev-controls">
-              <button type="button" class="pve-ev-step-btn" data-ev-step="-4" data-stat="${s.key}" aria-label="Restar 4 EVs a ${s.label}">-4</button>
               <input type="range" class="pve-ev-slider" data-ev-slider="${s.key}"
                      min="0" max="${sliderMax}" step="4" value="${val}"
                      style="--ev-accent: ${s.color};" />
-              <button type="button" class="pve-ev-step-btn" data-ev-step="4" data-stat="${s.key}" aria-label="Sumar 4 EVs a ${s.label}">+4</button>
               <input type="number" class="pve-ev-num-input" data-ev-input="${s.key}"
                      min="0" max="${sliderMax}" step="4" value="${val}" />
             </div>
@@ -636,15 +596,6 @@ function _openTeamBuilderModal({
           <div class="pve-ev-budget-bar">
             <div class="pve-ev-budget-fill ${totalUsed >= evCap ? "is-max" : ""}" id="pve-ev-budget-fill" style="width:${pctUsed}%;"></div>
           </div>
-        </div>
-
-        <div class="pve-ev-presets">
-          <button type="button" class="pve-ev-preset-btn" data-ev-preset="phys_sweeper">⚔️ Físico + Vel</button>
-          <button type="button" class="pve-ev-preset-btn" data-ev-preset="spec_sweeper">✨ Esp. + Vel</button>
-          <button type="button" class="pve-ev-preset-btn" data-ev-preset="phys_wall">🛡️ Tanque Fís.</button>
-          <button type="button" class="pve-ev-preset-btn" data-ev-preset="spec_wall">🔮 Tanque Esp.</button>
-          <button type="button" class="pve-ev-preset-btn" data-ev-preset="balanced">⚖️ Equilibrado</button>
-          <button type="button" class="pve-ev-preset-btn is-reset" data-ev-preset="reset">🔄 0 EVs</button>
         </div>
 
         <div class="pve-ev-list">${rowsHtml}</div>
@@ -672,7 +623,10 @@ function _openTeamBuilderModal({
           ${selectedMoves.length
             ? selectedMoves.map((mv) => {
                 const info = getMoveTextEs(mv);
-                return `<span class="pve-move-chip is-equipped" title="${escapeHtml(info.desc || mv)}">${escapeHtml(info.es)}${info.statsLabel ? ` <small>${escapeHtml(info.statsLabel)}</small>` : ""}</span>`;
+                const typeBadge = info.typeEs
+                  ? `<span class="move-type-badge" style="background:${info.typeColor};">${escapeHtml(info.typeEs)}</span>`
+                  : "";
+                return `<span class="pve-move-chip is-equipped" title="${escapeHtml(info.desc || mv)}">${typeBadge}<span>${escapeHtml(info.es)}</span>${info.statsLabel ? ` <small>${escapeHtml(info.statsLabel)}</small>` : ""}</span>`;
               }).join("")
             : `<span class="pve-muted-msg">Usará movimientos por defecto de su tipo</span>`}
         </div>
@@ -681,9 +635,15 @@ function _openTeamBuilderModal({
             ? uniqueAllowed.map((mv) => {
                 const isSel = selectedMoves.includes(mv);
                 const info = getMoveTextEs(mv);
+                const typeBadge = info.typeEs
+                  ? `<span class="move-type-badge" style="background:${info.typeColor};">${escapeHtml(info.typeEs)}</span>`
+                  : "";
                 return `
                   <button type="button" class="pve-move-option ${isSel ? "is-selected" : ""}" data-toggle-move="${escapeHtml(mv)}" title="${escapeHtml(info.desc || mv)}">
-                    <span class="pve-move-opt-name">${escapeHtml(info.es)}</span>
+                    <div class="pve-move-opt-top">
+                      <span class="pve-move-opt-name">${escapeHtml(info.es)}</span>
+                      ${typeBadge}
+                    </div>
                     ${info.statsLabel ? `<span class="pve-move-opt-meta">${escapeHtml(info.statsLabel)}</span>` : ""}
                   </button>
                 `;
@@ -733,7 +693,7 @@ function _openTeamBuilderModal({
           <div class="pve-inspector-title-wrap">
             <div class="pve-inspector-name-row">
               <h4>${escapeHtml(poke.name || poke.species)}</h4>
-              <span class="pve-inspector-slot-tag">${inspectedSlotIdx === 0 ? "👑 Slot 1" : `Slot ${inspectedSlotIdx + 1}`} · Lv. ${pokeLevel}</span>
+              <span class="pve-inspector-slot-tag">Slot ${inspectedSlotIdx + 1} · Lv. ${pokeLevel}</span>
             </div>
             <div class="pve-inspector-types">${typesHtml}</div>
             <div class="pve-inspector-meta">
@@ -824,24 +784,6 @@ function _openTeamBuilderModal({
       overlay.querySelectorAll(".pve-ev-num-input").forEach((inp) => {
         const statKey = inp.dataset.evInput;
         inp.addEventListener("change", () => applyEvValue(statKey, inp.value, poke));
-      });
-
-      overlay.querySelectorAll(".pve-ev-step-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const statKey = btn.dataset.stat;
-          const delta = parseInt(btn.dataset.evStep || "0", 10);
-          applyEvValue(statKey, (draftEvs?.[statKey] || 0) + delta, poke);
-        });
-      });
-
-      overlay.querySelectorAll(".pve-ev-preset-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const preset = btn.dataset.evPreset;
-          draftEvs = buildPresetEvSpread(preset, evCap);
-          evDirty = true;
-          renderTeamGrid();
-          renderInspector();
-        });
       });
 
       const saveBtn = overlay.querySelector("#btn-save-pokemon-evs");
@@ -984,21 +926,11 @@ function _openTeamBuilderModal({
       });
     });
 
-    overlay.querySelectorAll(".btn-promote-slot").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const slotIdx = Number(btn.dataset.promoteSlot);
-        if (!isNaN(slotIdx) && slotIdx > 0 && slotIdx <= 5 && currentTeamSlots[slotIdx] !== null) {
-          assignToSlot(currentTeamSlots[slotIdx], 0);
-        }
-      });
-    });
-
     overlay.querySelectorAll(".pve-team-slot").forEach((slotEl) => {
       const slotIdx = Number(slotEl.dataset.teamSlot);
 
       slotEl.addEventListener("click", (e) => {
-        if (e.target.closest(".btn-remove-slot") || e.target.closest(".btn-promote-slot")) return;
+        if (e.target.closest(".btn-remove-slot")) return;
         selectInspectedSlot(slotIdx);
       });
 
@@ -1038,7 +970,7 @@ function _openTeamBuilderModal({
       let isDraggingPointer = false;
 
       slotEl.addEventListener("pointerdown", (e) => {
-        if (e.target.closest(".btn-remove-slot") || e.target.closest(".btn-promote-slot")) return;
+        if (e.target.closest(".btn-remove-slot")) return;
         const pokeIdx = Number(slotEl.dataset.pokeIdx);
         if (isNaN(pokeIdx)) return;
 
