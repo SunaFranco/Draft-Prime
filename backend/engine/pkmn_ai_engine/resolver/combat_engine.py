@@ -203,6 +203,7 @@ class CombatEngine:
                     "type": "MEGA_EVOLVE",
                     "side": "player",
                     "pokemon": current_player.species,
+                    "pokemon_state": current_player.to_dict(),
                     "text": f"¡La Mega Piedra de {current_player.species} reacciona! ¡Ha Megaevolucionado!",
                 })
                 self._trigger_entry_ability("player", current_player, current_ai, snapshot, events)
@@ -222,6 +223,7 @@ class CombatEngine:
                     "type": "MEGA_EVOLVE",
                     "side": "ai",
                     "pokemon": current_ai.species,
+                    "pokemon_state": current_ai.to_dict(),
                     "text": f"¡La Mega Piedra de {current_ai.species} rival reacciona! ¡Ha Megaevolucionado!",
                 })
                 self._trigger_entry_ability("ai", current_ai, current_player, snapshot, events)

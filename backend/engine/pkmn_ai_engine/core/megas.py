@@ -156,11 +156,29 @@ def check_can_mega(pokemon: PokemonState) -> Optional[str]:
     return None
 
 
+def get_mega_sprite_url(mega_name: str) -> str:
+    """Devuelve la URL oficial de Pokémon Showdown para el sprite de la forma Mega."""
+    raw = str(mega_name or "").strip().lower()
+    if raw.startswith("mega "):
+        rest = raw[5:].strip()
+        if rest.endswith(" x"):
+            slug = f"{rest[:-2].strip().replace(' ', '')}-megax"
+        elif rest.endswith(" y"):
+            slug = f"{rest[:-2].strip().replace(' ', '')}-megay"
+        else:
+            slug = f"{rest.replace(' ', '')}-mega"
+    elif raw.startswith("primal "):
+        slug = f"{raw[7:].strip().replace(' ', '')}-primal"
+    else:
+        slug = raw.replace("-mega-x", "-megax").replace("-mega-y", "-megay").replace(" ", "-")
+    return f"https://play.pokemonshowdown.com/sprites/gen5/{slug}.png"
+
+
 def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     """
     Transforma el PokemonState en su forma Mega in-place.
     Actualiza stats (recalculando con fórmula Showdown 0 IV / 0 EV si tiene base_stats),
-    tipos, habilidad y marca is_mega = True.
+    tipos, habilidad, sprite y marca is_mega = True.
     """
     stone = stone_key.strip().lower()
     if stone not in MEGA_DATABASE:
@@ -171,6 +189,7 @@ def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     pokemon.species = info["mega_name"]
     pokemon.types = info["types"]
     pokemon.ability = info.get("ability", pokemon.ability)
+    pokemon.image_url = get_mega_sprite_url(pokemon.species)
     if pokemon.ability:
         from .text_es import get_ability_text_es
         pokemon.possible_abilities = [{

@@ -4,6 +4,11 @@
  */
 
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "./showdown_text_es.js";
+import {
+  getMoveEffectivenessInfo,
+  resolveBattleSpriteUrl,
+  resolveBattleSpriteFallbackUrl,
+} from "./battle_helpers.js";
 
 // Paleta oficial de colores para los tipos de Pokémon
 const TYPE_COLORS = {
@@ -382,6 +387,8 @@ class PVEBattleController {
     if (move.override_offensive_stat === "def") tags.push("🛡️ Usa Defensa como Ataque");
     if (move.override_defensive_stat === "def") tags.push("🧱 Golpea Defensa física");
 
+    const effInfo = getMoveEffectivenessInfo(move, this.state?.ai_active);
+
     this.dom.statsInspectorCard.innerHTML = `
       <div class="si-header">
         <div class="si-title-block">
@@ -392,6 +399,7 @@ class PVEBattleController {
           <div class="si-sub-row">
             <span class="type-pill" style="background:${typeColor};">${typeEs}</span>
             ${moveNameEn && moveNameEn.toLowerCase() !== moveNameEs.toLowerCase() ? `<span style="color:#94a3b8;">${moveNameEn}</span>` : ""}
+            ${effInfo ? `<span class="mi-eff-pill ${effInfo.cls}">${effInfo.label}</span>` : ""}
           </div>
         </div>
       </div>
@@ -533,8 +541,8 @@ class PVEBattleController {
       this.renderSideModifiers(this.dom.boxAiModifiers, poke, this.state?.ai_side);
       this.dom.imgAiSprite.src = this.getSpriteUrl(poke, false);
       this.dom.imgAiSprite.onerror = () => {
-        const slug = (poke.species || "").toLowerCase().replace("mega ", "").replace("-mega", "").replace(" ", "-").trim();
-        this.dom.imgAiSprite.src = `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`;
+        this.dom.imgAiSprite.onerror = null;
+        this.dom.imgAiSprite.src = resolveBattleSpriteFallbackUrl(poke);
       };
     } else {
       this.dom.txtPlayerName.textContent = poke.species;
@@ -546,8 +554,8 @@ class PVEBattleController {
       this.renderSideModifiers(this.dom.boxPlayerModifiers, poke, this.state?.player_side);
       this.dom.imgPlayerSprite.src = this.getSpriteUrl(poke, true);
       this.dom.imgPlayerSprite.onerror = () => {
-        const slug = (poke.species || "").toLowerCase().replace("mega ", "").replace("-mega", "").replace(" ", "-").trim();
-        this.dom.imgPlayerSprite.src = `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`;
+        this.dom.imgPlayerSprite.onerror = null;
+        this.dom.imgPlayerSprite.src = resolveBattleSpriteFallbackUrl(poke);
       };
     }
   }
@@ -917,16 +925,7 @@ class PVEBattleController {
   }
 
   getSpriteUrl(poke, isPlayer) {
-    if (poke && typeof poke === "object") {
-      if (poke.image_url) return poke.image_url;
-      var name = poke.species || poke.name || "";
-    } else {
-      var name = String(poke || "");
-    }
-
-    const clean = name.toLowerCase().replace("mega ", "").replace("-mega", "").replace(" ", "-").trim();
-    // Pokédex sprite oficial de Showdown (reconoce a todos los Pokémon de todas las generaciones por nombre)
-    return `https://play.pokemonshowdown.com/sprites/gen5/${clean}.png`;
+    return resolveBattleSpriteUrl(poke);
   }
 
   async sendAction(type, choice, isMega = false) {
@@ -1122,6 +1121,23 @@ class PVEBattleController {
         if (targetPoke) targetPoke.status = ev.status;
         this.renderStatusBadge(badgeEl, ev.status);
         await this.sleep(1300);
+        continue;
+      } else if (ev.type === "MEGA_EVOLVE") {
+        const isAi = ev.side === "ai";
+        const activeKey = isAi ? "ai_active" : "player_active";
+        const spriteEl = isAi ? this.dom.imgAiSprite : this.dom.imgPlayerSprite;
+        if (this.state && ev.pokemon_state) {
+          this.state[activeKey] = ev.pokemon_state;
+          this.renderActivePokemon(ev.side, ev.pokemon_state);
+          this.renderTeamsOverview();
+        }
+        if (spriteEl) {
+          spriteEl.classList.remove("boost-glow");
+          void spriteEl.offsetWidth;
+          spriteEl.classList.add("boost-glow");
+          setTimeout(() => spriteEl.classList.remove("boost-glow"), 550);
+        }
+        await this.sleep(1400);
         continue;
       } else if (ev.type === "FAINT") {
         const isAi = ev.side === "ai";

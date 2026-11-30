@@ -7,6 +7,11 @@
  */
 
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
+import {
+  getMoveEffectivenessInfo,
+  resolveBattleSpriteUrl,
+  resolveBattleSpriteFallbackUrl,
+} from "../../js/battle_helpers.js";
 
 const TYPE_COLORS = {
   Normal: "#94a3b8", Fire: "#ea580c", Water: "#0284c7", Grass: "#16a34a",
@@ -203,11 +208,7 @@ export class PvpBattleOverlayController {
   }
 
   _getSpriteUrl(poke) {
-    if (!poke) return "";
-    if (typeof poke === "object" && poke.image_url) return poke.image_url;
-    const name = typeof poke === "object" ? (poke.species || poke.name || "") : String(poke || "");
-    const clean = name.toLowerCase().replace("mega ", "").replace("-mega", "").replace(/\s+/g, "-").trim();
-    return `https://play.pokemonshowdown.com/sprites/gen5/${clean}.png`;
+    return resolveBattleSpriteUrl(poke);
   }
 
   _renderTeamPreview(payload) {
@@ -818,8 +819,8 @@ export class PvpBattleOverlayController {
     if (imgEl) {
       imgEl.src = this._getSpriteUrl(poke);
       imgEl.onerror = () => {
-        const slug = (poke.species || "").toLowerCase().replace("mega ", "").replace("-mega", "").replace(/\s+/g, "-").trim();
-        imgEl.src = `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`;
+        imgEl.onerror = null;
+        imgEl.src = resolveBattleSpriteFallbackUrl(poke);
       };
     }
   }
@@ -1085,6 +1086,8 @@ export class PvpBattleOverlayController {
     if (move.override_offensive_stat === "def") tags.push("🛡️ Usa Defensa como Ataque");
     if (move.override_defensive_stat === "def") tags.push("🧱 Golpea Defensa física");
 
+    const effInfo = getMoveEffectivenessInfo(move, this.state?.ai_active);
+
     this.dom.statsInspectorCard.innerHTML = `
       <div class="si-header">
         <div class="si-title-block">
@@ -1095,6 +1098,7 @@ export class PvpBattleOverlayController {
           <div class="si-sub-row">
             <span class="type-pill" style="background:${typeColor};">${escapeHtml(typeEs)}</span>
             ${moveNameEn && moveNameEn.toLowerCase() !== moveNameEs.toLowerCase() ? `<span style="color:#94a3b8;">${escapeHtml(moveNameEn)}</span>` : ""}
+            ${effInfo ? `<span class="mi-eff-pill ${effInfo.cls}">${escapeHtml(effInfo.label)}</span>` : ""}
           </div>
         </div>
       </div>
@@ -1306,6 +1310,25 @@ export class PvpBattleOverlayController {
           badgeEl.className = ev.status ? `status-badge status-${ev.status}` : "";
         }
         await this.sleep(950);
+        continue;
+      }
+
+      if (ev.type === "MEGA_EVOLVE") {
+        const isAi = ev.side === "ai";
+        const activeKey = isAi ? "ai_active" : "player_active";
+        const spriteEl = isAi ? this.dom.imgAiSprite : this.dom.imgPlayerSprite;
+        if (this.state && ev.pokemon_state) {
+          this.state[activeKey] = ev.pokemon_state;
+          this._renderActivePokemon(ev.side, ev.pokemon_state, isAi || isSpec);
+          this._renderTeamsOverview();
+        }
+        if (spriteEl) {
+          spriteEl.classList.remove("boost-glow");
+          void spriteEl.offsetWidth;
+          spriteEl.classList.add("boost-glow");
+          setTimeout(() => spriteEl.classList.remove("boost-glow"), 550);
+        }
+        await this.sleep(1150);
         continue;
       }
 

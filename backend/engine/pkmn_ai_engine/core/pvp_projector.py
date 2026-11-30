@@ -322,8 +322,8 @@ def project_battle_for_viewer(
             elif ev.get("type") == "MEGA_EVOLVE":
                 ev["text"] = _rewrite_mega_text(ev, viewer_role, p1_name, p2_name, internal_side)
 
-        # Sanitizar pokemon_state dentro de eventos SWITCH si el lado es oculto
-        if ev.get("type") == "SWITCH" and isinstance(ev.get("pokemon_state"), dict) and is_hidden_side:
+        # Sanitizar pokemon_state dentro de eventos SWITCH / MEGA_EVOLVE si el lado es oculto
+        if ev.get("type") in ("SWITCH", "MEGA_EVOLVE") and isinstance(ev.get("pokemon_state"), dict) and is_hidden_side:
             side_meta = p1_meta if internal_side == "player" else p2_meta
             pid = str(ev["pokemon_state"].get("id") or "")
             ev["pokemon_state"] = sanitize_pokemon_for_public(
