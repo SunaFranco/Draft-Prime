@@ -34,9 +34,24 @@ def export_team_to_showdown(username: str, pokemon_list: List[dict], items_list:
 
         lines.append(f"{name} @ {item}")
         lines.append(f"Ability: {ability}")
-        lines.append(f"{nature} Nature")
         lines.append(f"Level: {level}")
         lines.append(f"Tera Type: {primary_type}")
+
+        evs = poke.get("evs")
+        if isinstance(evs, dict):
+            ev_labels = [
+                ("hp", "HP"),
+                ("atk", "Atk"),
+                ("def", "Def"),
+                ("spa", "SpA"),
+                ("spd", "SpD"),
+                ("spe", "Spe"),
+            ]
+            ev_parts = [f"{int(evs[k])} {label}" for k, label in ev_labels if int(evs.get(k, 0) or 0) > 0]
+            if ev_parts:
+                lines.append(f"EVs: {' / '.join(ev_parts)}")
+
+        lines.append(f"{nature} Nature")
 
         # Usar movimientos seleccionados por el jugador por nivel
         moves = poke.get("selected_moves")

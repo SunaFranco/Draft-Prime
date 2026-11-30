@@ -3877,6 +3877,78 @@ class SubastaPokemonMode(BaseGameMode):
                 await self._send_subasta_state_to_user(session, manager, username)
             return True
 
+        elif action == "subasta_set_pokemon_evs":
+            from backend.engine.pkmn_ai_engine.core.adapter import (
+                EV_STAT_KEYS,
+                MAX_EV_PER_STAT,
+                get_ev_cap_for_year,
+            )
+
+            try:
+                poke_idx = int(message.get("poke_index", message.get("pokemon_index", -1)))
+            except (TypeError, ValueError):
+                poke_idx = -1
+
+            raw_evs = message.get("evs")
+            player = subasta_state["players"].get(username)
+
+            if not player or not (0 <= poke_idx < len(player.get("pokemon", []))):
+                await manager.send_personal(
+                    websocket,
+                    {"event": "error", "data": {"message": "Pokémon inválido para asignar EVs."}},
+                )
+                return True
+
+            if not isinstance(raw_evs, dict):
+                await manager.send_personal(
+                    websocket,
+                    {"event": "error", "data": {"message": "Formato de EVs inválido."}},
+                )
+                return True
+
+            current_year = int(subasta_state.get("current_year", 1) or 1)
+            ev_cap = get_ev_cap_for_year(current_year)
+
+            clean_evs = {}
+            for key in EV_STAT_KEYS:
+                val = raw_evs.get(key, 0)
+                try:
+                    iv = int(val)
+                except (TypeError, ValueError):
+                    await manager.send_personal(
+                        websocket,
+                        {"event": "error", "data": {"message": f"Valor de EV inválido para {key}."}},
+                    )
+                    return True
+                if iv < 0 or iv > MAX_EV_PER_STAT:
+                    await manager.send_personal(
+                        websocket,
+                        {
+                            "event": "error",
+                            "data": {"message": f"Cada stat debe tener entre 0 y {MAX_EV_PER_STAT} EVs."},
+                        },
+                    )
+                    return True
+                clean_evs[key] = iv
+
+            total_evs = sum(clean_evs.values())
+            if total_evs > ev_cap:
+                await manager.send_personal(
+                    websocket,
+                    {
+                        "event": "error",
+                        "data": {
+                            "message": f"Excedes el límite de EVs para el Año {current_year} ({total_evs}/{ev_cap})."
+                        },
+                    },
+                )
+                return True
+
+            player["pokemon"][poke_idx]["evs"] = clean_evs
+            save_game_session(session_id, self.key, subasta_state)
+            await self._send_subasta_state_to_user(session, manager, username)
+            return True
+
         elif action == "subasta_evolve_pokemon":
             poke_idx = int(message.get("poke_index", 0))
             requested_target = message.get("target_name") or message.get("target_species")

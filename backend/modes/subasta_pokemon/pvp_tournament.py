@@ -7,7 +7,7 @@ resolución simultánea de turnos y Modo Espectador para Subasta Pokémon.
 import copy
 from typing import Any, Dict, List, Optional, Tuple
 
-from backend.engine.pkmn_ai_engine.core.adapter import adapt_draft_pokemon
+from backend.engine.pkmn_ai_engine.core.adapter import adapt_draft_pokemon, get_ev_cap_for_year
 from backend.engine.pkmn_ai_engine.core.models import Action, BattleSnapshot
 from backend.engine.pkmn_ai_engine.core.pvp_projector import (
     build_team_preview_for_viewer,
@@ -183,6 +183,7 @@ def lock_player_pvp_team(
 
 def _build_adapted_team(player_data: Dict[str, Any], indices: List[int], year: int) -> List[Dict[str, Any]]:
     target_level = get_level_cap_for_year(year)
+    ev_cap = get_ev_cap_for_year(year)
     owned = player_data.get("pokemon", [])
     team_dicts: List[Dict[str, Any]] = []
     used_ids = set()
@@ -191,7 +192,7 @@ def _build_adapted_team(player_data: Dict[str, Any], indices: List[int], year: i
         if not 0 <= poke_idx < len(owned):
             continue
         raw_poke = copy.deepcopy(owned[poke_idx])
-        ps = adapt_draft_pokemon(raw_poke, override_level=target_level)
+        ps = adapt_draft_pokemon(raw_poke, override_level=target_level, max_ev_total=ev_cap)
         ps.slot_index = slot_idx
         ps.revealed = False
 

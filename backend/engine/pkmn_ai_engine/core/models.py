@@ -367,6 +367,7 @@ class PokemonState:
     max_hp: int = 100
     stats: StatBlock = field(default_factory=StatBlock)
     base_stats: Optional[StatBlock] = None
+    evs: Dict[str, int] = field(default_factory=lambda: {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0})
     nature: str = "Hardy"
     weight_kg: float = 50.0
     boosts: StatBoosts = field(default_factory=StatBoosts)
@@ -435,7 +436,14 @@ class PokemonState:
             "nature": self.nature,
             "weight_kg": self.weight_kg,
             "ivs": {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0},
-            "evs": {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0},
+            "evs": {
+                "hp": int(self.evs.get("hp", 0)),
+                "atk": int(self.evs.get("atk", 0)),
+                "def": int(self.evs.get("def", 0)),
+                "spa": int(self.evs.get("spa", 0)),
+                "spd": int(self.evs.get("spd", 0)),
+                "spe": int(self.evs.get("spe", 0)),
+            },
             "boosts": self.boosts.to_dict(),
             "status": self.status,
             "status_counter": self.status_counter,
@@ -476,6 +484,15 @@ class PokemonState:
         cur_hp = int(data.get("current_hp", data.get("max_hp", 100)))
         max_hp = int(data.get("max_hp", 100))
         raw_base = data.get("base_stats")
+        raw_evs = data.get("evs") if isinstance(data.get("evs"), dict) else {}
+        parsed_evs = {
+            "hp": max(0, min(252, int(raw_evs.get("hp", 0) or 0))),
+            "atk": max(0, min(252, int(raw_evs.get("atk", raw_evs.get("attack", 0)) or 0))),
+            "def": max(0, min(252, int(raw_evs.get("def", raw_evs.get("def_", raw_evs.get("defense", 0))) or 0))),
+            "spa": max(0, min(252, int(raw_evs.get("spa", raw_evs.get("special-attack", 0)) or 0))),
+            "spd": max(0, min(252, int(raw_evs.get("spd", raw_evs.get("special-defense", 0)) or 0))),
+            "spe": max(0, min(252, int(raw_evs.get("spe", raw_evs.get("speed", 0)) or 0))),
+        }
 
         return cls(
             id=str(data.get("id", data.get("species", data.get("name", "pikachu")))),
@@ -486,6 +503,7 @@ class PokemonState:
             max_hp=max_hp,
             stats=StatBlock.from_dict(data.get("stats")),
             base_stats=StatBlock.from_dict(raw_base) if isinstance(raw_base, dict) else None,
+            evs=parsed_evs,
             nature=str(data.get("nature") or "Hardy"),
             weight_kg=float(data.get("weight_kg", 50.0) or 50.0),
             boosts=StatBoosts.from_dict(data.get("boosts")),

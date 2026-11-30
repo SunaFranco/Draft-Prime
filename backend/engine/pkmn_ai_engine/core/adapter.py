@@ -169,6 +169,71 @@ SPECIES_WEIGHTS_KG: Dict[str, float] = {
 }
 
 
+EV_STAT_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
+MAX_EV_PER_STAT = 252
+MAX_EV_TOTAL_CAP = 510
+
+
+def get_ev_cap_for_year(year: Optional[int]) -> int:
+    """Devuelve el tope máximo de EVs distribuibles según el año de la subasta."""
+    if year is None:
+        return MAX_EV_TOTAL_CAP
+    y = int(year)
+    if y <= 1:
+        return 100
+    if y == 2:
+        return 300
+    return MAX_EV_TOTAL_CAP
+
+
+def normalize_evs(raw_evs: Optional[Dict[str, Any]], max_total: Optional[int] = MAX_EV_TOTAL_CAP) -> Dict[str, int]:
+    """
+    Normaliza un diccionario de EVs asegurando:
+    - Solo claves válidas (hp, atk, def, spa, spd, spe)
+    - Cada stat en [0, 252]
+    - La suma total no supera max_total (por defecto 510).
+    """
+    src = raw_evs if isinstance(raw_evs, dict) else {}
+
+    def _read(keys: tuple[str, ...]) -> int:
+        for k in keys:
+            if k in src and src[k] is not None:
+                try:
+                    return max(0, min(MAX_EV_PER_STAT, int(src[k])))
+                except (TypeError, ValueError):
+                    return 0
+        return 0
+
+    evs: Dict[str, int] = {
+        "hp": _read(("hp",)),
+        "atk": _read(("atk", "attack")),
+        "def": _read(("def", "def_", "defense")),
+        "spa": _read(("spa", "special-attack")),
+        "spd": _read(("spd", "special-defense")),
+        "spe": _read(("spe", "speed")),
+    }
+
+    cap = MAX_EV_TOTAL_CAP if max_total is None else max(0, min(MAX_EV_TOTAL_CAP, int(max_total)))
+    total = sum(evs.values())
+    if total > cap:
+        if cap == 0:
+            return {k: 0 for k in EV_STAT_KEYS}
+        # Escalar proporcionalmente manteniendo múltiplos de 4 cuando sea posible y ajustando el sobrante
+        scale = cap / total
+        scaled = {k: min(MAX_EV_PER_STAT, int(evs[k] * scale)) for k in EV_STAT_KEYS}
+        overflow = sum(scaled.values()) - cap
+        if overflow > 0:
+            for k in sorted(EV_STAT_KEYS, key=lambda key: scaled[key], reverse=True):
+                take = min(overflow, scaled[k])
+                scaled[k] -= take
+                overflow -= take
+                if overflow <= 0:
+                    break
+        evs = scaled
+
+    return evs
+
+
 def get_nature_multiplier(nature: Optional[str], stat_key: str) -> float:
     """Devuelve 1.1, 0.9 o 1.0 según la naturaleza oficial de Pokémon Showdown."""
     if not nature:
@@ -255,12 +320,18 @@ def normalize_stats(
     return calc_block, calc_block.hp
 
 
-def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = None) -> PokemonState:
+def adapt_draft_pokemon(
+    data: Dict[str, Any],
+    override_level: Optional[int] = None,
+    max_ev_total: Optional[int] = None,
+) -> PokemonState:
     """
-    Convierte un Pokémon de la subasta draft en un PokemonState listo para combate PVE.
-    Garantiza que siempre tenga 4 movimientos con poder y stats oficiales de Showdown (0 IV / 0 EV).
+    Convierte un Pokémon de la subasta draft en un PokemonState listo para combate PVE/PVP.
+    Garantiza que siempre tenga 4 movimientos con poder y stats oficiales de Showdown (0 IV / EVs configurados).
     Si se especifica override_level (ej. 20 en Año 1, 40 en Año 2, 100 en Año 3),
     escala el nivel, HP y estadísticas del Pokémon a ese nivel.
+    Si se especifica max_ev_total (ej. 100 en Año 1, 300 en Año 2, 510 en Año 3),
+    limita los EVs aplicados a ese máximo.
     """
     raw_name = data.get("name") or data.get("species") or "Pikachu"
     species = str(raw_name).strip()
@@ -296,11 +367,14 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
     else:
         base_block = StatBlock(hp=80, atk=80, def_=80, spa=80, spd=80, spe=80)
 
+    ev_map = normalize_evs(data.get("evs"), max_total=max_ev_total)
+
     stat_block = calculate_showdown_stats(
         base_stats=base_block,
         level=level,
         nature=nature,
         species=species,
+        evs=ev_map,
     )
     max_hp = stat_block.hp
     if override_level is not None or data.get("current_hp") is None:
@@ -410,6 +484,7 @@ def adapt_draft_pokemon(data: Dict[str, Any], override_level: Optional[int] = No
         max_hp=max_hp,
         stats=stat_block,
         base_stats=base_block,
+        evs=ev_map,
         nature=nature,
         weight_kg=float(weight_kg),
         boosts=StatBoosts.from_dict(data.get("boosts")),

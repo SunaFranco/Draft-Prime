@@ -1047,6 +1047,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         openPvpTeamBuilderModal({
           state,
           initialIndices: this._selectedPvpIndices,
+          sessionClient,
           onConfirm: (indices) => {
             this._selectedPvpIndices = indices;
             this.renderCurrentStageView(state, sessionClient, isHost);
@@ -1143,7 +1144,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         }
 
         const presetId = document.getElementById("select-pve-preset")?.value || "brock-rock";
-        openPveTeamBuilderModal(state, presetId);
+        openPveTeamBuilderModal(state, presetId, sessionClient);
       });
     }
 

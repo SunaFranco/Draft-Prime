@@ -117,10 +117,14 @@ class TestShowdownStatsZeroIvEv(unittest.TestCase):
     def test_presets_use_real_base_stats_at_0iv_0ev(self):
         red = get_preset_by_id("red-kanto")
         snorlax_raw = [p for p in red["team"] if p["species"] == "Snorlax"][0]
-        snorlax_50 = adapt_draft_pokemon(snorlax_raw, override_level=50)
+        snorlax_50_zero = adapt_draft_pokemon(snorlax_raw, override_level=50, max_ev_total=0)
         # Snorlax base HP 160 a Lv 50 con 0 IV/0 EV = 160 + 50 + 10 = 220
-        self.assertEqual(snorlax_50.max_hp, 220)
-        self.assertEqual(snorlax_50.stats.atk, 115)
+        self.assertEqual(snorlax_50_zero.max_hp, 220)
+        self.assertEqual(snorlax_50_zero.stats.atk, 115)
+        # Con sus EVs de preset (252 HP / 128 Atk) a Lv 50 sube sus stats reales
+        snorlax_50_ev = adapt_draft_pokemon(snorlax_raw, override_level=50)
+        self.assertEqual(snorlax_50_ev.max_hp, 251)
+        self.assertEqual(snorlax_50_ev.stats.atk, 131)
 
 
 class TestFixedAndDynamicDamageMoves(unittest.TestCase):

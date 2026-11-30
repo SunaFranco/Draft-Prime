@@ -216,6 +216,7 @@ def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
             level=pokemon.level,
             nature=pokemon.nature,
             species=pokemon.species,
+            evs=pokemon.evs,
         )
         # En Showdown, los PS nunca cambian al megaevolucionar
         pokemon.stats = StatBlock(

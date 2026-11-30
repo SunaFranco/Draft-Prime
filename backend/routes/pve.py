@@ -25,7 +25,8 @@ from backend.engine.pkmn_ai_engine import (
     PVE_PRESETS,
     get_preset_by_id,
 )
-from backend.engine.pkmn_ai_engine.core.adapter import adapt_draft_pokemon
+from backend.engine.pkmn_ai_engine.core.adapter import adapt_draft_pokemon, get_ev_cap_for_year
+from backend.engine.pkmn_ai_engine.presets import resolve_preset_pokemon_evs
 
 router = APIRouter()
 
@@ -41,6 +42,36 @@ class StartPVEBattleRequest(BaseModel):
     player_team: List[Dict[str, Any]] = Field(..., description="Lista de hasta 6 Pokémon del jugador")
     year: Optional[int] = Field(None, description="Año actual de la subasta (1 -> Lv.20, 2 -> Lv.40, 3 -> Lv.100)")
     user_id: Optional[str] = None
+
+
+def _resolve_battle_year(year: Optional[int], player_team: List[Dict[str, Any]]) -> int:
+    """Determina el año efectivo (1, 2 o 3) para nivel y presupuesto de EVs."""
+    if year is not None:
+        if year <= 1:
+            return 1
+        if year == 2:
+            return 2
+        return 3
+
+    player_levels = [int(p.get("level", 0) or 0) for p in player_team if p.get("level")]
+    if player_levels:
+        max_lvl = max(player_levels)
+        if max_lvl <= 20:
+            return 1
+        if max_lvl <= 40:
+            return 2
+        return 3
+
+    acq_years = [int(p.get("acquisition_year", 0) or 0) for p in player_team if p.get("acquisition_year")]
+    if acq_years:
+        max_y = max(acq_years)
+        if max_y <= 1:
+            return 1
+        if max_y == 2:
+            return 2
+        return 3
+
+    return 3
 
 
 def _resolve_ai_target_level(year: Optional[int], player_team: List[Dict[str, Any]]) -> int:
@@ -116,19 +147,23 @@ async def start_pve_battle(req: StartPVEBattleRequest):
         raise HTTPException(status_code=400, detail="El equipo del jugador no puede estar vacío.")
 
     target_ai_level = _resolve_ai_target_level(req.year, req.player_team)
+    battle_year = _resolve_battle_year(req.year, req.player_team)
+    ev_cap = get_ev_cap_for_year(battle_year)
 
-    # Convertir Pokémon del jugador usando el adaptador inteligente
+    # Convertir Pokémon del jugador usando el adaptador inteligente (respetando el límite de EVs del año)
     parsed_player_team: List[PokemonState] = []
     for idx, p in enumerate(req.player_team[:6]):
-        ps = adapt_draft_pokemon(p)
+        ps = adapt_draft_pokemon(p, max_ev_total=ev_cap)
         ps.slot_index = idx
         ps.revealed = True
         parsed_player_team.append(ps)
 
-    # Convertir Pokémon de la IA escalando sus niveles y estadísticas al año actual
+    # Convertir Pokémon de la IA escalando sus niveles, EVs y estadísticas al año actual
     parsed_ai_team: List[PokemonState] = []
     for idx, p in enumerate(preset["team"][:6]):
-        ps = adapt_draft_pokemon(p, override_level=target_ai_level)
+        ai_poke_data = dict(p)
+        ai_poke_data["evs"] = resolve_preset_pokemon_evs(p, battle_year)
+        ps = adapt_draft_pokemon(ai_poke_data, override_level=target_ai_level, max_ev_total=ev_cap)
         ps.slot_index = idx
         ps.revealed = (idx == 0)
         parsed_ai_team.append(ps)
