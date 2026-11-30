@@ -5,6 +5,111 @@
 import { BaseGameModeUI } from "../base_mode.js";
 import { showScreen, logEvent } from "../../js/core/ui.js";
 
+const YUGIOH_CARD_CATEGORIES = [
+  {
+    key: "monster",
+    label: "Monstruos",
+    alwaysShow: true,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#d97736" stroke="#f6c28b" stroke-width="1.3"/><path d="M8 5.2l1.2 2.5 2.7.4-2 1.9.5 2.7L8 11.4l-2.4 1.3.5-2.7-2-1.9 2.7-.4L8 5.2z" fill="#fff5e6"/></svg>`,
+  },
+  {
+    key: "spell",
+    label: "Mágicas",
+    alwaysShow: true,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#1b8a6b" stroke="#7ef0cf" stroke-width="1.3"/><path d="M8 4.8L9.6 8.4 13.2 10 9.6 11.6 8 15.2 6.4 11.6 2.8 10 6.4 8.4 8 4.8z" fill="#e6fff7"/></svg>`,
+  },
+  {
+    key: "trap",
+    label: "Trampas",
+    alwaysShow: true,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#b33978" stroke="#f598c8" stroke-width="1.3"/><path d="M8 5.2l4.2 4.8L8 14.8 3.8 10 8 5.2z" stroke="#ffeaf4" stroke-width="1.5" fill="none"/><circle cx="8" cy="10" r="1.4" fill="#ffeaf4"/></svg>`,
+  },
+  {
+    key: "fusion",
+    label: "Fusión",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#7c42b8" stroke="#d4b3ff" stroke-width="1.3"/><circle cx="6.5" cy="10" r="2.7" stroke="#f5ecff" stroke-width="1.4"/><circle cx="9.5" cy="10" r="2.7" stroke="#f5ecff" stroke-width="1.4"/></svg>`,
+  },
+  {
+    key: "synchro",
+    label: "Synchro",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#e5e9f0" stroke="#ffffff" stroke-width="1.3"/><circle cx="8" cy="10" r="3.6" stroke="#334155" stroke-width="1.5"/><circle cx="8" cy="10" r="1.3" fill="#334155"/></svg>`,
+  },
+  {
+    key: "xyz",
+    label: "Xyz",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#18181f" stroke="#f5c542" stroke-width="1.3"/><path d="M8 5.2l1.2 3.1 3.1 1.2-3.1 1.2L8 13.8l-1.2-3.1-3.1-1.2 3.1-1.2L8 5.2z" fill="#f5c542"/></svg>`,
+  },
+  {
+    key: "link",
+    label: "Link",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#1557b0" stroke="#7cb6ff" stroke-width="1.3"/><polygon points="8,5.4 11.8,7.7 11.8,12.3 8,14.6 4.2,12.3 4.2,7.7" stroke="#e6f2ff" stroke-width="1.4" fill="none"/></svg>`,
+  },
+  {
+    key: "ritual",
+    label: "Ritual",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#4672c4" stroke="#a6c4ff" stroke-width="1.3"/><path d="M8 5.2c1.8 2.2 3 3.7 3 5.5a3 3 0 1 1-6 0c0-1.8 1.2-3.3 3-5.5z" fill="#ebf3ff"/></svg>`,
+  },
+  {
+    key: "pendulum",
+    label: "Péndulo",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="9" rx="1.5" fill="#d97736"/><rect x="1" y="10" width="14" height="9" rx="1.5" fill="#1b8a6b"/><rect x="1" y="1" width="14" height="18" rx="2" stroke="#d1fae5" stroke-width="1.3"/><path d="M8 6l3 4-3 4-3-4 3-4z" fill="#ffffff"/></svg>`,
+  },
+  {
+    key: "other",
+    label: "Otras",
+    alwaysShow: false,
+    svg: `<svg viewBox="0 0 16 20" width="14" height="17" fill="none"><rect x="1" y="1" width="14" height="18" rx="2" fill="#4b5563" stroke="#9ca3af" stroke-width="1.3"/><circle cx="8" cy="10" r="2" fill="#e5e7eb"/></svg>`,
+  },
+];
+
+export function classifyYugiohCard(card) {
+  const frame = String(card?.frameType || "").toLowerCase();
+  const type = String(card?.type || "").toLowerCase();
+  const combined = `${frame} ${type}`;
+
+  if (combined.includes("spell") || combined.includes("mágic") || combined.includes("magic")) return "spell";
+  if (combined.includes("trap") || combined.includes("tramp")) return "trap";
+  if (combined.includes("fusion") || combined.includes("fusión")) return "fusion";
+  if (combined.includes("synchro") || combined.includes("sincro")) return "synchro";
+  if (combined.includes("xyz")) return "xyz";
+  if (combined.includes("link") || combined.includes("enlace")) return "link";
+  if (combined.includes("ritual")) return "ritual";
+  if (combined.includes("pendulum") || combined.includes("péndulo")) return "pendulum";
+  if (
+    combined.includes("monster") ||
+    combined.includes("monstruo") ||
+    frame === "normal" ||
+    frame === "effect"
+  ) {
+    return "monster";
+  }
+  return "other";
+}
+
+export function buildCardTypeSummaryHtml(cards) {
+  const counts = {};
+  for (const cat of YUGIOH_CARD_CATEGORIES) counts[cat.key] = 0;
+
+  for (const card of cards || []) {
+    const key = classifyYugiohCard(card);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+
+  return YUGIOH_CARD_CATEGORIES
+    .filter((cat) => cat.alwaysShow || counts[cat.key] > 0)
+    .map((cat) => {
+      const count = counts[cat.key] || 0;
+      return `<span class="ygo-type-badge ygo-type-badge--${cat.key}" title="${cat.label}: ${count}" aria-label="${cat.label}: ${count}"><span class="ygo-type-icon" aria-hidden="true">${cat.svg}</span><span class="ygo-type-count">${count}</span></span>`;
+    })
+    .join("");
+}
+
 export class YugiohDraftModeUI extends BaseGameModeUI {
   constructor() {
     super("cube_draft_yugioh", "Cube Draft (Yugioh)");
@@ -216,6 +321,7 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
   renderPickedDrawer(sessionClient) {
     const drawer = document.getElementById("draft-picked");
     const list = document.getElementById("draft-picked-list");
+    const summary = document.getElementById("draft-picked-summary");
     const toggleBtn = document.getElementById("btn-toggle-picked-cards");
     if (!drawer || !list) return;
 
@@ -225,6 +331,16 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
 
     if (toggleBtn) {
       toggleBtn.innerHTML = `Mis cartas elegidas <span class="draft-picked-count">${this.currentPickedCards.length}</span><span class="draft-picked-chevron" aria-hidden="true">⌄</span>`;
+    }
+
+    if (summary) {
+      if (this.currentPickedCards.length > 0) {
+        summary.innerHTML = buildCardTypeSummaryHtml(this.currentPickedCards);
+        summary.classList.remove("hidden");
+      } else {
+        summary.innerHTML = "";
+        summary.classList.add("hidden");
+      }
     }
 
     list.innerHTML = "";
@@ -316,9 +432,13 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     const pickedDrawer = document.getElementById("draft-picked");
     if (pickedDrawer) pickedDrawer.classList.add("hidden");
     const names = myCollection.map((card) => card.name).filter(Boolean).join("\n");
+    const summaryHtml = myCollection.length > 0
+      ? `<div class="draft-picked-summary draft-results-summary" aria-label="Resumen por tipo de carta">${buildCardTypeSummaryHtml(myCollection)}</div>`
+      : "";
     grid.innerHTML = `
       <section class="draft-results-simple">
         <h2>Resumen de tus cartas (${myCollection.length})</h2>
+        ${summaryHtml}
         <p>Un nombre por línea. Puedes seleccionar el texto o copiar la lista completa.</p>
         <textarea class="draft-results-names" aria-label="Nombres de tus cartas" wrap="off" readonly></textarea>
         <button class="btn-primary draft-results-copy" type="button">Copiar nombres</button>

@@ -365,6 +365,9 @@ function resetCurrentRoomUi() {
   const draftSubtitle = document.getElementById("draft-subtitle");
   if (draftSubtitle) draftSubtitle.textContent = "Esperando que el draft comience...";
   pickedList?.replaceChildren();
+  const pickedSummary = document.getElementById("draft-picked-summary");
+  pickedSummary?.replaceChildren();
+  pickedSummary?.classList.add("hidden");
   document.getElementById("draft-picked")?.classList.add("hidden");
 }
 
