@@ -674,7 +674,7 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
   const hintAbInfo = hints.ability && !String(hints.ability).includes("🔒") ? getAbilityTextEs(hints.ability) : null;
   const hintAbility = hintAbInfo
-    ? `<a href="${buildWikidexUrl(hintAbInfo.es)}" target="_blank" rel="noopener noreferrer" class="badge-link" title="${escapeHtml(hintAbInfo.desc)}">${escapeHtml(hintAbInfo.es)}</a>${hintAbInfo.desc ? `<div style="font-size:0.75rem;color:#93c5fd;margin-top:2px;">ℹ️ ${escapeHtml(hintAbInfo.desc)}</div>` : ""}`
+    ? `<a href="${buildWikidexUrl(hintAbInfo.es)}" target="_blank" rel="noopener noreferrer" class="badge-link" title="${escapeHtml(hintAbInfo.desc)}">${escapeHtml(hintAbInfo.es)}</a>${hintAbInfo.desc ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">ℹ️ ${escapeHtml(hintAbInfo.desc)}</div>` : ""}`
     : hints.ability || (hintThresholds.ability ? `🔒 Incógnito ($${formatMoneyCompact(hintThresholds.ability)})` : "🔒 Incógnito");
 
   const hintNature = hints.nature && !String(hints.nature).includes("🔒")
@@ -742,9 +742,9 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
   let html = `
     <div class="subasta-header">
-      <span class="badge badge-primary">📌 ${data.stage_name}</span>
-      <span class="badge badge-gold">🏆 ${tierDisplayName} · F${currentPhaseIdx}/${totalPhases} · R${Math.min(completedRounds + 1, totalRounds)}/${totalRounds} · ${myWon} míos</span>
-      <span class="badge badge-success">💰 Mi Saldo: $${formatMoneyCompact(myData.money || 0)}</span>
+      <span class="badge badge-primary">${data.stage_name}</span>
+      <span class="badge badge-gold">${tierDisplayName} · F${currentPhaseIdx}/${totalPhases} · R${Math.min(completedRounds + 1, totalRounds)}/${totalRounds} · ${myWon} míos</span>
+      <span class="badge badge-success">Saldo $${formatMoneyCompact(myData.money || 0)}</span>
     </div>
 
     <div class="auction-grid">
@@ -784,7 +784,7 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
       <!-- Panel de Puja y Estado -->
       <div class="card auction-controls-card">
-        <h3>🔥 Estado de la Puja</h3>
+        <h3>Estado de la Puja</h3>
         <p class="current-bid-display ${auction.high_bidder === sessionClient.currentUsername ? 'current-bid-display--win' : 'current-bid-display--lose'}">Puja Actual: <span>$${formatMoneyCompact(auction.current_bid || 0)}</span></p>
         <p class="high-bidder-display">Mayor Pujador: <strong class="${auction.high_bidder === sessionClient.currentUsername ? 'high-bidder-display--win' : 'high-bidder-display--lose'}">${auction.high_bidder || "Ninguno"}</strong></p>
         ${auction.pokeradar_blocked ? `
@@ -834,9 +834,9 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
             ${!isHighBidder ? `
               <div class="btn-group">
-                <button id="btn-buyout" class="btn btn-warning" title="${escapeHtml([auction.my_buyout_note, pokeradarDiscount ? "con Pokeradar" : "", aDeudaActive ? "con A Deuda" : ""].filter(Boolean).join(" · "))}" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>⚡ Compra Directa · $${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}</button>
-                ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>🟣 Master Ball (Gratis)</button>` : ""}
-                <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : "🚪 Retirarse"}</button>
+                <button id="btn-buyout" class="btn btn-warning" title="${escapeHtml([auction.my_buyout_note, pokeradarDiscount ? "con Pokeradar" : "", aDeudaActive ? "con A Deuda" : ""].filter(Boolean).join(" · "))}" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>Compra Directa · $${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}</button>
+                ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>Master Ball (Gratis)</button>` : ""}
+                <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : "Retirarse"}</button>
               </div>
             ` : ""}
           </div>
@@ -1196,10 +1196,10 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
 
       ${!isMyTeamLocked && !isInDebt ? `
         <details class="pve-practice-details" style="margin-top: 14px;">
-          <summary style="cursor: pointer; font-weight: 700; color: #93c5fd;">🤖 Practicar vs IA</summary>
-          <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
+          <summary style="cursor: pointer; font-weight: 700; color: var(--text-main);">🤖 Practicar vs IA</summary>
+          <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: var(--bg-deep); border: 1px solid var(--border-dim); display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <select id="select-pve-preset" style="flex: 1; min-width: 170px; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: white; border: 1px solid #475569; font-size: 0.85rem;">
+              <select id="select-pve-preset" style="flex: 1; min-width: 170px; padding: 8px 10px; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-bright); font-size: 0.85rem;">
                 <option value="brock-rock">Brock · Roca (Fácil)</option>
                 <option value="cynthia-sinnoh">Cynthia · Balanceado (Difícil)</option>
                 <option value="red-kanto">Red · Kanto (Difícil)</option>
@@ -1241,10 +1241,10 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
             <details style="margin-top: 12px;">
               <summary style="cursor: pointer; font-weight: 700; color: #cbd5e1;">⚖️ Adjudicar cruce (Admin)</summary>
               <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                <select id="admin-pvp-resolve-match" style="padding: 6px 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
+                <select id="admin-pvp-resolve-match" style="padding: 6px 10px; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-bright);">
                   ${pendingMatches.map((m) => `<option value="${escapeHtml(m.match_id)}" data-p1="${escapeHtml(m.p1)}" data-p2="${escapeHtml(m.p2)}">${escapeHtml(m.p1)} vs ${escapeHtml(m.p2)} (${escapeHtml(m.status)})</option>`).join("")}
                 </select>
-                <select id="admin-pvp-resolve-winner" style="padding: 6px 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
+                <select id="admin-pvp-resolve-winner" style="padding: 6px 10px; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-bright);">
                   <option value="${escapeHtml(pendingMatches[0].p1)}">Gana ${escapeHtml(pendingMatches[0].p1)} (+3 pts)</option>
                   <option value="${escapeHtml(pendingMatches[0].p2)}">Gana ${escapeHtml(pendingMatches[0].p2)} (+3 pts)</option>
                 </select>
@@ -1570,7 +1570,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
             ? `<a href="https://www.wikidex.net/wiki/${normalizeWikidexName(abilityInfo.es)}" target="_blank" rel="noopener noreferrer" class="badge-link" title="${escapeHtml(abilityInfo.desc)}">${escapeHtml(abilityInfo.es)}</a>`
             : abilityName;
           const abilityDescHtml = abilityInfo?.desc
-            ? `<div class="ability-desc-box" style="font-size:0.74rem;color:#93c5fd;margin-top:4px;line-height:1.3;">${escapeHtml(abilityInfo.desc)}</div>`
+            ? `<div class="ability-desc-box" style="font-size:0.74rem;color:var(--text-muted);margin-top:4px;line-height:1.3;">${escapeHtml(abilityInfo.desc)}</div>`
             : "";
           const itemInfo = itemName && itemName !== 'Sin ítem' && itemName !== 'Sin item' ? getItemTextEs(itemName) : null;
           const itemHtml = itemInfo
@@ -1612,7 +1612,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   <button type="button" class="btn btn-small btn-primary btn-toggle-evolution-menu" data-poke-idx="${pokeIdx}">
                     ✨ Evolucionar (${validEvolutionOptions.length}) ▾
                   </button>
-                  <div class="evolution-menu hidden" id="evo-menu-${pokeIdx}" style="position: absolute; bottom: 100%; left: 0; z-index: 100; background: #1f293d; border: 1px solid #3b82f6; border-radius: 8px; padding: 6px; box-shadow: 0 8px 16px rgba(0,0,0,0.6); min-width: 170px;">
+                  <div class="evolution-menu hidden" id="evo-menu-${pokeIdx}" style="position: absolute; bottom: 100%; left: 0; z-index: 100; background: var(--bg-surface-card); border: 1px solid var(--border-bright); padding: 6px; min-width: 170px;">
                     <div style="font-size: 0.72rem; color: #9ca3af; margin-bottom: 6px; font-weight: bold; text-transform: uppercase;">Elegir evolución:</div>
                     ${validEvolutionOptions.map((opt) => {
                       const optItem = opt.item || '';
@@ -1755,16 +1755,16 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
 
       <div class="inventory-actions">
         <div class="backpack-panel">
-          <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="backpack-menu" aria-expanded="false">🎒 Mochila</button>
+          <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="backpack-menu" aria-expanded="false">Mochila</button>
         </div>
         ${shopVisible ? `
           <div class="backpack-panel">
-            <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="shop-menu" aria-expanded="false">🛒 Tienda</button>
+            <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="shop-menu" aria-expanded="false">Tienda</button>
           </div>
         ` : ""}
         ${fusionStage ? `
           <div class="backpack-panel">
-            <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="fusion-menu" aria-expanded="false">🧬 Fusión</button>
+            <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="fusion-menu" aria-expanded="false">Fusión</button>
           </div>
         ` : ""}
       </div>
@@ -1773,7 +1773,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
         <div class="inventory-modal-overlay" data-modal="fusion-menu" aria-hidden="true">
           <div class="backpack-menu shop-menu" data-menu="fusion-menu">
             <div class="backpack-menu-header">
-              <h4>🧬 Fusión Pokémon</h4>
+              <h4>Fusión Pokémon</h4>
               <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
             </div>
             <p>Consume 2 Pokémon y 1 DNA Splicers. (Tienes <strong>x${bagItems["DNA Splicers"] || 0}</strong>)</p>
@@ -1831,7 +1831,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
       <div class="inventory-modal-overlay" data-modal="backpack-menu" aria-hidden="true">
         <div class="backpack-menu" data-menu="backpack-menu">
           <div class="backpack-menu-header">
-            <h4>🎒 Mochila</h4>
+            <h4>Mochila</h4>
             <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
           </div>
           <div class="backpack-menu-body">
@@ -1848,7 +1848,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   <span class="bag-item-chevron" aria-hidden="true">▾</span>
                 </summary>
                 <div class="bag-item-actions">
-                ${itEs.desc ? `<div style="width:100%;font-size:0.74rem;color:#93c5fd;margin-bottom:4px;">ℹ️ ${escapeHtml(itEs.desc)}</div>` : ""}
+                ${itEs.desc ? `<div style="width:100%;font-size:0.74rem;color:var(--text-muted);margin-bottom:4px;">ℹ️ ${escapeHtml(itEs.desc)}</div>` : ""}
                 <span class="item-qty">x${qty}</span>
                 ${pokemonList.length && itemName === "Capsula Habilidad" ? `<select class="ability-capsule-pokemon-select" data-item-name="${itemName}">
                   ${pokemonList.map((poke, idx) => `<option value="${idx}">${poke.name || `Pokémon ${idx + 1}`}</option>`).join("")}
@@ -1951,7 +1951,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
         <div class="inventory-modal-overlay" data-modal="shop-menu" aria-hidden="true">
           <div class="backpack-menu shop-menu" data-menu="shop-menu">
             <div class="backpack-menu-header">
-              <h4>🛒 ${shopTitle}</h4>
+              <h4>${shopTitle}</h4>
               <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
             </div>
             <p class="shop-balance">Saldo: <strong>$${formatMoneyCompact(myData.money || 0)}</strong></p>

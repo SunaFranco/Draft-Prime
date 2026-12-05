@@ -1136,7 +1136,7 @@ export class PvpBattleOverlayController {
         <div class="bench-details">
           <div style="font-weight: 800; color: white;">${escapeHtml(poke.species)} (Lv. ${poke.level})</div>
           <div style="font-size: 0.75rem; color: var(--text-muted);">${poke.current_hp} / ${poke.max_hp} HP</div>
-          ${abNameEs ? `<div style="font-size: 0.7rem; color: #93c5fd;">🧬 <strong>${escapeHtml(abNameEs)}</strong></div>` : ""}
+          ${abNameEs ? `<div style="font-size: 0.7rem; color: #a1a1aa;">🧬 <strong>${escapeHtml(abNameEs)}</strong></div>` : ""}
           ${movesEs ? `<div style="font-size: 0.68rem; color: #cbd5e1;">⚔️ ${escapeHtml(movesEs)}</div>` : ""}
         </div>
       `;

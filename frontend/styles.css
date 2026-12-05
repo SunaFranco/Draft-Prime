@@ -37,6 +37,7 @@
 
   --font-display: 'Outfit', system-ui, sans-serif;
   --font-body:    'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono:    'IBM Plex Mono', Consolas, monospace;
 }
 
 /* ── Global Reset & Strict 0px Geometry ───────────────────────────────────── */
@@ -708,7 +709,7 @@ button.btn-danger:hover, .btn-danger:hover {
 .config-section-title {
   font-size: 1.05rem;
   font-weight: 800;
-  color: var(--text-bright, #60a5fa);
+  color: var(--text-bright, #22c55e);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 0.25rem;
@@ -731,7 +732,7 @@ button.btn-danger:hover, .btn-danger:hover {
 
 .year-pool-card {
   background: #151c2c;
-  border: 2px solid var(--border-bright, #3b82f6);
+  border: 2px solid var(--border-bright, #22c55e);
   border-radius: 8px;
   padding: 1rem;
   box-shadow: 4px 4px 0px #000;
@@ -2661,9 +2662,9 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .box-odds-rate--rare {
-  background: rgba(59, 130, 246, 0.2);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.5);
+  background: rgba(34, 197, 94, 0.2);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.5);
 }
 
 .box-odds-rate--epic {
@@ -3450,10 +3451,10 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-builder-modal {
-  background: #0f172a;
-  border: 2px solid #3b82f6;
+  background: #0a0a0a;
+  border: 2px solid #22c55e;
   border-radius: 16px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 25px rgba(34, 197, 94, 0.35);
   max-width: 650px;
   width: 100%;
   max-height: 92vh;
@@ -3468,7 +3469,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   justify-content: space-between;
   align-items: flex-start;
   padding: 14px 16px;
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+  background: #111111;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -3476,7 +3477,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 800;
-  color: #93c5fd;
+  color: #a1a1aa;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3520,8 +3521,8 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* Sección Mini-Caja 2x3 */
 .pve-team-section {
-  background: rgba(15, 23, 42, 0.75);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: #0d0d0d;
+  border: 1px solid rgba(34, 197, 94, 0.3);
   border-radius: 12px;
   padding: 10px 12px;
 }
@@ -3538,7 +3539,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-section-title {
   font-weight: 800;
   font-size: 0.88rem;
-  color: #dbeafe;
+  color: #e4e4e7;
 }
 
 .pve-team-count-badge {
@@ -3571,7 +3572,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-team-slot {
-  background: rgba(30, 41, 59, 0.6);
+  background: #141414;
   border-radius: 8px;
   padding: 4px 6px;
   display: flex;
@@ -3592,14 +3593,14 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .pve-team-slot.is-empty:hover,
 .pve-team-slot.drop-hover {
-  border-color: #3b82f6 !important;
-  background: rgba(59, 130, 246, 0.12) !important;
+  border-color: #22c55e !important;
+  background: rgba(34, 197, 94, 0.12) !important;
   transform: scale(1.02);
 }
 
 .pve-team-slot.is-filled {
-  border: 2px solid #3b82f6;
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+  border: 2px solid #22c55e;
+  background: #141414;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
 }
 
@@ -3617,7 +3618,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-slot-num {
   font-size: 0.62rem;
   font-weight: 800;
-  color: #93c5fd;
+  color: #a1a1aa;
 }
 
 .pve-team-slot.is-team-leader .pve-slot-num {
@@ -3722,7 +3723,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(30, 41, 59, 0.45);
+  background: #141414;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 6px 10px;
@@ -3739,7 +3740,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   flex: 1;
   padding: 5px 8px;
   border-radius: 6px;
-  background: #0f172a;
+  background: #0a0a0a;
   color: white;
   border: 1px solid #475569;
   font-size: 0.78rem;
@@ -3748,7 +3749,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* Sección Cajas de Origen */
 .pve-boxes-section {
-  background: rgba(15, 23, 42, 0.6);
+  background: #0d0d0d;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 8px 10px;
@@ -3789,8 +3790,8 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-box-tab.is-active {
-  background: #3b82f6;
-  border-color: #60a5fa;
+  background: #22c55e;
+  border-color: #22c55e;
   color: white;
 }
 
@@ -3807,7 +3808,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-source-poke {
-  background: rgba(30, 41, 59, 0.75);
+  background: #141414;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   padding: 3px;
@@ -3821,9 +3822,9 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-source-poke:hover {
-  border-color: #3b82f6;
+  border-color: #22c55e;
   transform: translateY(-2px);
-  background: rgba(59, 130, 246, 0.15);
+  background: rgba(34, 197, 94, 0.15);
 }
 
 .pve-source-poke.is-assigned {
@@ -3920,7 +3921,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   justify-content: flex-end;
   gap: 10px;
   padding: 12px 16px;
-  background: rgba(15, 23, 42, 0.95);
+  background: #0d0d0d;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -3941,7 +3942,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8) !important;
   border: 2px solid #22c55e !important;
   border-radius: 8px !important;
-  background: #1e293b !important;
+  background: #141414 !important;
   padding: 6px !important;
   max-width: 110px !important;
 }
@@ -4019,7 +4020,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   height: 20px;
   object-fit: contain;
   image-rendering: pixelated;
-  background: rgba(15, 23, 42, 0.9);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.45);
   border-radius: 50%;
   padding: 1px;
@@ -4064,7 +4065,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-item-chip {
   font-size: 0.61rem;
   color: #cbd5e1;
-  background: rgba(15, 23, 42, 0.75);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 999px;
   padding: 1px 5px;
@@ -4075,7 +4076,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-source-search {
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 8px;
   color: #f8fafc;
@@ -4104,7 +4105,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* Panel Inspector Derecho */
 .pve-inspector-card {
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 12px;
   padding: 12px;
@@ -4114,7 +4115,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-inspector-empty {
-  background: rgba(15, 23, 42, 0.65);
+  background: #0d0d0d;
   border: 1px dashed rgba(148, 163, 184, 0.3);
   border-radius: 12px;
   padding: 32px 18px;
@@ -4152,7 +4153,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   height: 56px;
   object-fit: contain;
   image-rendering: pixelated;
-  background: rgba(30, 41, 59, 0.7);
+  background: #141414;
   border-radius: 10px;
   padding: 4px;
   border: 1px solid rgba(148, 163, 184, 0.2);
@@ -4183,8 +4184,8 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-inspector-slot-tag {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.18);
+  color: #a1a1aa;
+  background: rgba(34, 197, 94, 0.18);
   padding: 2px 7px;
   border-radius: 999px;
   white-space: nowrap;
@@ -4212,7 +4213,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-insp-tab {
-  background: rgba(30, 41, 59, 0.7);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.22);
   color: #cbd5e1;
   font-size: 0.75rem;
@@ -4236,7 +4237,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* EVs Editor */
 .pve-ev-budget-box {
-  background: rgba(30, 41, 59, 0.65);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 10px;
   padding: 8px 10px;
@@ -4260,7 +4261,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-ev-budget-bar {
   height: 8px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.9);
+  background: #0d0d0d;
   overflow: hidden;
 }
 
@@ -4283,7 +4284,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-ev-preset-btn {
-  background: rgba(30, 41, 59, 0.85);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.28);
   color: #e2e8f0;
   font-size: 0.69rem;
@@ -4315,7 +4316,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-ev-row {
-  background: rgba(30, 41, 59, 0.45);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 8px;
   padding: 6px 8px;
@@ -4339,7 +4340,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-ev-stat-name.nat-down {
-  color: #60a5fa;
+  color: #22c55e;
 }
 
 .pve-ev-stat-name em {
@@ -4362,7 +4363,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   font-size: 0.82rem;
   font-weight: 800;
   color: #f8fafc;
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   padding: 1px 7px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -4384,7 +4385,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pve-ev-step-btn {
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.28);
   color: #cbd5e1;
   font-size: 0.68rem;
@@ -4402,7 +4403,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .pve-ev-num-input {
   width: 50px;
-  background: rgba(15, 23, 42, 0.9);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 6px;
   color: #f8fafc;
@@ -4518,7 +4519,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   gap: 2px;
   padding: 6px 8px;
   border-radius: 7px;
-  background: rgba(30, 41, 59, 0.65);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.2);
   color: #e2e8f0;
   cursor: pointer;
@@ -4552,7 +4553,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  background: rgba(30, 41, 59, 0.7);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 10px;
   padding: 9px 11px;
@@ -4592,7 +4593,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   gap: 6px;
   padding: 7px 9px;
   border-radius: 8px;
-  background: rgba(30, 41, 59, 0.65);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.22);
   color: #e2e8f0;
   font-size: 0.74rem;
@@ -4609,7 +4610,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pve-bag-qty {
   font-size: 0.68rem;
   color: #7dd3fc;
-  background: rgba(15, 23, 42, 0.8);
+  background: #0d0d0d;
   padding: 1px 6px;
   border-radius: 999px;
 }
@@ -4676,7 +4677,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   max-width: 1120px;
   max-height: 92vh;
   overflow-y: auto;
-  background: linear-gradient(145deg, rgba(17, 24, 39, 0.98), rgba(15, 23, 42, 0.98));
+  background: #111111;
   border: 1px solid rgba(139, 92, 246, 0.35);
   border-radius: 16px;
   padding: 1.75rem;
@@ -4716,7 +4717,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .orders-waiting-summary {
   text-align: left;
-  background: rgba(15, 23, 42, 0.8);
+  background: #0d0d0d;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 1rem;
@@ -4734,7 +4735,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .order-offer-card {
-  background: rgba(15, 23, 42, 0.88);
+  background: #0d0d0d;
   border: 2px solid rgba(255, 255, 255, 0.08);
   border-top: 4px solid var(--order-accent, #8b5cf6);
   border-radius: 12px;
@@ -4780,7 +4781,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  background: rgba(30, 41, 59, 0.7);
+  background: #141414;
   border-radius: 8px;
   padding: 0.45rem 0.75rem;
   font-size: 0.82rem;
@@ -4815,7 +4816,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   gap: 0.5rem;
   padding: 0.5rem 0.6rem;
   border-radius: 8px;
-  background: rgba(30, 41, 59, 0.5);
+  background: #141414;
   cursor: pointer;
   font-size: 0.82rem;
   line-height: 1.35;
@@ -4843,7 +4844,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* HUD Persistente de Orden */
 .order-hud-banner {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 27, 75, 0.75));
+  background: #111111;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-left: 4px solid var(--order-accent, #8b5cf6);
   border-radius: 12px;
@@ -4900,7 +4901,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   font-size: 0.76rem;
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(30, 41, 59, 0.8);
+  background: #141414;
   color: #cbd5e1;
 }
 
@@ -4931,7 +4932,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .order-progress-track {
   height: 8px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 0.3rem;
@@ -4969,7 +4970,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .order-spy-box {
-  background: rgba(15, 23, 42, 0.75);
+  background: #0d0d0d;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
@@ -4983,7 +4984,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .order-spy-pill {
-  background: rgba(30, 41, 59, 0.9);
+  background: #141414;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   padding: 2px 8px;
@@ -5011,7 +5012,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .event-choice-card {
-  background: rgba(15, 23, 42, 0.85);
+  background: #0d0d0d;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 1.1rem;
@@ -5029,7 +5030,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .event-choice-card.is-order-exclusive {
   border: 2px solid #f59e0b;
-  background: linear-gradient(145deg, rgba(30, 27, 75, 0.9), rgba(15, 23, 42, 0.95));
+  background: #111111;
   box-shadow: 0 0 22px rgba(245, 158, 11, 0.25);
 }
 
@@ -5072,7 +5073,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .lujuria-fusion-option-card {
-  background: rgba(30, 41, 59, 0.75);
+  background: #141414;
   border: 1px solid rgba(236, 72, 153, 0.5);
   border-radius: 12px;
   padding: 1.1rem;
@@ -5211,7 +5212,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .farming-gula-x1-badge {
   font-size: 0.7rem;
   color: #94a3b8;
-  background: rgba(30, 41, 59, 0.85);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 999px;
   padding: 1px 7px;
@@ -5252,7 +5253,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-lineup-section {
-  background: rgba(15, 23, 42, 0.55);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 12px;
   padding: 14px;
@@ -5287,7 +5288,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   gap: 3px;
   padding: 8px 6px;
   border-radius: 10px;
-  background: rgba(30, 41, 59, 0.85);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.2);
   text-align: center;
 }
@@ -5356,7 +5357,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-match-card {
-  background: rgba(15, 23, 42, 0.72);
+  background: #0d0d0d;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 12px;
   padding: 12px;
@@ -5366,7 +5367,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-match-card.is-my-match {
-  border-color: rgba(59, 130, 246, 0.55);
+  border-color: rgba(34, 197, 94, 0.55);
   background: rgba(30, 58, 138, 0.2);
 }
 
@@ -5405,7 +5406,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   min-width: 0;
   padding: 5px 8px;
   border-radius: 8px;
-  background: rgba(30, 41, 59, 0.85);
+  background: #141414;
   font-weight: 700;
   font-size: 0.85rem;
   text-align: center;
@@ -5434,10 +5435,10 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 /* ── Overlay Full-Screen de Combate PvP ── */
 #pvp-battle-overlay {
-  --bg-dark: #0f172a;
-  --card-bg: rgba(30, 41, 59, 0.95);
+  --bg-dark: #0a0a0a;
+  --card-bg: #141414;
   --border-color: rgba(255, 255, 255, 0.12);
-  --accent: #3b82f6;
+  --accent: #22c55e;
   --hp-green: #22c55e;
   --hp-yellow: #eab308;
   --hp-red: #ef4444;
@@ -5447,7 +5448,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: radial-gradient(circle at top, #1e293b, #0f172a);
+  background: #0a0a0a;
   color: var(--text-main);
   display: flex;
   flex-direction: column;
@@ -5460,7 +5461,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   justify-content: space-between;
   align-items: center;
   padding: 10px 14px;
-  background: rgba(15, 23, 42, 0.92);
+  background: #0d0d0d;
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-color);
   position: sticky;
@@ -5483,7 +5484,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .pvp-battle-title {
   font-size: 0.9rem;
   font-weight: 800;
-  color: #93c5fd;
+  color: #a1a1aa;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5504,7 +5505,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-turn-badge {
-  background: #3b82f6;
+  background: #22c55e;
   color: white;
   padding: 4px 10px;
   border-radius: 12px;
@@ -5525,7 +5526,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-tp-panel {
-  background: rgba(15, 23, 42, 0.75);
+  background: #0d0d0d;
   border: 1px solid var(--border-color);
   border-radius: 14px;
   padding: 12px;
@@ -5549,7 +5550,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .pvp-tp-card {
   position: relative;
-  background: rgba(30, 41, 59, 0.9);
+  background: #141414;
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 10px;
   padding: 8px 6px;
@@ -5566,14 +5567,14 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-tp-card.is-selectable:hover:not(:disabled) {
-  border-color: #60a5fa;
+  border-color: #22c55e;
   transform: translateY(-2px);
 }
 
 .pvp-tp-card.is-selected {
   border: 2px solid #facc15;
   box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
-  background: rgba(59, 130, 246, 0.18);
+  background: rgba(34, 197, 94, 0.18);
 }
 
 .pvp-tp-leader-badge {
@@ -5581,7 +5582,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   top: 4px;
   right: 4px;
   background: #eab308;
-  color: #0f172a;
+  color: #0a0a0a;
   font-size: 0.6rem;
   font-weight: 900;
   padding: 1px 5px;
@@ -5633,7 +5634,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-battle-arena {
-  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  background: #111111;
   border: 1px solid var(--border-color);
   border-radius: 14px;
   padding: 8px 10px;
@@ -5650,7 +5651,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: #93c5fd;
+  color: #a1a1aa;
   margin-bottom: 1px;
 }
 
@@ -5670,7 +5671,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 }
 
 .pvp-spectator-bar {
-  background: rgba(15, 23, 42, 0.82);
+  background: #0d0d0d;
   border: 1px solid rgba(168, 85, 247, 0.35);
   border-radius: 10px;
   padding: 10px 12px;
@@ -5700,7 +5701,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 #pvp-battle-overlay .side-zone { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #pvp-battle-overlay .side-zone.ai-side { flex-direction: row-reverse; }
-#pvp-battle-overlay .poke-info-card { background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border-color); padding: 6px 10px; border-radius: 10px; flex: 1; min-width: 0; }
+#pvp-battle-overlay .poke-info-card { background: #0d0d0d; border: 1px solid var(--border-color); padding: 6px 10px; border-radius: 10px; flex: 1; min-width: 0; }
 #pvp-battle-overlay .poke-header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 #pvp-battle-overlay .poke-name { font-weight: 800; font-size: 0.88rem; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 #pvp-battle-overlay .poke-level { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; flex-shrink: 0; }
@@ -5716,8 +5717,8 @@ button.fusion-creature-slot:hover:not(:disabled) {
 #pvp-battle-overlay .status-TOX { background: #581c87; color: #f3e8ff; }
 #pvp-battle-overlay .status-SLP { background: #64748b; color: white; }
 #pvp-battle-overlay .status-FRZ { background: #06b6d4; color: white; }
-#pvp-battle-overlay .field-badges-bar { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; align-items: center; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 4px 8px; }
-#pvp-battle-overlay .field-pill { font-size: 0.64rem; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: rgba(59, 130, 246, 0.25); border: 1px solid rgba(147, 197, 253, 0.45); color: #dbeafe; }
+#pvp-battle-overlay .field-badges-bar { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; align-items: center; background: #0d0d0d; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 4px 8px; }
+#pvp-battle-overlay .field-pill { font-size: 0.64rem; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: rgba(34, 197, 94, 0.25); border: 1px solid rgba(161, 161, 170, 0.45); color: #e4e4e7; }
 #pvp-battle-overlay .field-pill.neutral { background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.25); color: #cbd5e1; font-weight: 700; }
 #pvp-battle-overlay .poke-meta-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; font-size: 0.6rem; color: #cbd5e1; }
 #pvp-battle-overlay .meta-tag { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); padding: 1px 4px; border-radius: 3px; font-weight: 700; }
@@ -5729,9 +5730,9 @@ button.fusion-creature-slot:hover:not(:disabled) {
 #pvp-battle-overlay .mod-pill.hazard { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
 #pvp-battle-overlay .mod-pill.screen { background: rgba(6, 182, 212, 0.22); color: #a5f3fc; }
 #pvp-battle-overlay .sprite-container { width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; position: relative; flex-shrink: 0; cursor: pointer; touch-action: none; border-radius: 12px; }
-#pvp-battle-overlay .sprite-hold-hint { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); font-size: 0.52rem; font-weight: 800; color: #cbd5e1; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 999px; padding: 1px 5px; pointer-events: none; }
+#pvp-battle-overlay .sprite-hold-hint { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); font-size: 0.52rem; font-weight: 800; color: #cbd5e1; background: #0d0d0d; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 999px; padding: 1px 5px; pointer-events: none; }
 #pvp-battle-overlay .poke-sprite { width: 100%; height: 100%; max-width: 72px; max-height: 72px; object-fit: contain; pointer-events: none; }
-#pvp-battle-overlay .dialog-box { background: rgba(15, 23, 42, 0.95); border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; min-height: 46px; font-size: 0.82rem; font-weight: 600; display: flex; align-items: center; color: #e2e8f0; }
+#pvp-battle-overlay .dialog-box { background: #0d0d0d; border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; min-height: 46px; font-size: 0.82rem; font-weight: 600; display: flex; align-items: center; color: #e2e8f0; }
 #pvp-battle-overlay .controls-panel { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 #pvp-battle-overlay .moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #pvp-battle-overlay .btn-move { border: none; padding: 7px 9px; border-radius: 10px; color: white; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 52px; }
@@ -5746,54 +5747,54 @@ button.fusion-creature-slot:hover:not(:disabled) {
 #pvp-battle-overlay .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
 #pvp-battle-overlay .btn-mega { background: linear-gradient(135deg, #ec4899, #8b5cf6); border: none; }
 #pvp-battle-overlay .btn-mega.active { background: linear-gradient(135deg, #10b981, #059669); }
-#pvp-battle-overlay .teams-overview-bar { display: flex; align-items: center; justify-content: space-between; gap: 4px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); border-radius: 10px; padding: 6px 8px; }
+#pvp-battle-overlay .teams-overview-bar { display: flex; align-items: center; justify-content: space-between; gap: 4px; background: #0d0d0d; border: 1px solid var(--border-color); border-radius: 10px; padding: 6px 8px; }
 #pvp-battle-overlay .team-minis-side { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 #pvp-battle-overlay .team-minis-side.ai-team-minis { align-items: flex-end; }
 #pvp-battle-overlay .team-minis-label { font-size: 0.6rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); }
 #pvp-battle-overlay .team-minis-row { display: flex; align-items: center; gap: 2px; }
-#pvp-battle-overlay .team-mini-slot { width: 25px; height: 25px; border-radius: 6px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: center; }
-#pvp-battle-overlay .team-mini-slot.active-slot { border-color: #3b82f6; background: rgba(59, 130, 246, 0.2); }
+#pvp-battle-overlay .team-mini-slot { width: 25px; height: 25px; border-radius: 6px; background: #141414; border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: center; }
+#pvp-battle-overlay .team-mini-slot.active-slot { border-color: #22c55e; background: rgba(34, 197, 94, 0.2); }
 #pvp-battle-overlay .team-mini-slot.fainted { filter: grayscale(100%) brightness(0.45); opacity: 0.45; }
 #pvp-battle-overlay .team-mini-img { width: 22px; height: 22px; object-fit: contain; }
 #pvp-battle-overlay .team-mini-img.pokeball-unrevealed { width: 15px; height: 15px; }
 #pvp-battle-overlay .team-minis-divider { font-size: 0.64rem; font-weight: 900; color: #64748b; padding: 0 4px; }
-#pvp-battle-overlay .battle-log-details { background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+#pvp-battle-overlay .battle-log-details { background: #0d0d0d; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
 #pvp-battle-overlay .battle-log-summary { padding: 5px 8px; font-size: 0.7rem; font-weight: 700; color: #94a3b8; cursor: pointer; }
 #pvp-battle-overlay .battle-log-panel { padding: 6px 8px; max-height: 110px; overflow-y: auto; font-size: 0.7rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 3px; }
 #pvp-battle-overlay .log-entry.dmg { color: #fca5a5; }
 #pvp-battle-overlay .log-entry.heal { color: #86efac; }
 #pvp-battle-overlay .log-entry.boost { color: #fde047; }
-#pvp-battle-overlay .log-entry.field { color: #93c5fd; }
+#pvp-battle-overlay .log-entry.field { color: #a1a1aa; }
 #pvp-battle-overlay .bottom-sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); z-index: 1250; display: flex; flex-direction: column; justify-content: flex-end; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
 #pvp-battle-overlay .bottom-sheet.open { opacity: 1; pointer-events: auto; }
-#pvp-battle-overlay .sheet-content { background: #1e293b; border-radius: 20px 20px 0 0; padding: 16px; max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+#pvp-battle-overlay .sheet-content { background: #141414; border-radius: 20px 20px 0 0; padding: 16px; max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 #pvp-battle-overlay .sheet-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
 #pvp-battle-overlay .sheet-title { font-size: 1rem; font-weight: 800; color: white; }
 #pvp-battle-overlay .btn-close-sheet { background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
 #pvp-battle-overlay .bench-list { display: flex; flex-direction: column; gap: 8px; }
-#pvp-battle-overlay .bench-card { display: flex; align-items: center; gap: 10px; background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 12px; cursor: pointer; }
+#pvp-battle-overlay .bench-card { display: flex; align-items: center; gap: 10px; background: #0d0d0d; border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 12px; cursor: pointer; }
 #pvp-battle-overlay .bench-card.fainted { opacity: 0.4; cursor: not-allowed; }
 #pvp-battle-overlay .bench-sprite { width: 48px; height: 48px; object-fit: contain; }
 #pvp-battle-overlay .stats-inspector-overlay { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 23, 0.65); opacity: 0; pointer-events: none; transition: opacity 0.14s ease; }
 #pvp-battle-overlay .stats-inspector-overlay.open { opacity: 1; }
-#pvp-battle-overlay .stats-inspector-card { width: 100%; max-width: 360px; background: #0f172a; border: 1px solid rgba(96, 165, 250, 0.45); border-radius: 16px; padding: 14px; color: #f8fafc; }
+#pvp-battle-overlay .stats-inspector-card { width: 100%; max-width: 360px; background: #0a0a0a; border: 1px solid rgba(34, 197, 94, 0.45); border-radius: 16px; padding: 14px; color: #f8fafc; }
 #pvp-battle-overlay .si-header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.2); padding-bottom: 10px; margin-bottom: 10px; }
 #pvp-battle-overlay .si-sprite { width: 52px; height: 52px; object-fit: contain; }
 #pvp-battle-overlay .si-name-row { display: flex; justify-content: space-between; gap: 6px; }
 #pvp-battle-overlay .si-name { font-weight: 900; font-size: 1rem; }
-#pvp-battle-overlay .si-side-badge { font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
+#pvp-battle-overlay .si-side-badge { font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(34, 197, 94, 0.25); color: #a1a1aa; }
 #pvp-battle-overlay .si-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
-#pvp-battle-overlay .si-meta-box { background: rgba(30, 41, 59, 0.7); border-radius: 8px; padding: 6px 8px; font-size: 0.72rem; }
+#pvp-battle-overlay .si-meta-box { background: #141414; border-radius: 8px; padding: 6px 8px; font-size: 0.72rem; }
 #pvp-battle-overlay .si-meta-label { font-size: 0.6rem; color: #94a3b8; display: block; text-transform: uppercase; }
 #pvp-battle-overlay .si-stats-list { display: flex; flex-direction: column; gap: 5px; }
 #pvp-battle-overlay .si-stat-row { display: grid; grid-template-columns: 58px 1fr 78px; align-items: center; gap: 8px; font-size: 0.74rem; }
-#pvp-battle-overlay .si-stat-bar-bg { height: 8px; background: rgba(30, 41, 59, 0.85); border-radius: 999px; overflow: hidden; }
+#pvp-battle-overlay .si-stat-bar-bg { height: 8px; background: #141414; border-radius: 999px; overflow: hidden; }
 #pvp-battle-overlay .si-stat-bar-fill { height: 100%; border-radius: 999px; }
 #pvp-battle-overlay .si-footer-notes { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.18); font-size: 0.66rem; color: #94a3b8; display: flex; justify-content: space-between; }
-#pvp-battle-overlay .mi-desc-box { background: rgba(30, 41, 59, 0.75); border-radius: 10px; padding: 10px; font-size: 0.78rem; color: #cbd5e1; }
+#pvp-battle-overlay .mi-desc-box { background: #141414; border-radius: 10px; padding: 10px; font-size: 0.78rem; color: #cbd5e1; }
 #pvp-battle-overlay .end-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); z-index: 1350; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
 #pvp-battle-overlay .end-modal.open { opacity: 1; pointer-events: auto; }
-#pvp-battle-overlay .end-card { background: #1e293b; border: 1px solid var(--border-color); border-radius: 20px; padding: 24px; max-width: 400px; width: 100%; text-align: center; }
+#pvp-battle-overlay .end-card { background: #141414; border: 1px solid var(--border-color); border-radius: 20px; padding: 24px; max-width: 400px; width: 100%; text-align: center; }
 #pvp-battle-overlay .end-title { font-size: 1.5rem; font-weight: 900; margin-bottom: 10px; }
 #pvp-battle-overlay .end-title.won { color: #22c55e; }
 #pvp-battle-overlay .end-title.lost { color: #ef4444; }
@@ -5845,20 +5846,20 @@ button.fusion-creature-slot:hover:not(:disabled) {
 #pvp-battle-overlay .si-meta-val { font-weight: 800; color: #f1f5f9; display: block; }
 #pvp-battle-overlay .type-pill { font-size: 0.65rem; font-weight: 800; padding: 2px 7px; border-radius: 4px; color: white; text-transform: uppercase; }
 #pvp-battle-overlay .mi-tags-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-#pvp-battle-overlay .mi-tag { font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(96, 165, 250, 0.16); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.35); }
+#pvp-battle-overlay .mi-tag { font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(34, 197, 94, 0.16); color: #d4d4d8; border: 1px solid rgba(34, 197, 94, 0.35); }
 
 #pvp-battle-overlay .si-stat-row { grid-template-columns: 62px 1fr auto; }
 #pvp-battle-overlay .si-stat-label { font-weight: 800; color: #cbd5e1; display: flex; align-items: center; gap: 3px; }
 #pvp-battle-overlay .si-stat-label.nat-up { color: #86efac; }
 #pvp-battle-overlay .si-stat-label.nat-down { color: #fca5a5; }
 #pvp-battle-overlay .si-stat-nums { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#pvp-battle-overlay .si-real-stat { color: #93c5fd; font-size: 0.69rem; font-weight: 700; margin-left: 4px; }
+#pvp-battle-overlay .si-real-stat { color: #a1a1aa; font-size: 0.69rem; font-weight: 700; margin-left: 4px; }
 #pvp-battle-overlay .si-stat-eff { color: #fde047; font-size: 0.68rem; margin-left: 3px; }
 #pvp-battle-overlay .si-stat-stage { font-size: 0.62rem; font-weight: 800; padding: 0 4px; border-radius: 4px; margin-left: 3px; }
 #pvp-battle-overlay .si-stat-stage.up { background: rgba(34, 197, 94, 0.25); color: #86efac; }
 #pvp-battle-overlay .si-stat-stage.down { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
 #pvp-battle-overlay .si-iv-pill { font-size: 0.62rem; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: rgba(148, 163, 184, 0.16); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3); }
-#pvp-battle-overlay .si-ab-chip { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 2px 6px; margin: 2px 3px 0 0; border-radius: 6px; background: rgba(59, 130, 246, 0.16); color: #dbeafe; border: 1px solid rgba(59, 130, 246, 0.35); }
+#pvp-battle-overlay .si-ab-chip { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 2px 6px; margin: 2px 3px 0 0; border-radius: 6px; background: rgba(34, 197, 94, 0.16); color: #e4e4e7; border: 1px solid rgba(34, 197, 94, 0.35); }
 #pvp-battle-overlay .si-ab-chip.is-hidden-ab { background: rgba(168, 85, 247, 0.18); color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45); }
 #pvp-battle-overlay .si-ab-chip em { font-style: normal; opacity: 0.78; font-size: 0.62rem; }
 
@@ -6129,4 +6130,163 @@ button:hover,
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* ── Unified 1px Topbar ───────────────────────────────────────────────────── */
+.app-user-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 1400px);
+  height: 52px;
+  margin: 0 auto 1.25rem;
+  padding: 0 0 0 1rem;
+  background: var(--bg-surface-card);
+  border: 1px solid var(--border-dim);
+}
+
+.app-topbar-brand {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-main);
+}
+
+.app-topbar-brand span {
+  color: var(--border-neon);
+}
+
+.profile-menu-toggle {
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-left: 1px solid var(--border-dim);
+  background: var(--bg-surface-card);
+}
+
+.profile-menu-toggle:hover {
+  background: #181818;
+  border-color: var(--border-dim);
+}
+
+.profile-menu {
+  top: 52px;
+  border-color: var(--border-bright) !important;
+}
+
+/* ── Symmetrical 1px Subasta Header Strip ─────────────────────────────────── */
+.subasta-header {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-surface-card);
+}
+
+.subasta-header .badge {
+  display: flex;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border: 0 !important;
+  border-left: 1px solid var(--border-dim) !important;
+  background: transparent;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+}
+
+.subasta-header .badge:first-child {
+  border-left: 0 !important;
+}
+
+/* ── Symmetrical 50/50 Auction Grid with Shared 1px Center Divider ────────── */
+.auction-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 !important;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-surface-card);
+}
+
+.auction-grid > .card {
+  border: 0 !important;
+  background: transparent;
+  padding: 1.35rem 1.5rem;
+}
+
+.auction-grid > .auction-controls-card {
+  border-left: 1px solid var(--border-dim) !important;
+}
+
+@media (max-width: 768px) {
+  .subasta-header {
+    grid-template-columns: 1fr;
+  }
+  .subasta-header .badge {
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-dim) !important;
+    padding: 0.5rem 0.8rem;
+  }
+  .subasta-header .badge:first-child {
+    border-top: 0 !important;
+  }
+  .auction-grid {
+    grid-template-columns: 1fr;
+  }
+  .auction-grid > .auction-controls-card {
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-dim) !important;
+  }
+}
+
+/* ── Monospace Tabular Numbers across Key Data ────────────────────────────── */
+.subasta-header .badge,
+.current-bid-display span,
+.base-price strong,
+.auction-stat-row,
+.auction-bst-total,
+.standings-table td:first-child,
+.standings-table td:last-child,
+.shop-item-price,
+.order-hud-progress-text,
+.draft-picked-count,
+.ygo-type-count,
+.pve-ev-stat-vals,
+.pve-ev-num-input,
+.pve-team-count-badge {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Subtle Flat Hover (#181818) & 2px Active Left Indicator ──────────────── */
+.shop-item-row,
+.bag-item-row,
+.room-dashboard-item,
+.picked-card-name,
+.farming-poke-item,
+.standings-table tbody tr {
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.shop-item-row:hover,
+.bag-item-row:hover,
+.room-dashboard-item:hover,
+.picked-card-name:hover,
+.farming-poke-item:hover,
+.standings-table tbody tr:hover {
+  background: #181818 !important;
+}
+
+.bag-item-row[open],
+.picked-card-name[aria-expanded="true"],
+.farming-poke-item.is-assigned,
+.pvp-tp-card.is-selected,
+.order-offer-card.is-selected,
+.pve-move-option.is-selected,
+.move-link.is-selected {
+  border-left: 2px solid var(--border-neon) !important;
 }

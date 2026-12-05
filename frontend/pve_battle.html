@@ -7,11 +7,11 @@
   <link rel="stylesheet" href="styles.css">
   <style>
     :root {
-      --bg-dark: #0f172a;
-      --card-bg: rgba(30, 41, 59, 0.95);
+      --bg-dark: #0a0a0a;
+      --card-bg: #141414;
       --border-color: rgba(255, 255, 255, 0.1);
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
       --hp-green: #22c55e;
       --hp-yellow: #eab308;
       --hp-red: #ef4444;
@@ -27,7 +27,7 @@
     }
 
     body {
-      background: radial-gradient(circle at top, #1e293b, #0f172a);
+      background: #0a0a0a;
       color: var(--text-main);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
@@ -42,7 +42,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 10px 16px;
-      background: rgba(15, 23, 42, 0.85);
+      background: #0d0d0d;
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border-color);
       position: sticky;
@@ -64,14 +64,14 @@
     .battle-title {
       font-size: 0.95rem;
       font-weight: 700;
-      color: #93c5fd;
+      color: #a1a1aa;
       display: flex;
       align-items: center;
       gap: 6px;
     }
 
     .turn-badge {
-      background: #3b82f6;
+      background: #22c55e;
       color: white;
       padding: 4px 10px;
       border-radius: 12px;
@@ -95,7 +95,7 @@
 
     /* Escenario de combate */
     .battle-arena {
-      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      background: #111111;
       border: 1px solid var(--border-color);
       border-radius: 14px;
       padding: 8px 10px;
@@ -120,7 +120,7 @@
     }
 
     .poke-info-card {
-      background: rgba(15, 23, 42, 0.75);
+      background: #0d0d0d;
       border: 1px solid var(--border-color);
       padding: 6px 10px;
       border-radius: 10px;
@@ -219,7 +219,7 @@
       gap: 4px;
       justify-content: space-between;
       align-items: center;
-      background: rgba(15, 23, 42, 0.65);
+      background: #0d0d0d;
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 8px;
       padding: 4px 8px;
@@ -229,9 +229,9 @@
       font-weight: 800;
       padding: 1px 6px;
       border-radius: 999px;
-      background: rgba(59, 130, 246, 0.25);
-      border: 1px solid rgba(147, 197, 253, 0.45);
-      color: #dbeafe;
+      background: rgba(34, 197, 94, 0.25);
+      border: 1px solid rgba(161, 161, 170, 0.45);
+      color: #e4e4e7;
     }
     .field-pill.neutral {
       background: rgba(148, 163, 184, 0.12);
@@ -258,7 +258,7 @@
       width: 100%;
       font-size: 0.6rem;
       line-height: 1.2;
-      color: #93c5fd;
+      color: #a1a1aa;
       margin-top: 2px;
       font-weight: 600;
     }
@@ -324,7 +324,7 @@
     }
 
     .battle-log-details {
-      background: rgba(15, 23, 42, 0.85);
+      background: #0d0d0d;
       border: 1px solid var(--border-color);
       border-radius: 8px;
       overflow: hidden;
@@ -353,10 +353,10 @@
       border-top: 1px solid rgba(255, 255, 255, 0.05);
     }
     .log-turn-header {
-      color: #60a5fa;
+      color: #22c55e;
       font-weight: 800;
       margin-top: 4px;
-      border-bottom: 1px solid rgba(96, 165, 250, 0.2);
+      border-bottom: 1px solid rgba(34, 197, 94, 0.2);
       padding-bottom: 2px;
     }
     .log-entry {
@@ -365,7 +365,7 @@
     .log-entry.dmg { color: #fca5a5; }
     .log-entry.heal { color: #86efac; }
     .log-entry.boost { color: #fde047; }
-    .log-entry.field { color: #93c5fd; }
+    .log-entry.field { color: #a1a1aa; }
 
     /* Barra de Equipos 6v6 con Minisprites (debajo de los movimientos) - 100% Mobile First */
     .teams-overview-bar {
@@ -373,7 +373,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 4px;
-      background: rgba(15, 23, 42, 0.85);
+      background: #0d0d0d;
       border: 1px solid var(--border-color);
       border-radius: 10px;
       padding: 6px 8px;
@@ -412,7 +412,7 @@
       width: 25px;
       height: 25px;
       border-radius: 6px;
-      background: rgba(30, 41, 59, 0.85);
+      background: #141414;
       border: 1px solid rgba(255, 255, 255, 0.1);
       display: flex;
       align-items: center;
@@ -423,9 +423,9 @@
     }
 
     .team-mini-slot.active-slot {
-      border-color: #3b82f6;
-      box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
-      background: rgba(59, 130, 246, 0.2);
+      border-color: #22c55e;
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.6);
+      background: rgba(34, 197, 94, 0.2);
     }
 
     .team-mini-slot.fainted {
@@ -476,8 +476,8 @@
 
     .sprite-container:active,
     .sprite-container.inspecting {
-      background: rgba(59, 130, 246, 0.22);
-      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.7);
+      background: rgba(34, 197, 94, 0.22);
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.7);
       transform: scale(0.96);
     }
 
@@ -490,7 +490,7 @@
       font-weight: 800;
       letter-spacing: 0.2px;
       color: #cbd5e1;
-      background: rgba(15, 23, 42, 0.85);
+      background: #0d0d0d;
       border: 1px solid rgba(148, 163, 184, 0.35);
       border-radius: 999px;
       padding: 1px 5px;
@@ -585,7 +585,7 @@
 
     /* Caja de Diálogo y Eventos - Compacta y centrada */
     .dialog-box {
-      background: rgba(15, 23, 42, 0.95);
+      background: #0d0d0d;
       border: 1px solid var(--border-color);
       border-radius: 10px;
       padding: 8px 12px;
@@ -768,8 +768,8 @@
     .stats-inspector-card {
       width: 100%;
       max-width: 360px;
-      background: linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(30, 41, 59, 0.98));
-      border: 1px solid rgba(96, 165, 250, 0.45);
+      background: #111111;
+      border: 1px solid rgba(34, 197, 94, 0.45);
       border-radius: 16px;
       padding: 14px;
       box-shadow: 0 22px 45px rgba(0, 0, 0, 0.72);
@@ -831,7 +831,7 @@
       flex-shrink: 0;
     }
 
-    .si-side-badge.player { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.5); }
+    .si-side-badge.player { background: rgba(34, 197, 94, 0.25); color: #a1a1aa; border: 1px solid rgba(34, 197, 94, 0.5); }
     .si-side-badge.ai { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5); }
 
     .si-sub-row {
@@ -862,7 +862,7 @@
     }
 
     .si-meta-box {
-      background: rgba(15, 23, 42, 0.65);
+      background: #0d0d0d;
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 8px;
       padding: 6px 8px;
@@ -911,7 +911,7 @@
 
     .si-stat-bar-bg {
       height: 8px;
-      background: rgba(15, 23, 42, 0.85);
+      background: #0d0d0d;
       border-radius: 999px;
       overflow: hidden;
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -931,7 +931,7 @@
     }
 
     .si-real-stat {
-      color: #93c5fd;
+      color: #a1a1aa;
       font-size: 0.69rem;
       font-weight: 700;
       margin-left: 4px;
@@ -967,7 +967,7 @@
     }
 
     .mi-desc-box {
-      background: rgba(15, 23, 42, 0.72);
+      background: #0d0d0d;
       border: 1px solid rgba(148, 163, 184, 0.22);
       border-radius: 10px;
       padding: 10px 11px;
@@ -990,9 +990,9 @@
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(96, 165, 250, 0.16);
-      color: #bfdbfe;
-      border: 1px solid rgba(96, 165, 250, 0.35);
+      background: rgba(34, 197, 94, 0.16);
+      color: #d4d4d8;
+      border: 1px solid rgba(34, 197, 94, 0.35);
     }
 
     .mi-eff-pill {
@@ -1045,7 +1045,7 @@
     }
 
     .sheet-content {
-      background: #1e293b;
+      background: #141414;
       border-top: 1px solid var(--border-color);
       border-radius: 20px 20px 0 0;
       padding: 16px;
@@ -1088,7 +1088,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      background: rgba(15, 23, 42, 0.6);
+      background: #0d0d0d;
       border: 1px solid var(--border-color);
       padding: 8px 12px;
       border-radius: 12px;
@@ -1136,7 +1136,7 @@
     }
 
     .end-card {
-      background: #1e293b;
+      background: #141414;
       border: 1px solid var(--border-color);
       border-radius: 20px;
       padding: 24px;
