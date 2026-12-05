@@ -1671,6 +1671,10 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                 </div>
                 <button type="button" class="btn btn-small btn-secondary btn-open-moves" data-poke-idx="${pokeIdx}">Movimientos</button>
                 <div class="moves-editor-panel">
+                  <div class="move-controls move-view-actions">
+                    <button type="button" class="btn btn-small btn-secondary btn-back-moves" data-poke-idx="${pokeIdx}">Volver</button>
+                    <button type="button" class="btn btn-small btn-primary btn-edit-moves" data-poke-idx="${pokeIdx}">Modificar</button>
+                  </div>
                   <div class="move-controls move-edit-actions">
                     <button type="button" class="btn btn-small btn-secondary btn-back-moves" data-poke-idx="${pokeIdx}">Volver</button>
                     <button type="button" class="btn btn-small btn-primary btn-save-moves" data-poke-idx="${pokeIdx}">Guardar</button>

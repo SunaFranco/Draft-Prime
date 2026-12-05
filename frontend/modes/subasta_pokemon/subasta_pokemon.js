@@ -659,7 +659,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     document.querySelectorAll(".btn-open-moves").forEach((button) => {
       button.addEventListener("click", () => {
         const panel = button.closest(".moves-selector-box");
-        if (panel) updateMoveUiState(panel, "editing");
+        if (panel) updateMoveUiState(panel, "view");
       });
     });
 
