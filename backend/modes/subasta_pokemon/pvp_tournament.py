@@ -734,6 +734,8 @@ def finalize_pvp_match(
     w_ord = orders_engine.get_player_order_state(subasta_state, winner_username)
     if w_ord and w_ord.get("confirmed"):
         w_ord.setdefault("metrics", {})["combats_won"] = int(w_ord.get("metrics", {}).get("combats_won", 0)) + 1
+        winner_team_names = _get_locked_pokemon_names(subasta_state, tournament, winner_username)
+        w_ord["last_combat_won_pokemon_names"] = list(winner_team_names)
 
     l_ord = orders_engine.get_player_order_state(subasta_state, loser_username)
     if l_ord and l_ord.get("confirmed"):
@@ -744,10 +746,16 @@ def finalize_pvp_match(
         for participant in (p1, p2):
             p_ord = orders_engine.get_player_order_state(subasta_state, participant)
             if p_ord and p_ord.get("order_key") == "lujuria":
+                played_years = p_ord.setdefault("chimera_pvp_played_years", [])
+                if year not in played_years:
+                    played_years.append(year)
+                failed_years = p_ord.setdefault("chimera_pvp_failed_years", [])
                 chimera_name = p_ord.get("chimera_fusion_name")
                 team_names = _get_locked_pokemon_names(subasta_state, tournament, participant)
                 if not chimera_name or chimera_name not in team_names:
                     p_ord["chimera_pvp_failed"] = True
+                    if year not in failed_years:
+                        failed_years.append(year)
 
     orders_engine.evaluate_all_players_missions(subasta_state)
 

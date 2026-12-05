@@ -281,7 +281,7 @@ export function renderTurnEventChoicesView(data, sessionClient) {
       ${isPereza ? `
         <div class="pereza-skip-event-box">
           <button type="button" id="btn-pereza-skip-event" class="btn btn-secondary btn-large">
-            💤 Saltar (+$25K)
+            ${category === "negative" ? "💤 Saltar (Sin bono)" : "💤 Saltar (+$25K)"}
           </button>
         </div>
       ` : ""}
@@ -302,8 +302,9 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
   const pokemonList = myData.pokemon || [];
   const isPereza = data.orders?.order?.key === "pereza";
 
+  const perezaSkipLabel = turnEvent.category === "negative" ? "💤 Saltar (Sin bono)" : "💤 Saltar (+$25K)";
   const perezaSkipBtn = isPereza
-    ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top: 0.75rem;">💤 Saltar (+$25K)</button>`
+    ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top: 0.75rem;">${perezaSkipLabel}</button>`
     : "";
 
   // Eventos que requieren elegir un rival
@@ -386,7 +387,7 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
         </div>
         <div class="btn-group">
           <button type="button" id="btn-resolve-order-alchemy" class="btn btn-primary btn-large">
-            💋 Fusionar Gratis (Aleatorio)
+            💋 Fusionar Gratis (2 opciones)
           </button>
           <button type="button" class="btn btn-secondary btn-large btn-resolve-order-dilemma" data-accept="false">
             Rechazar Pacto
@@ -401,10 +402,10 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
     return `
       <div class="order-event-controls">
         <div class="order-spy-pills" style="justify-content: center; margin-bottom: 0.5rem;">
-          <span class="order-spy-pill" style="border-color: rgba(239,68,68,0.5); color: #fca5a5;">35% 🤢 Empacho (-$50K)</span>
-          <span class="order-spy-pill" style="border-color: rgba(245,158,11,0.5); color: #fde68a;">25% 💰 +$150K</span>
-          <span class="order-spy-pill" style="border-color: rgba(168,85,247,0.5); color: #d8b4fe;">20% 🟣 Master Ball</span>
-          <span class="order-spy-pill" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">20% 🍎 Restos</span>
+          <span class="order-spy-pill" style="border-color: rgba(239,68,68,0.5); color: #fca5a5;">45% 🤢 Empacho (-$50K)</span>
+          <span class="order-spy-pill" style="border-color: rgba(245,158,11,0.5); color: #fde68a;">20% 💰 +$150K</span>
+          <span class="order-spy-pill" style="border-color: rgba(168,85,247,0.5); color: #d8b4fe;">17.5% 🟣 Master Ball</span>
+          <span class="order-spy-pill" style="border-color: rgba(16,185,129,0.5); color: #6ee7b7;">17.5% 🍎 Restos</span>
         </div>
         <button type="button" id="btn-resolve-order-event" class="btn btn-warning btn-large" data-mode="simple">
           🎰 Girar la Ruleta del Bufé

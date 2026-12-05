@@ -922,6 +922,7 @@ async def init_subasta_round(session: dict):
     no_touch_players = []
     huelga_blocked_players = []
     blind_bidders_players = []
+    no_counterbid_rival_players = []
     for username, player in subasta_state["players"].items():
         effect_year = player.get("se_mira_no_se_toca_year")
         remaining_auctions = int(player.get("se_mira_no_se_toca_remaining", 0))
@@ -945,6 +946,14 @@ async def init_subasta_round(session: dict):
             if int(p_order.get("blind_bidders_rounds_left", 0)) > 0:
                 blind_bidders_players.append(username)
                 p_order["blind_bidders_rounds_left"] = int(p_order["blind_bidders_rounds_left"]) - 1
+            if (
+                p_order.get("no_counterbid_rival_year") == current_year
+                and int(p_order.get("no_counterbid_rival_rounds_left", 0)) > 0
+            ):
+                no_counterbid_rival_players.append(username)
+                p_order["no_counterbid_rival_rounds_left"] = int(p_order["no_counterbid_rival_rounds_left"]) - 1
+                if p_order["no_counterbid_rival_rounds_left"] <= 0:
+                    p_order["no_counterbid_rival_year"] = None
 
     blocked_union = set(no_touch_players).union(huelga_blocked_players)
     eligible_players = [
@@ -1022,6 +1031,7 @@ async def init_subasta_round(session: dict):
         "no_touch_players": no_touch_players,
         "huelga_blocked_players": huelga_blocked_players,
         "blind_bidders_players": blind_bidders_players,
+        "no_counterbid_rival_players": no_counterbid_rival_players,
         "was_buyout": False,
         "used_master_ball": False,
     }
@@ -1868,25 +1878,32 @@ class SubastaPokemonMode(BaseGameMode):
             elif choices and len(choices) > 0:
                 category = choices[0].get("category")
 
-            player["money"] = player.get("money", 0) + orders_data.PEREZA_SKIP_EVENT_REWARD
+            skip_reward = 0 if category == "negative" else orders_data.PEREZA_SKIP_EVENT_REWARD
+            if skip_reward > 0:
+                player["money"] = player.get("money", 0) + skip_reward
             if p_order:
                 metrics = p_order.setdefault("metrics", {})
-                metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + orders_data.PEREZA_SKIP_EVENT_REWARD
+                if skip_reward > 0:
+                    metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + skip_reward
                 if category == "positive":
                     metrics["positive_events_skipped"] = int(metrics.get("positive_events_skipped", 0)) + 1
-                orders_engine.add_order_notification(
-                    subasta_state,
-                    username,
-                    f"💤 Saltaste el evento ({category or 'turno'}) y cobraste +$25K.",
-                    "reward",
+                notif_msg = (
+                    f"💤 Saltaste el evento ({category or 'turno'}) y cobraste +$25K."
+                    if skip_reward > 0
+                    else "💤 Saltaste el evento negativo y evitaste el castigo."
                 )
+                orders_engine.add_order_notification(subasta_state, username, notif_msg, "reward")
 
             subasta_state.setdefault("current_turn_event_choices", {})[username] = None
             subasta_state.setdefault("current_turn_events", {})[username] = {
                 "id": "pereza_skipped",
                 "category": category or "neutral",
                 "title": "💤 Evento Saltado (Pereza)",
-                "description": "Decidiste no participar en este evento y cobraste +$25K.",
+                "description": (
+                    "Decidiste no participar en este evento y cobraste +$25K."
+                    if skip_reward > 0
+                    else "Evitaste este evento negativo sin cobrar bono."
+                ),
                 "type": "skipped",
             }
             player["resolved_turn"] = True
@@ -1915,13 +1932,45 @@ class SubastaPokemonMode(BaseGameMode):
                 ):
                     candidates = await asyncio.to_thread(get_fusion_pokemon_from_db)
                     preview = build_fusion_preview(pokemon[idx_a], pokemon[idx_b], candidates)
-                    chosen = choose_fusion_candidate(preview) if preview.get("pokemon") else None
+                    sacrificed_names = [
+                        pokemon[idx_a].get("name", "Pokémon"),
+                        pokemon[idx_b].get("name", "Pokémon"),
+                    ]
                     for index in sorted((idx_a, idx_b), reverse=True):
                         consumed = pokemon.pop(index)
                         held_item = consumed.get("item") or consumed.get("held_item")
                         if held_item:
                             add_item_to_inventory(player, held_item)
-                    if chosen:
+
+                    options = []
+                    if preview.get("pokemon"):
+                        option_one = choose_fusion_candidate(preview)
+                        if option_one:
+                            remaining_entries = [
+                                entry for entry in preview.get("pokemon", [])
+                                if entry.get("name") != option_one.get("name")
+                            ]
+                            option_two = (
+                                choose_fusion_candidate({**preview, "pokemon": remaining_entries})
+                                if remaining_entries
+                                else None
+                            )
+                        else:
+                            option_two = choose_fusion_candidate(preview)
+                        options = [opt for opt in (option_one, option_two) if opt]
+
+                    if len(options) >= 2:
+                        player["pending_lujuria_fusion"] = {
+                            "options": options,
+                            "sacrificed": sacrificed_names,
+                        }
+                        await manager.send_personal(websocket, {
+                            "event": "subasta_lujuria_fusion_choices",
+                            "data": {"options": options, "sacrificed": sacrificed_names},
+                        })
+                        ok, msg = True, "💋 Alquimia Prohibida: elige tu fusión entre las 2 opciones."
+                    elif len(options) == 1:
+                        chosen = options[0]
                         result = await asyncio.to_thread(
                             poke_api.fetch_pokemon_data,
                             chosen["name"],
@@ -1938,11 +1987,12 @@ class SubastaPokemonMode(BaseGameMode):
                         orders_engine.add_order_notification(
                             subasta_state, username, f"💋 Alquimia Prohibida exitosa: nació {result.get('name')}!", "reward"
                         )
+                        ok, msg = True, "Pacto de Alquimia Prohibida resuelto."
                     else:
                         orders_engine.add_order_notification(
                             subasta_state, username, "💋 Alquimia Prohibida falló: ambos Pokémon se perdieron.", "warning"
                         )
-                    ok, msg = True, "Pacto de Alquimia Prohibida resuelto."
+                        ok, msg = True, "Pacto de Alquimia Prohibida resuelto."
                 else:
                     await manager.send_personal(websocket, {"event": "error", "data": {"message": "Selecciona 2 Pokémon distintos para fusionar."}})
                     return True
@@ -2852,6 +2902,10 @@ class SubastaPokemonMode(BaseGameMode):
                 w_ord = orders_engine.get_player_order_state(subasta_state, winner_u)
                 if w_ord and w_ord.get("confirmed"):
                     w_ord.setdefault("metrics", {})["combats_won"] = int(w_ord.get("metrics", {}).get("combats_won", 0)) + 1
+                    winner_team = message.get("winner_pokemon_names")
+                    if not isinstance(winner_team, list) or not winner_team:
+                        winner_team = [p.get("name") for p in players[winner_u].get("pokemon", []) if p.get("name")]
+                    w_ord["last_combat_won_pokemon_names"] = list(winner_team)
                 l_ord = orders_engine.get_player_order_state(subasta_state, loser_u)
                 if l_ord and l_ord.get("confirmed"):
                     loser_team = message.get("loser_pokemon_names")
@@ -2863,13 +2917,21 @@ class SubastaPokemonMode(BaseGameMode):
                 for p_u, team_field in ((player_one, "player_one_pokemon"), (player_two, "player_two_pokemon")):
                     p_ord = orders_engine.get_player_order_state(subasta_state, p_u)
                     if p_ord and p_ord.get("order_key") == "lujuria":
+                        played_years = p_ord.setdefault("chimera_pvp_played_years", [])
+                        if match_year not in played_years:
+                            played_years.append(match_year)
+                        failed_years = p_ord.setdefault("chimera_pvp_failed_years", [])
                         chimera_name = p_ord.get("chimera_fusion_name")
                         submitted_team = message.get(team_field)
                         if not chimera_name:
                             p_ord["chimera_pvp_failed"] = True
+                            if match_year not in failed_years:
+                                failed_years.append(match_year)
                         elif isinstance(submitted_team, list) and submitted_team:
                             if chimera_name not in submitted_team:
                                 p_ord["chimera_pvp_failed"] = True
+                                if match_year not in failed_years:
+                                    failed_years.append(match_year)
 
             orders_engine.evaluate_all_players_missions(subasta_state)
 

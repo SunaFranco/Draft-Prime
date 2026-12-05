@@ -689,6 +689,56 @@ export function renderAuctionView(data, sessionClient, isHost) {
   const totalRounds = data.current_phase_total_rounds ?? quota;
   const currentPhaseIdx = (data.current_pool_phase_index ?? 0) + 1;
   const totalPhases = (data.current_year_phases?.length) || 1;
+  const showAuctionStats = isPokemonRevealed || canWinnerPreviewPokemon;
+  const rawStats = (showAuctionStats && poke && typeof poke.stats === "object") ? poke.stats : null;
+  const statDefs = [
+    { label: "HP", keys: ["hp"] },
+    { label: "ATK", keys: ["attack", "atk"] },
+    { label: "DEF", keys: ["defense", "def", "def_"] },
+    { label: "SPA", keys: ["special-attack", "spa"] },
+    { label: "SPD", keys: ["special-defense", "spd"] },
+    { label: "SPE", keys: ["speed", "spe"] },
+  ];
+  const statEntries = rawStats
+    ? statDefs.map((def) => {
+        const val = def.keys.reduce((acc, k) => (acc !== null ? acc : (rawStats[k] !== undefined ? Number(rawStats[k]) : null)), null);
+        return { label: def.label, val: Number.isFinite(val) ? val : 0 };
+      })
+    : [];
+  const hasRealStats = statEntries.some((s) => s.val > 0);
+  const bstTotal = statEntries.reduce((sum, s) => sum + s.val, 0);
+  const getStatBarColor = (v) => (v >= 115 ? "#22c55e" : v >= 85 ? "#84cc16" : v >= 60 ? "#eab308" : "#ef4444");
+  const auctionStatsHtml = hasRealStats
+    ? `
+      <div class="auction-base-stats">
+        <div class="auction-stats-head">
+          <span>STATS BASE</span>
+          <span class="auction-bst-total">BST ${bstTotal}</span>
+        </div>
+        <div class="auction-stats-rows">
+          ${statEntries.map((s) => {
+            const pct = Math.min(100, Math.round((s.val / 180) * 100));
+            return `
+              <div class="auction-stat-row">
+                <span class="auction-stat-label">${s.label}</span>
+                <span class="auction-stat-val">${s.val}</span>
+                <div class="auction-stat-track">
+                  <div class="auction-stat-fill" style="width:${pct}%; background:${getStatBarColor(s.val)};"></div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `
+    : `
+      <div class="auction-base-stats auction-base-stats--locked">
+        <div class="auction-stats-head">
+          <span>STATS BASE</span>
+          <span class="auction-bst-total">🔒 $${formatMoneyCompact(revealPrice)}</span>
+        </div>
+      </div>
+    `;
 
   let html = `
     <div class="subasta-header">
@@ -700,7 +750,7 @@ export function renderAuctionView(data, sessionClient, isHost) {
     <div class="auction-grid">
       <!-- Tarjeta del Pokémon Subastado -->
       <div class="card auction-poke-card">
-        <h3 class="auction-pokemon-title ${canWinnerPreviewPokemon ? 'auction-pokemon-title--winner' : ''}">${isPokemonRevealed || canWinnerPreviewPokemon ? `${poke.is_shiny ? '✨ ' : '🔍 '}${poke.name}${poke.is_shiny ? ' ✨' : ''}` : "🔍 Pokémon Incógnito"}</h3>
+        <h3 class="auction-pokemon-title ${canWinnerPreviewPokemon ? 'auction-pokemon-title--winner' : ''}">${isPokemonRevealed || canWinnerPreviewPokemon ? `${poke.is_shiny ? '✨ ' : ''}${poke.name}${poke.is_shiny ? ' ✨' : ''}` : "Pokémon Incógnito"}</h3>
         <div class="poke-image-wrapper ${isPokemonRevealed || canWinnerPreviewPokemon ? 'poke-image-wrapper--revealed' : ''}">
           ${isPokemonRevealed || canWinnerPreviewPokemon
             ? `<img src="${poke.image_url}" alt="${poke.name}" class="poke-thumb poke-thumb--revealed" />`
@@ -709,27 +759,27 @@ export function renderAuctionView(data, sessionClient, isHost) {
         ${isPokemonRevealed && auction.finished ? `<p class="base-price"><strong>Adjudicado a:</strong> ${auction.winner || "Ninguno"}</p>` : `<p class="base-price">Precio Inicial: <strong>$${formatMoneyCompact(auction.base_price || 5000)}</strong></p>`}
 
         ${auction.reveal_hold_until ? `
-          <div class="reveal-countdown" style="margin-top: 12px;">
-            <div style="display:flex; justify-content:space-between; font-size: 12px; margin-bottom: 6px; color: #e5e7eb;">
-              <span>Revelando</span>
+          <div class="reveal-countdown" style="margin-top: 10px;">
+            <div style="display:flex; justify-content:space-between; font-size: 11px; margin-bottom: 4px; color: var(--text-muted);">
+              <span>REVELANDO</span>
               <span>${Math.max(0, Math.ceil(revealCountdownMs / 1000))}s</span>
             </div>
-            <div data-reveal-bar style="direction: rtl; width: 100%; height: 10px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden;">
-              <div data-reveal-fill style="height: 100%; width: ${revealPercent}%; background: linear-gradient(90deg, #fbbf24, #f59e0b, #ef4444); border-radius: 999px; transition: width 0.12s linear;"></div>
+            <div data-reveal-bar style="direction: rtl; width: 100%; height: 6px; background: var(--border-dim); overflow: hidden;">
+              <div data-reveal-fill style="height: 100%; width: ${revealPercent}%; background: var(--accent-gold); transition: width 0.12s linear;"></div>
             </div>
           </div>
         ` : ""}
 
-        <div class="hints-box">
-          <h4>💡 Pistas</h4>
+        <div class="hints-box hints-box--compact">
           <ul>
-            <li><strong>Tipo 1:</strong> ${hintPrimaryType}</li>
-            <li><strong>Tipo 2:</strong> ${hintSecondaryType}</li>
-            <li><strong>Identidad:</strong> ${isPokemonRevealed || canWinnerPreviewPokemon ? `<span style="color:#4ade80;font-weight:bold;">${poke.name}</span>` : `🔒 $${formatMoneyCompact(revealPrice)}`}</li>
-            <li><strong>Habilidad:</strong> ${hintAbility}</li>
-            <li><strong>Naturaleza:</strong> ${hintNature}</li>
+            <li><span>Tipo 1</span><strong>${hintPrimaryType}</strong></li>
+            <li><span>Tipo 2</span><strong>${hintSecondaryType}</strong></li>
+            <li><span>Habilidad</span><strong>${hintAbility}</strong></li>
+            <li><span>Naturaleza</span><strong>${hintNature}</strong></li>
           </ul>
         </div>
+
+        ${auctionStatsHtml}
       </div>
 
       <!-- Panel de Puja y Estado -->
@@ -961,10 +1011,10 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
           ${renderOrderExclusiveEventControls(data, sessionClient)}
         ` : isItemReward ? `
           <button id="btn-resolve-event" class="btn btn-primary btn-large">🎰 Girar ruleta</button>
-          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Saltar (+$25K)</button>` : ""}
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">${turnEvent.category === "negative" ? "💤 Saltar (Sin bono)" : "💤 Saltar (+$25K)"}</button>` : ""}
         ` : `
           <button id="btn-resolve-event" class="btn btn-primary btn-large">✨ Resolver</button>
-          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Saltar (+$25K)</button>` : ""}
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">${turnEvent.category === "negative" ? "💤 Saltar (Sin bono)" : "💤 Saltar (+$25K)"}</button>` : ""}
         `}
       </div>
 
@@ -2161,7 +2211,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: `${baseZone.name} del Deseo`,
       isBuffed: true,
-      buffBadge: "💋 +10% Éxito",
+      buffBadge: "💋 +15% Éxito",
       buffColor: "#ec4899",
     };
   }
@@ -2192,7 +2242,7 @@ export function getFarmingAffinity(pokemon, zoneKey, orderContext = null) {
   const buffTags = [];
 
   if (orderContext && orderContext.orderKey) {
-    const { orderKey, zonePokeCount = 0, rivalZones = [], lostPokeNames = [] } = orderContext;
+    const { orderKey, zonePokeCount = 0, rivalZones = [], lostPokeNames = [], wonPokeNames = [] } = orderContext;
 
     // Soberbia: +1 afinidad garantizada en el Templo del Ego
     if (orderKey === "soberbia" && zoneKey === "templo") {
@@ -2210,17 +2260,22 @@ export function getFarmingAffinity(pokemon, zoneKey, orderContext = null) {
       isBuffed = true;
       buffTags.push("🎭 +15%");
     }
-    // Ira: +25% si participó en el último combate perdido
-    if (orderKey === "ira" && lostPokeNames.includes(String(pokemon.name || "").toLowerCase())) {
+    // Ira: +25% si participó en el último combate perdido, +10% si participó en el último ganado
+    const pokeLower = String(pokemon.name || "").toLowerCase();
+    if (orderKey === "ira" && lostPokeNames.includes(pokeLower)) {
       chance = Math.min(100, chance + 25);
       isBuffed = true;
       buffTags.push("💥 +25%");
-    }
-    // Lujuria: +10% si hay 2+ Pokémon asignados en esta zona
-    if (orderKey === "lujuria" && zonePokeCount >= 2) {
+    } else if (orderKey === "ira" && wonPokeNames.includes(pokeLower)) {
       chance = Math.min(100, chance + 10);
       isBuffed = true;
-      buffTags.push("💋 +10%");
+      buffTags.push("💥 +10%");
+    }
+    // Lujuria: +15% si hay 2+ Pokémon asignados en esta zona
+    if (orderKey === "lujuria" && zonePokeCount >= 2) {
+      chance = Math.min(100, chance + 15);
+      isBuffed = true;
+      buffTags.push("💋 +15%");
     }
   }
 
@@ -2266,6 +2321,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
   const orderKey = orders.confirmed && orders.order ? orders.order.key : null;
   const rivalZones = Array.isArray(farming.marked_rival_zones) ? farming.marked_rival_zones : [];
   const lostPokeNames = (orders.last_combat_lost_pokemon_names || []).map((n) => String(n).toLowerCase());
+  const wonPokeNames = (orders.last_combat_won_pokemon_names || []).map((n) => String(n).toLowerCase());
 
   if (status === "revealing") {
     const results = farming.my_results || [];
@@ -2439,10 +2495,12 @@ export function renderFarmingView(data, sessionClient, isHost) {
               const assignedZoneMeta = assignedBaseZone
                 ? getOrderFarmingZoneMeta(assignedZoneKey, assignedBaseZone, orderKey, farming, (myAssignments[assignedZoneKey] || []).length, orders)
                 : null;
-              const hasIraRevenge = orderKey === "ira" && lostPokeNames.includes(String(poke.name || "").toLowerCase());
+              const pokeNameLower = String(poke.name || "").toLowerCase();
+              const hasIraRevenge = orderKey === "ira" && lostPokeNames.includes(pokeNameLower);
+              const hasIraMomentum = orderKey === "ira" && !hasIraRevenge && wonPokeNames.includes(pokeNameLower);
 
               return `
-                <div class="farming-poke-item${isAssigned ? " is-assigned" : ""}${hasIraRevenge ? " is-ira-revenge" : ""}"
+                <div class="farming-poke-item${isAssigned ? " is-assigned" : ""}${hasIraRevenge || hasIraMomentum ? " is-ira-revenge" : ""}"
                   data-poke-idx="${idx}"
                   data-is-assigned="${isAssigned ? "1" : "0"}"
                   data-assigned-zone="${assignedZoneKey || ""}"
@@ -2458,7 +2516,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
                     <div class="farming-mini-types">
                       ${(poke.types || []).map((t) => `<span class="farming-type-tag type-${String(t).toLowerCase()}">${escapeHtml(t)}</span>`).join("")}
                     </div>
-                    ${hasIraRevenge ? `<span class="farming-ira-tag">💥 Revancha (+25%)</span>` : ""}
+                    ${hasIraRevenge ? `<span class="farming-ira-tag">💥 Revancha (+25%)</span>` : (hasIraMomentum ? `<span class="farming-ira-tag">💥 Inercia (+10%)</span>` : "")}
                     ${assignedBaseZone ? `
                       <span class="farming-assigned-tag">${assignedBaseZone.icon} ${escapeHtml(assignedZoneMeta.displayName)}</span>
                     ` : ""}
@@ -2502,6 +2560,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
                             zonePokeCount: assignedToZone.length,
                             rivalZones,
                             lostPokeNames,
+                            wonPokeNames,
                           })
                         : null;
 

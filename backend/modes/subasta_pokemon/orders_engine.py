@@ -288,14 +288,14 @@ def validate_order_bid_rules(
         return None
     current_year = int(subasta_state.get("current_year", 1))
 
-    # 1. Envidia Negativo: Complejo de Inferioridad (no contrapujar al Rival Marcado)
+    # 1. Envidia Negativo: Complejo de Inferioridad (primeras 4 rondas del próximo año sin contrapujar al Rival Marcado)
     if (
-        p_order.get("no_counterbid_rival_year") == current_year
+        username in (auction.get("no_counterbid_rival_players") or [])
         and p_order.get("marked_rival")
         and auction.get("high_bidder") == p_order.get("marked_rival")
     ):
         return (
-            f"Complejo de Inferioridad: este año tienes prohibido contrapujar a tu "
+            f"Complejo de Inferioridad: en esta ronda tienes prohibido contrapujar a tu "
             f"Rival Marcado ({p_order['marked_rival']})."
         )
 
@@ -547,18 +547,22 @@ def compute_farming_order_modifiers(
             success_chance = min(1.0, success_chance + 0.15)
             notes.append(f"🎭 Envidia (+15% copia zona de {rival})")
 
-    # Ira: +25% éxito si el Pokémon participó en el último combate perdido
+    # Ira: +25% éxito si el Pokémon participó en el último combate perdido, +10% si participó en el último ganado
     if order_key == "ira":
         lost_names = {str(n).lower() for n in (p_order.get("last_combat_lost_pokemon_names") or [])}
+        won_names = {str(n).lower() for n in (p_order.get("last_combat_won_pokemon_names") or [])}
         poke_name = str(poke.get("name", "")).lower()
         if poke_name and poke_name in lost_names:
             success_chance = min(1.0, success_chance + 0.25)
             notes.append("💥 Ira (+25% Espíritu de Revancha)")
+        elif poke_name and poke_name in won_names:
+            success_chance = min(1.0, success_chance + 0.10)
+            notes.append("💥 Ira (+10% Inercia Ganadora)")
 
-    # Lujuria: +10% éxito mutuo si mandas 2 o más Pokémon a la misma zona
+    # Lujuria: +15% éxito mutuo si mandas 2 o más Pokémon a la misma zona
     if order_key == "lujuria" and zone_poke_count >= 2:
-        success_chance = min(1.0, success_chance + 0.10)
-        notes.append("💋 Lujuria (+10% Afinidad Seductora)")
+        success_chance = min(1.0, success_chance + 0.15)
+        notes.append("💋 Lujuria (+15% Afinidad Seductora)")
 
     return affinity_count, success_chance, notes
 
@@ -602,15 +606,15 @@ def apply_order_exclusive_event(
 
     # --- SOBERBIA ---
     if ev_type == "order_vision_monarca":
-        player["money"] = player.get("money", 0) + 35000
-        metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 35000
+        player["money"] = player.get("money", 0) + 75000
+        metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 75000
         # Pre-sortear el primer Pokémon del próximo año para revelarlo
         next_tier = "normal"
         preview_poke = poke_api.get_random_pokemon_from_tier(next_tier, next_year, _get_year_level_cap(next_year))
         subasta_state.setdefault("monarch_previews", {})[str(next_year)] = preview_poke
         p_order["monarch_vision_preview"] = preview_poke
         msg = (
-            f"👑 Visión del Monarca: +$35K obtenidos. Primer Pokémon del Año {next_year}: "
+            f"👑 Visión del Monarca: +$75K obtenidos. Primer Pokémon del Año {next_year}: "
             f"{preview_poke.get('name')} ({'/'.join(preview_poke.get('types', []))}, "
             f"Hab: {preview_poke.get('ability')}, Nat: {preview_poke.get('nature')})."
         )
@@ -704,7 +708,8 @@ def apply_order_exclusive_event(
 
     if ev_type == "order_complejo_inferioridad":
         p_order["no_counterbid_rival_year"] = next_year
-        return True, f"🎭 Complejo de Inferioridad: durante todo el Año {next_year} tienes prohibido contrapujar a tu Rival Marcado."
+        p_order["no_counterbid_rival_rounds_left"] = 4
+        return True, f"🎭 Complejo de Inferioridad: durante las primeras 4 rondas de subasta del Año {next_year} tienes prohibido contrapujar a tu Rival Marcado."
 
     # --- IRA ---
     if ev_type == "order_puno_furia":
@@ -748,9 +753,7 @@ def apply_order_exclusive_event(
         for b in berries:
             _add_item(player, b, 1)
         p_order["free_roulette_tickets"] = int(p_order.get("free_roulette_tickets", 0)) + 1
-        player["money"] = player.get("money", 0) + 40000
-        metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 40000
-        return True, f"🍔 Banquete Pantagruélico: recibiste {', '.join(berries)}, 1 tirada de ruleta gratis y +$40K."
+        return True, f"🍔 Banquete Pantagruélico: recibiste {', '.join(berries)} y 1 tirada de ruleta gratis."
 
     if ev_type == "order_bufe_gambling":
         bufe_pool = [
@@ -780,16 +783,16 @@ def apply_order_exclusive_event(
             },
         ]
         roll = random.random()
-        if roll < 0.35:
+        if roll < 0.45:
             player["money"] = player.get("money", 0) - 50000
             chosen_slot = bufe_pool[0]
             msg = "🍔 ¡Empacho en el Bufé! Perdiste $50K."
-        elif roll < 0.60:
+        elif roll < 0.65:
             player["money"] = player.get("money", 0) + 150000
             metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 150000
             chosen_slot = bufe_pool[1]
             msg = "🍔 ¡Premio Mayor en el Bufé! Ganaste +$150K."
-        elif roll < 0.80:
+        elif roll < 0.825:
             _add_item(player, orders_data.MASTER_BALL_ITEM, 1)
             chosen_slot = bufe_pool[2]
             msg = "🍔 ¡INCREÍBLE! Conseguiste una 🟣 Master Ball (Compra Directa gratis en subasta)."
@@ -1085,10 +1088,15 @@ def on_year_transition(
             if y1_rank is not None and rank_now < int(y1_rank):
                 metrics["rank_climbed_year2"] = 1
 
-        # 6. Lujuria M1: Quimera Viviente (si sobrevivió todos los PvP de Año 1 y 2)
-        if old_year == 2 and new_year == 3:
-            if p_order.get("chimera_fusion_name") and not p_order.get("chimera_pvp_failed"):
-                metrics["chimera_all_pvp_y1_y2"] = 1
+        # 6. Lujuria M1: Quimera Viviente (sobrevivió todos los PvP de 1 año completo: Año 1 o Año 2)
+        if old_year in (1, 2) and new_year == old_year + 1:
+            played_years = p_order.get("chimera_pvp_played_years") or []
+            failed_years = p_order.get("chimera_pvp_failed_years") or []
+            if p_order.get("chimera_fusion_name"):
+                if old_year in played_years and old_year not in failed_years:
+                    metrics["chimera_all_pvp_y1_y2"] = 1
+                elif not played_years and old_year == 2 and not p_order.get("chimera_pvp_failed"):
+                    metrics["chimera_all_pvp_y1_y2"] = 1
 
         # 7. Pereza Neutral: Huelga de Brazos Caídos (calcular mitad de la subasta del nuevo año)
         if p_order.get("huelga_skip_year") == new_year:
@@ -1098,8 +1106,8 @@ def on_year_transition(
             total_year_lots = sum(int(c) for c in year_pool.values() if isinstance(c, (int, float, str)) and int(c) > 0) * max(1, len(players))
             p_order["huelga_skip_lots_remaining"] = max(1, total_year_lots // 2)
 
-    # 8. Soberbia M2: Superioridad Absoluta (Mayor BST de la sala al llegar al Año 3)
-    if new_year == 3 and players:
+    # 8. Soberbia M2: Superioridad Absoluta (Mayor BST de la sala al iniciar Año 2 o Año 3)
+    if new_year in (2, 3) and players:
         bst_by_player = {u: orders_data.calculate_box_bst(p.get("pokemon", [])) for u, p in players.items()}
         max_bst = max(bst_by_player.values(), default=0)
         if max_bst > 0:
@@ -1179,6 +1187,7 @@ def build_client_order_payload(subasta_state: dict, username: str) -> dict:
         "pending_roulette_reroll": copy.deepcopy(p_state.get("pending_roulette_reroll")),
         "monarch_vision_preview": copy.deepcopy(p_state.get("monarch_vision_preview")),
         "last_combat_lost_pokemon_names": list(p_state.get("last_combat_lost_pokemon_names") or []),
+        "last_combat_won_pokemon_names": list(p_state.get("last_combat_won_pokemon_names") or []),
         "notifications": list(orders_sys.get("notifications", {}).get(username, [])),
         "rivals_list": [u for u in subasta_state.get("players", {}) if u != username],
     }

@@ -72,7 +72,7 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
             {
                 "id": "soberbia_superioridad",
                 "name": "Superioridad Absoluta",
-                "description": "Llegar al Año 3 teniendo la Caja de Pokémon con el mayor BST total de toda la sala.",
+                "description": "Tener la Caja de Pokémon con el mayor BST total de toda la sala al iniciar el Año 2 o el Año 3.",
                 "target": 1,
                 "metric": "highest_bst_year3",
             },
@@ -191,7 +191,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         ),
         "farming_passive_title": "Espíritu de Revancha",
         "farming_passive_description": (
-            "Los Pokémon que hayan participado en tu último combate perdido obtienen +25% de probabilidad de éxito en farmeo."
+            "Los Pokémon que hayan participado en tu último combate perdido obtienen +25% de probabilidad de éxito en farmeo, "
+            "y los de tu último combate ganado obtienen +10%."
         ),
         "missions": [
             {
@@ -223,8 +224,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         "sin": "Lujuria",
         "icon": "💋",
         "color": "#ec4899",
-        "mascot": "Salazzle",
-        "mascot_slug": "salazzle",
+        "mascot": "Milotic",
+        "mascot_slug": "milotic",
         "legendary": "Enamorus",
         "legendary_slug": "enamorus-incarnate",
         "requires_marked_rival": False,
@@ -235,28 +236,28 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         ),
         "farming_passive_title": "Afinidad Seductora",
         "farming_passive_description": (
-            "Si envías 2 o más Pokémon a una misma zona de farmeo, reciben +10% de probabilidad de éxito mutuo."
+            "Si envías 2 o más Pokémon a una misma zona de farmeo, reciben +15% de probabilidad de éxito mutuo."
         ),
         "missions": [
             {
                 "id": "lujuria_quimera",
                 "name": "Quimera Viviente",
-                "description": "Crear una fusión con DNA Splicers y alinear a esa misma fusión en todos los combates PvP de los dos primeros años.",
+                "description": "Crear una fusión con DNA Splicers y alinear a esa misma fusión en todos los combates PvP de un año completo (Año 1 o Año 2).",
                 "target": 1,
                 "metric": "chimera_all_pvp_y1_y2",
             },
             {
                 "id": "lujuria_variedad",
                 "name": "Variedad Seductora",
-                "description": "Llegar a tener los 18 tipos elementales existentes representados en tu Caja de Pokémon.",
-                "target": 18,
+                "description": "Llegar a tener al menos 12 tipos elementales distintos representados en tu Caja de Pokémon.",
+                "target": 12,
                 "metric": "unique_types_in_box",
             },
             {
                 "id": "lujuria_trio",
                 "name": "Trío Apasionado",
-                "description": "Enviar 3 Pokémon a la misma zona de farmeo y lograr que los 3 tengan éxito simultáneamente al menos 3 veces.",
-                "target": 3,
+                "description": "Enviar 3 Pokémon a la misma zona de farmeo y lograr que los 3 tengan éxito simultáneamente al menos 2 veces.",
+                "target": 2,
                 "metric": "farming_trio_sweeps",
             },
         ],
@@ -318,8 +319,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         "requires_marked_rival": False,
         "passive_title": "Beneficio de la Inacción",
         "passive_description": (
-            "En la fase de eventos puedes elegir 'Saltar Evento' (incluso los positivos) "
-            "y cobrar $25K directos al banco."
+            "En la fase de eventos puedes elegir 'Saltar Evento': si es positivo o neutral cobras +$25K; "
+            "si es negativo evitas el castigo sin cobrar bono."
         ),
         "farming_passive_title": "Siesta Remunerada",
         "farming_passive_description": (
@@ -361,7 +362,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "positive",
             "title": "👑 Visión del Monarca",
-            "description": "Te revela con antelación el primer Pokémon de la subasta del próximo año (stats, habilidad y naturaleza) y recibes +$35K.",
+            "description": "Te revela con antelación el primer Pokémon de la subasta del próximo año (stats, habilidad y naturaleza) y recibes +$75K.",
             "type": "order_vision_monarca",
         },
         "neutral": {
@@ -437,7 +438,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "negative",
             "title": "🎭 Complejo de Inferioridad",
-            "description": "Durante toda la subasta del próximo año tienes estrictamente prohibido contrapujar a tu Rival Marcado si él lidera un lote.",
+            "description": "Durante las primeras 4 rondas de subasta del próximo año tienes estrictamente prohibido contrapujar a tu Rival Marcado si él lidera un lote.",
             "type": "order_complejo_inferioridad",
         },
     },
@@ -486,7 +487,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "neutral",
             "title": "💋 Pacto de Alquimia Prohibida",
-            "description": "Fusiona 2 de tus Pokémon sin gastar DNA Splicers, pero la especie resultante es aleatoria e irreversible. También puedes rechazarlo.",
+            "description": "Fusiona 2 de tus Pokémon sin gastar DNA Splicers; se sortean 2 resultados posibles para que elijas cuál conservar. También puedes rechazarlo.",
             "type": "order_alquimia_prohibida",
         },
         "negative": {
@@ -506,7 +507,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "positive",
             "title": "🍔 Banquete Pantagruélico",
-            "description": "Recibes 2 bayas competitivas aleatorias, 1 cupón de tirada de ruleta gratis en la tienda y +$40K en efectivo.",
+            "description": "Recibes 2 bayas competitivas aleatorias y 1 cupón de tirada de ruleta gratis en la tienda.",
             "type": "order_banquete_pantagruelico",
         },
         "neutral": {
@@ -515,7 +516,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "neutral",
             "title": "🍔 Todo o Nada en el Bufé",
-            "description": "Giras una ruleta de alto riesgo: puedes ganar +$150K, una Master Ball (Buyout gratis) o Leftovers, pero hay 35% de Empacho (-$50K).",
+            "description": "Giras una ruleta de alto riesgo: 20% +$150K, 17.5% Master Ball (Buyout gratis) o 17.5% Leftovers, pero hay 45% de Empacho (-$50K).",
             "type": "order_bufe_gambling",
         },
         "negative": {
@@ -646,6 +647,7 @@ def create_empty_player_order_state(draft_offers: List[str]) -> Dict[str, Any]:
         "blood_challenge_rival": None,
         "blood_challenge_year": None,
         "no_counterbid_rival_year": None,
+        "no_counterbid_rival_rounds_left": 0,
         "puno_furia_pending": False,
         "duelo_muerte_active": False,
         "furia_descontrolada_year": None,
@@ -656,8 +658,11 @@ def create_empty_player_order_state(draft_offers: List[str]) -> Dict[str, Any]:
         "huelga_skip_lots_remaining": 0,
         "apatia_extrema_year": None,
         "last_combat_lost_pokemon_names": [],
+        "last_combat_won_pokemon_names": [],
         "chimera_fusion_name": None,
         "chimera_pvp_failed": False,
+        "chimera_pvp_failed_years": [],
+        "chimera_pvp_played_years": [],
         "year1_rank": None,
         "pending_roulette_reroll": None,
     }
