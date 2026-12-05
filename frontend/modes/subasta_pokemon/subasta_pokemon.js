@@ -289,7 +289,7 @@ async function playCoinflipAnimation(event, onAccept) {
     : `Perdiste $${amount}`;
   const acceptButton = document.createElement("button");
   acceptButton.className = "btn btn-primary btn-large";
-  acceptButton.textContent = "Aceptar y continuar";
+  acceptButton.textContent = "Continuar";
   acceptButton.addEventListener("click", () => {
     acceptButton.disabled = true;
     overlay.remove();
@@ -643,12 +643,6 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
             statsSub.textContent = mvInfo.statsLabel;
             pill.appendChild(statsSub);
           }
-          if (mvInfo.desc) {
-            const small = document.createElement("small");
-            small.style.cssText = "display:block;font-size:0.68rem;opacity:0.88;font-weight:normal;margin-top:2px;";
-            small.textContent = mvInfo.desc;
-            pill.appendChild(small);
-          }
           return pill;
         });
         if (!movePills.length) {
@@ -665,7 +659,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     document.querySelectorAll(".btn-open-moves").forEach((button) => {
       button.addEventListener("click", () => {
         const panel = button.closest(".moves-selector-box");
-        if (panel) updateMoveUiState(panel, "view");
+        if (panel) updateMoveUiState(panel, "editing");
       });
     });
 

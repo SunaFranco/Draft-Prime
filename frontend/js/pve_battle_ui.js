@@ -136,7 +136,7 @@ class PVEBattleController {
     this.dom.btnToggleMega.addEventListener("click", () => {
       this.wantsMega = !this.wantsMega;
       this.dom.btnToggleMega.classList.toggle("active", this.wantsMega);
-      this.dom.btnToggleMega.textContent = this.wantsMega ? "✓ Mega Lista" : "⚡ Megaevolución";
+      this.dom.btnToggleMega.textContent = this.wantsMega ? "⚡ Mega ✓" : "⚡ Mega";
     });
 
     this.dom.btnOpenSwitch.addEventListener("click", () => this.openBenchSheet());
@@ -306,7 +306,7 @@ class PVEBattleController {
           <div class="type-tags" style="margin-top:4px;">${typesHtml}</div>
           <div class="si-sub-row">
             <span>❤️ <strong>${poke.current_hp} / ${poke.max_hp}</strong> (${hpPct}%)</span>
-            <span class="si-iv-pill">Base (Real · ${totalEvs} EVs)</span>
+            ${totalEvs > 0 ? `<span class="si-iv-pill">${totalEvs} EVs</span>` : ""}
           </div>
         </div>
       </div>
@@ -326,7 +326,7 @@ class PVEBattleController {
       </div>
       <div class="si-stats-list">${rowsHtml}</div>
       <div class="si-footer-notes">
-        <span>${extraNotes.length ? extraNotes.join(" · ") : "Fórmula oficial Pokémon Showdown"}</span>
+        ${extraNotes.length ? `<span>${extraNotes.join(" · ")}</span>` : ""}
         <span>Suelta para cerrar</span>
       </div>
     `;
@@ -369,7 +369,7 @@ class PVEBattleController {
     const mechanicsDesc = this.describeMoveEffect(move);
     const fullDesc = primaryDesc
       ? primaryDesc
-      : (mechanicsDesc || "Ataque directo sin efectos secundarios adicionales.");
+      : (mechanicsDesc || "Sin efectos secundarios.");
 
     const tags = [];
     if (move.makes_contact) tags.push("🤝 Contacto");
@@ -410,11 +410,11 @@ class PVEBattleController {
       </div>
       <div class="si-meta-grid">
         <div class="si-meta-box">
-          <span class="si-meta-label">Poder Base (PB)</span>
+          <span class="si-meta-label">Poder</span>
           <span class="si-meta-val">${bpVal}</span>
         </div>
         <div class="si-meta-box">
-          <span class="si-meta-label">Precisión (PR)</span>
+          <span class="si-meta-label">Precisión</span>
           <span class="si-meta-val">${accVal}</span>
         </div>
         <div class="si-meta-box">
@@ -429,7 +429,6 @@ class PVEBattleController {
       <div class="mi-desc-box">${fullDesc}</div>
       ${tags.length ? `<div class="mi-tags-row">${tags.map(t => `<span class="mi-tag">${t}</span>`).join("")}</div>` : ""}
       <div class="si-footer-notes">
-        <span>Inspección · No ejecuta el ataque</span>
         <span>Suelta para cerrar</span>
       </div>
     `;
@@ -641,31 +640,27 @@ class PVEBattleController {
       const label = weatherMap[this.state.weather] || this.state.weather;
       const turns = this.state.weather_turns ? ` (${this.state.weather_turns}t)` : "";
       pills.push(`<span class="field-pill">${label}${turns}</span>`);
-    } else {
-      pills.push(`<span class="field-pill neutral">🌤️ Clima: Despejado</span>`);
     }
     if (this.state.terrain) {
       const label = terrainMap[this.state.terrain] || this.state.terrain;
       const turns = this.state.terrain_turns ? ` (${this.state.terrain_turns}t)` : "";
       pills.push(`<span class="field-pill">${label}${turns}</span>`);
-    } else {
-      pills.push(`<span class="field-pill neutral">🌱 Terreno: Normal</span>`);
     }
     if (this.state.trick_room_turns > 0) {
       pills.push(`<span class="field-pill">🌀 Espacio Raro (${this.state.trick_room_turns}t)</span>`);
     }
 
     this.dom.boxFieldBadges.innerHTML = pills.join("");
+    this.dom.boxFieldBadges.style.display = pills.length ? "" : "none";
   }
 
   renderPokeMeta(container, poke) {
     if (!container || !poke) return;
     const tags = [];
-    let abilityDesc = "";
     if (poke.ability) {
       const abInfo = getAbilityTextEs(poke.ability);
       const abNameEs = poke.ability_es || abInfo.es || poke.ability;
-      abilityDesc = abInfo.desc || poke.ability_desc || "";
+      const abilityDesc = abInfo.desc || poke.ability_desc || "";
       tags.push(`<span class="meta-tag" title="${abilityDesc || 'Habilidad'}">🧬 ${abNameEs}</span>`);
     }
     if (poke.item) {
@@ -676,9 +671,6 @@ class PVEBattleController {
     }
     if (poke.stats?.spe) {
       tags.push(`<span class="meta-tag" title="Velocidad Base">⚡ Vel ${poke.stats.spe}</span>`);
-    }
-    if (abilityDesc) {
-      tags.push(`<div class="ability-desc-line">ℹ️ ${abilityDesc}</div>`);
     }
     container.innerHTML = tags.join("");
   }
@@ -958,12 +950,12 @@ class PVEBattleController {
       this.state = data.state;
       this.wantsMega = false;
       this.dom.btnToggleMega.classList.remove("active");
-      this.dom.btnToggleMega.textContent = "⚡ Megaevolución";
+      this.dom.btnToggleMega.textContent = "⚡ Mega";
       this.render();
 
       // Chequear si el combate terminó o si hay cambio forzado
       if (data.battle_status === "won") {
-        this.showEndModal(true, "¡Has derrotado a todo el equipo rival! Eres el vencedor.");
+        this.showEndModal(true, "Derrotaste al equipo rival.");
       } else if (data.battle_status === "lost") {
         this.showEndModal(false, "Todos tus Pokémon se han debilitado.");
       } else if (data.battle_status === "waiting_player_switch") {
@@ -1185,7 +1177,7 @@ class PVEBattleController {
         <div class="bench-details">
           <div style="font-weight: 800; color: white;">${poke.species} (Lv. ${poke.level})</div>
           <div style="font-size: 0.75rem; color: var(--text-muted);">${poke.current_hp} / ${poke.max_hp} HP</div>
-          ${abNameEs ? `<div style="font-size: 0.7rem; color: #93c5fd; margin-top: 2px;">🧬 <strong>${abNameEs}</strong>${abDescEs ? `: ${abDescEs}` : ""}</div>` : ""}
+          ${abNameEs ? `<div style="font-size: 0.7rem; color: #93c5fd; margin-top: 2px;">🧬 <strong>${abNameEs}</strong></div>` : ""}
           ${movesEs ? `<div style="font-size: 0.68rem; color: #cbd5e1; margin-top: 2px;">⚔️ ${movesEs}</div>` : ""}
         </div>
       `;
@@ -1247,7 +1239,7 @@ class PVEBattleController {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ battle_id: this.battleId })
       });
-      this.showEndModal(false, "Te has rendido de la batalla.");
+      this.showEndModal(false, "Te rendiste.");
     } catch (e) {
       this.handleReturn();
     }

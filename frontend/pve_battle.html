@@ -1190,7 +1190,6 @@
       <div class="side-zone ai-side">
         <div id="wrap-ai-sprite" class="sprite-container" title="Mantén presionado para ver stats">
           <img id="img-ai-sprite" class="poke-sprite" src="" alt="Rival" draggable="false">
-          <span class="sprite-hold-hint">📊 Stats</span>
         </div>
         <div class="poke-info-card">
           <div class="poke-header">
@@ -1214,7 +1213,6 @@
       <div class="side-zone player-side">
         <div id="wrap-player-sprite" class="sprite-container" title="Mantén presionado para ver stats">
           <img id="img-player-sprite" class="poke-sprite" src="" alt="Jugador" draggable="false">
-          <span class="sprite-hold-hint">📊 Stats</span>
         </div>
         <div class="poke-info-card">
           <div class="poke-header">
@@ -1249,10 +1247,10 @@
       <!-- Acciones de Soporte -->
       <div class="action-bar">
         <button id="btn-toggle-mega" class="btn-action btn-mega" style="display: none;">
-          ⚡ Megaevolución
+          ⚡ Mega
         </button>
         <button id="btn-open-switch" class="btn-action">
-          🔄 Cambiar (Banca)
+          🔄 Cambiar
         </button>
         <button id="btn-surrender" class="btn-action" style="max-width: 90px; color: #f87171;">
           Rendirse
@@ -1274,10 +1272,8 @@
 
       <!-- Registro de Combate estilo Pokémon Showdown (Plegable en móvil) -->
       <details class="battle-log-details" id="details-battle-log">
-        <summary class="battle-log-summary">📋 Registro de Combate (Toca para expandir)</summary>
-        <div id="box-battle-log" class="battle-log-panel">
-          <div class="log-turn-header">📋 Registro de Combate (Showdown Sim)</div>
-        </div>
+        <summary class="battle-log-summary">📋 Registro</summary>
+        <div id="box-battle-log" class="battle-log-panel"></div>
       </details>
     </section>
   </main>
@@ -1286,7 +1282,7 @@
   <div id="sheet-switch" class="bottom-sheet">
     <div class="sheet-content">
       <div class="sheet-header">
-        <span class="sheet-title">Seleccionar Pokémon de Banca</span>
+        <span class="sheet-title">Cambiar Pokémon</span>
         <button id="btn-close-sheet" class="btn-close-sheet">&times;</button>
       </div>
       <div id="box-bench-list" class="bench-list"></div>

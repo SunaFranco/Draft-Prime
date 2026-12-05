@@ -200,24 +200,24 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
           if (ds.finished) {
             showScreen("draft");
             document.getElementById("draft-subtitle").textContent = "Draft finalizado";
-            document.getElementById("draft-state").textContent = "Todas las rondas han completado. Revisa las colecciones de cartas.";
+            document.getElementById("draft-state").textContent = "";
             this.renderDraftResults(ds.collections, sessionClient, isHost);
           } else {
             showScreen("draft");
             if (ds.has_picked_this_step) {
               document.getElementById("draft-subtitle").textContent = `Ronda ${ds.round} / ${ds.total_rounds} — Paso ${ds.step}`;
-              document.getElementById("draft-state").textContent = `Carta elegida. Esperando a los demás jugadores... (${ds.picked_count}/${ds.total_players})`;
+              document.getElementById("draft-state").textContent = "";
               document.getElementById("draft-grid").innerHTML = `
                 <div class="card empty-pack-msg" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">
                   <h3>Carta elegida ✓</h3>
-                  <p>Esperando a que el resto de los jugadores completen su selección... <strong>(${ds.picked_count}/${ds.total_players})</strong></p>
+                  <p>Esperando al resto... <strong>(${ds.picked_count}/${ds.total_players})</strong></p>
                 </div>
               `;
             } else if (ds.current_pack) {
               this.currentDraftPackId = ds.current_pack.pack_id;
               this.currentDraftCards = ds.current_pack.cards || [];
               document.getElementById("draft-subtitle").textContent = `Ronda ${ds.round} / ${ds.total_rounds} — Paso ${ds.step}`;
-              document.getElementById("draft-state").textContent = `Selecciona 1 carta de las ${this.currentDraftCards.length} restantes`;
+              document.getElementById("draft-state").textContent = `Elige 1 carta (${this.currentDraftCards.length} restantes)`;
               this.renderPackCards(this.currentDraftCards, sessionClient);
             }
           }
@@ -236,7 +236,7 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
         this.currentDraftCards = data.cards || [];
         showScreen("draft");
         document.getElementById("draft-subtitle").textContent = `Ronda ${data.round} / ${data.total_rounds} — Paso ${data.step}`;
-        document.getElementById("draft-state").textContent = `Selecciona 1 carta de las ${data.remaining} restantes`;
+        document.getElementById("draft-state").textContent = `Elige 1 carta (${data.remaining} restantes)`;
         this.renderPackCards(this.currentDraftCards, sessionClient);
         this.renderPickedDrawer(sessionClient);
         return true;
@@ -244,11 +244,11 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
       case "draft_pick_confirmed":
         logEvent(`Has elegido: ${data.card.name}`);
         this.currentPickedCards = data.collection || [];
-        document.getElementById("draft-state").textContent = "Carta elegida. Esperando a los demás jugadores...";
+        document.getElementById("draft-state").textContent = "";
         document.getElementById("draft-grid").innerHTML = `
           <div class="card empty-pack-msg" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">
             <h3>Carta elegida ✓</h3>
-            <p>Esperando a que el resto de los jugadores completen su selección...</p>
+            <p>Esperando al resto...</p>
           </div>
         `;
         this.renderPickedDrawer(sessionClient);
@@ -259,13 +259,9 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
           logEvent(`${data.picker} ha realizado su selección (${data.picked_count}/${data.total_players})`);
         }
         {
-          const stateEl = document.getElementById("draft-state");
-          if (stateEl && stateEl.textContent.includes("Esperando")) {
-            stateEl.textContent = `Carta elegida. Esperando a los demás jugadores... (${data.picked_count}/${data.total_players})`;
-          }
           const waitMsg = document.querySelector(".empty-pack-msg p");
           if (waitMsg) {
-            waitMsg.innerHTML = `Esperando a que el resto de los jugadores completen su selección... <strong>(${data.picked_count}/${data.total_players})</strong>`;
+            waitMsg.innerHTML = `Esperando al resto... <strong>(${data.picked_count}/${data.total_players})</strong>`;
           }
         }
         return true;
@@ -278,7 +274,7 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
         logEvent("🎉 ¡El draft ha finalizado!");
         showScreen("draft");
         document.getElementById("draft-subtitle").textContent = "Draft finalizado";
-        document.getElementById("draft-state").textContent = "Todas las rondas han completado. Revisa las colecciones de cartas.";
+        document.getElementById("draft-state").textContent = "";
         this.renderDraftResults(data.collections, sessionClient, isHost);
         return true;
     }
@@ -437,9 +433,8 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
       : "";
     grid.innerHTML = `
       <section class="draft-results-simple">
-        <h2>Resumen de tus cartas (${myCollection.length})</h2>
+        <h2>Tus cartas (${myCollection.length})</h2>
         ${summaryHtml}
-        <p>Un nombre por línea. Puedes seleccionar el texto o copiar la lista completa.</p>
         <textarea class="draft-results-names" aria-label="Nombres de tus cartas" wrap="off" readonly></textarea>
         <button class="btn-primary draft-results-copy" type="button">Copiar nombres</button>
         <span class="draft-results-copy-status" role="status" aria-live="polite"></span>

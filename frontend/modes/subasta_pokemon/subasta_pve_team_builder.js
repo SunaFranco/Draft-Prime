@@ -294,21 +294,17 @@ function _openTeamBuilderModal({
   overlay.id = "pve-team-builder-overlay";
   overlay.className = "pve-builder-overlay";
 
-  const titleText = isPvp ? "⚔️ Preparar los 6 Elegidos (Torneo PvP)" : "⚔️ Preparar los 6 Elegidos (Combate PvE)";
-  const subtitleText = isPvp
-    ? `Año ${currentYear} · Nivel ${yearLevelCap} · Tope de <strong>${evCap} EVs</strong> por Pokémon. Configura tu alineación, EVs, movimientos y objetos antes de confirmar.`
-    : `Año ${currentYear} · Nivel ${yearLevelCap} · Tope de <strong>${evCap} EVs</strong> por Pokémon (la IA también cumple este límite).`;
-  const launchText = isPvp ? "💾 Guardar Alineación" : "⚔️ ¡Entrar al Combate!";
+  const titleText = isPvp ? "⚔️ Equipo PvP" : "⚔️ Equipo PvE";
+  const launchText = isPvp ? "Guardar" : "⚔️ Combatir";
 
   overlay.innerHTML = `
     <div class="pve-builder-modal pve-builder-modal-wide" role="dialog" aria-modal="true" aria-labelledby="pve-builder-title">
       <div class="pve-builder-header">
         <div>
           <h3 id="pve-builder-title">${titleText}</h3>
-          <p class="pve-builder-subtitle">${subtitleText}</p>
         </div>
         <div class="pve-header-right">
-          <span class="pve-year-ev-pill">Año ${currentYear} · Máx. ${evCap} EVs</span>
+          <span class="pve-year-ev-pill">Año ${currentYear} · Nv.${yearLevelCap} · ${evCap} EVs</span>
           <button type="button" class="btn-close-builder" aria-label="Cerrar modal">✕</button>
         </div>
       </div>
@@ -319,34 +315,32 @@ function _openTeamBuilderModal({
           <section class="pve-team-section">
             <div class="pve-team-section-header">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span class="pve-section-title">🥊 Mini-Caja del Equipo (2×3)</span>
-                <span id="pve-team-count-badge" class="pve-team-count-badge">0 / 6 Listos</span>
+                <span class="pve-section-title">🥊 Equipo</span>
+                <span id="pve-team-count-badge" class="pve-team-count-badge">0/6</span>
               </div>
               <div class="pve-quick-actions">
-                <button type="button" id="btn-team-autofill" class="btn btn-small btn-secondary" title="Llena los slots vacíos con los primeros Pokémon disponibles">⚡ Autollenar</button>
                 <button type="button" id="btn-team-clear" class="btn btn-small btn-secondary" title="Vaciar todos los slots">🧹 Vaciar</button>
               </div>
             </div>
 
             <div class="pve-team-box-grid" id="pve-team-box-grid"></div>
-            <div class="pve-team-tip">💡 Toca un Pokémon del equipo para distribuir sus <strong>EVs</strong>, movimientos u objeto en el panel derecho.</div>
           </section>
 
           ${isPvp ? "" : `
           <section class="pve-preset-section">
-            <label for="select-modal-preset" class="pve-preset-label">🎯 Entrenador Rival:</label>
+            <label for="select-modal-preset" class="pve-preset-label">🎯 Rival:</label>
             <select id="select-modal-preset" class="pve-preset-select">
-              <option value="brock-rock" ${selectedPreset === "brock-rock" ? "selected" : ""}>Líder Brock (Roca · Fácil · ${evCap} EVs)</option>
-              <option value="cynthia-sinnoh" ${selectedPreset === "cynthia-sinnoh" ? "selected" : ""}>Campeona Cynthia (Balanceado · Difícil · ${evCap} EVs)</option>
-              <option value="red-kanto" ${selectedPreset === "red-kanto" ? "selected" : ""}>Entrenador Red (Kanto · Difícil · ${evCap} EVs)</option>
+              <option value="brock-rock" ${selectedPreset === "brock-rock" ? "selected" : ""}>Brock · Roca (Fácil)</option>
+              <option value="cynthia-sinnoh" ${selectedPreset === "cynthia-sinnoh" ? "selected" : ""}>Cynthia · Balanceado (Difícil)</option>
+              <option value="red-kanto" ${selectedPreset === "red-kanto" ? "selected" : ""}>Red · Kanto (Difícil)</option>
             </select>
           </section>
           `}
 
           <section class="pve-boxes-section">
             <div class="pve-boxes-section-header">
-              <span class="pve-section-title">📦 Tus Pokémon en Cajas</span>
-              <input type="search" id="pve-source-search" class="pve-source-search" placeholder="Buscar Pokémon..." aria-label="Buscar Pokémon en cajas" />
+              <span class="pve-section-title">📦 Cajas</span>
+              <input type="search" id="pve-source-search" class="pve-source-search" placeholder="Buscar..." aria-label="Buscar Pokémon en cajas" />
             </div>
 
             ${boxes.length > 1 ? `
@@ -393,11 +387,7 @@ function _openTeamBuilderModal({
     if (!el) return;
     const filledIndices = currentTeamSlots.filter((idx) => idx !== null && allPokemon[idx]);
     const trainedCount = filledIndices.filter((idx) => sumEvs(getNormalizedEvs(allPokemon[idx], evCap)) > 0).length;
-    el.innerHTML = `
-      <span>⚡ <strong>${trainedCount}/${filledIndices.length}</strong> con EVs asignados</span>
-      <span class="pve-footer-dot">·</span>
-      <span>Tope Año ${currentYear}: <strong>${evCap} EVs</strong></span>
-    `;
+    el.innerHTML = `<span>⚡ <strong>${trainedCount}/${filledIndices.length}</strong> con EVs</span>`;
   };
 
   const renderTeamGrid = () => {
@@ -466,7 +456,7 @@ function _openTeamBuilderModal({
     const activeCount = currentTeamSlots.filter((s) => s !== null).length;
     const badgeEl = overlay.querySelector("#pve-team-count-badge");
     if (badgeEl) {
-      badgeEl.textContent = `${activeCount} / 6 Listos`;
+      badgeEl.textContent = `${activeCount}/6`;
       badgeEl.className = `pve-team-count-badge ${activeCount > 0 ? "has-pokemon" : ""}`;
     }
 
@@ -490,7 +480,7 @@ function _openTeamBuilderModal({
       });
 
     if (boxPokemonEntries.length === 0) {
-      sourceGridEl.innerHTML = `<div class="pve-empty-box-msg">${query ? "No se encontraron Pokémon." : "No hay Pokémon en esta caja."}</div>`;
+      sourceGridEl.innerHTML = `<div class="pve-empty-box-msg">${query ? "Sin resultados" : "Caja vacía"}</div>`;
       return;
     }
 
@@ -531,8 +521,7 @@ function _openTeamBuilderModal({
       container.innerHTML = `
         <div class="pve-inspector-empty">
           <div class="pve-inspector-empty-icon">⚡</div>
-          <h4>Selecciona un Pokémon del equipo</h4>
-          <p>Elige un Pokémon en tu mini-caja 2×3 para distribuir sus <strong>EVs</strong> (hasta ${evCap} en Año ${currentYear}), ajustar sus movimientos y equipar objetos.</p>
+          <h4>Selecciona un Pokémon</h4>
         </div>
       `;
       return;
@@ -590,8 +579,8 @@ function _openTeamBuilderModal({
       tabBodyHtml = `
         <div class="pve-ev-budget-box">
           <div class="pve-ev-budget-top">
-            <span>⚡ Presupuesto EVs (Año ${currentYear})</span>
-            <span id="pve-ev-budget-text"><strong>${totalUsed}</strong> / ${evCap} <small>(Restan ${remaining})</small></span>
+            <span>⚡ EVs</span>
+            <span id="pve-ev-budget-text"><strong>${totalUsed}</strong> / ${evCap}</span>
           </div>
           <div class="pve-ev-budget-bar">
             <div class="pve-ev-budget-fill ${totalUsed >= evCap ? "is-max" : ""}" id="pve-ev-budget-fill" style="width:${pctUsed}%;"></div>
@@ -599,13 +588,6 @@ function _openTeamBuilderModal({
         </div>
 
         <div class="pve-ev-list">${rowsHtml}</div>
-
-        <div class="pve-ev-save-bar">
-          <span id="ev-save-feedback" class="pve-ev-save-feedback">${escapeHtml(saveFeedbackMsg)}</span>
-          <button type="button" id="btn-save-pokemon-evs" class="btn btn-small ${evDirty ? "btn-primary" : "btn-secondary"}">
-            ${evDirty ? "💾 Guardar EVs" : "✓ EVs al día"}
-          </button>
-        </div>
       `;
     } else if (inspectorTab === "moves") {
       const allowedMoves = (poke.level_up_moves || [])
@@ -615,10 +597,6 @@ function _openTeamBuilderModal({
       const selectedMoves = Array.isArray(poke.selected_moves) ? poke.selected_moves.slice(0, 4) : [];
 
       tabBodyHtml = `
-        <div class="pve-moves-header-info">
-          <span>Movimientos equipados: <strong>${selectedMoves.length} / 4</strong></span>
-          <span class="pve-moves-sub">Toca para activar o quitar (máx. 4)</span>
-        </div>
         <div class="pve-moves-selected-pills">
           ${selectedMoves.length
             ? selectedMoves.map((mv) => {
@@ -628,7 +606,7 @@ function _openTeamBuilderModal({
                   : "";
                 return `<span class="pve-move-chip is-equipped" title="${escapeHtml(info.desc || mv)}">${typeBadge}<span>${escapeHtml(info.es)}</span>${info.statsLabel ? ` <small>${escapeHtml(info.statsLabel)}</small>` : ""}</span>`;
               }).join("")
-            : `<span class="pve-muted-msg">Usará movimientos por defecto de su tipo</span>`}
+            : `<span class="pve-muted-msg">Por defecto</span>`}
         </div>
         <div class="pve-moves-pool">
           ${uniqueAllowed.length
@@ -648,7 +626,7 @@ function _openTeamBuilderModal({
                   </button>
                 `;
               }).join("")
-            : `<div class="pve-muted-msg">Este Pokémon no tiene movimientos de nivel cargados para editar.</div>`}
+            : `<div class="pve-muted-msg">Sin movimientos editables.</div>`}
         </div>
       `;
     } else if (inspectorTab === "item") {
@@ -658,16 +636,16 @@ function _openTeamBuilderModal({
         <div class="pve-item-current-card">
           <div>
             <span class="pve-item-label">Objeto actual</span>
-            <strong class="pve-item-name">${megaLocked ? "💎 Forma Mega (bloqueado)" : escapeHtml(heldItemEs)}</strong>
+            <strong class="pve-item-name">${megaLocked ? "💎 Mega Piedra (bloqueado)" : escapeHtml(heldItemEs)}</strong>
           </div>
           ${(!megaLocked && heldItem)
             ? `<button type="button" id="btn-inspector-remove-item" class="btn btn-small btn-secondary">Quitar</button>`
             : ""}
         </div>
         ${megaLocked
-          ? `<div class="pve-muted-msg">Los Pokémon Mega ya llevan su Mega Piedra y no pueden equipar otro objeto.</div>`
+          ? ""
           : `
-            <div class="pve-item-bag-title">🎒 Mochila disponible</div>
+            <div class="pve-item-bag-title">🎒 Mochila</div>
             <div class="pve-item-bag-list">
               ${availableItems.length
                 ? availableItems.map(([itemName, qty]) => {
@@ -679,7 +657,7 @@ function _openTeamBuilderModal({
                       </button>
                     `;
                   }).join("")
-                : `<div class="pve-muted-msg">No tienes objetos disponibles en tu mochila.</div>`}
+                : `<div class="pve-muted-msg">Mochila vacía.</div>`}
             </div>
           `}
       `;
@@ -704,7 +682,7 @@ function _openTeamBuilderModal({
         </div>
 
         <div class="pve-inspector-tabs" role="tablist">
-          <button type="button" class="pve-insp-tab ${inspectorTab === "evs" ? "is-active" : ""}" data-insp-tab="evs">📊 EVs y Stats</button>
+          <button type="button" class="pve-insp-tab ${inspectorTab === "evs" ? "is-active" : ""}" data-insp-tab="evs">📊 EVs</button>
           <button type="button" class="pve-insp-tab ${inspectorTab === "moves" ? "is-active" : ""}" data-insp-tab="moves">⚔️ Movs (${(poke.selected_moves || []).length}/4)</button>
           <button type="button" class="pve-insp-tab ${inspectorTab === "item" ? "is-active" : ""}" data-insp-tab="item">🎒 Objeto</button>
         </div>
@@ -741,20 +719,13 @@ function _openTeamBuilderModal({
     if (realEl) realEl.textContent = String(real[statKey]);
 
     const totalUsed = sumEvs(draftEvs);
-    const remaining = Math.max(0, evCap - totalUsed);
     const pctUsed = Math.min(100, Math.round((totalUsed / Math.max(1, evCap)) * 100));
     const budgetText = overlay.querySelector("#pve-ev-budget-text");
     const budgetFill = overlay.querySelector("#pve-ev-budget-fill");
-    if (budgetText) budgetText.innerHTML = `<strong>${totalUsed}</strong> / ${evCap} <small>(Restan ${remaining})</small>`;
+    if (budgetText) budgetText.innerHTML = `<strong>${totalUsed}</strong> / ${evCap}`;
     if (budgetFill) {
       budgetFill.style.width = `${pctUsed}%`;
       budgetFill.classList.toggle("is-max", totalUsed >= evCap);
-    }
-
-    const saveBtn = overlay.querySelector("#btn-save-pokemon-evs");
-    if (saveBtn) {
-      saveBtn.textContent = "💾 Guardar EVs";
-      saveBtn.className = "btn btn-small btn-primary";
     }
 
     // Actualizar el chip del slot en la mini-caja
@@ -779,23 +750,16 @@ function _openTeamBuilderModal({
       overlay.querySelectorAll(".pve-ev-slider").forEach((slider) => {
         const statKey = slider.dataset.evSlider;
         slider.addEventListener("input", () => applyEvValue(statKey, slider.value, poke));
+        slider.addEventListener("change", () => persistDraftEvsIfDirty(false));
       });
 
       overlay.querySelectorAll(".pve-ev-num-input").forEach((inp) => {
         const statKey = inp.dataset.evInput;
-        inp.addEventListener("change", () => applyEvValue(statKey, inp.value, poke));
-      });
-
-      const saveBtn = overlay.querySelector("#btn-save-pokemon-evs");
-      if (saveBtn) {
-        saveBtn.addEventListener("click", () => {
-          evDirty = true;
-          persistDraftEvsIfDirty(true);
-          renderTeamGrid();
-          renderSourceBoxes();
-          renderInspector();
+        inp.addEventListener("change", () => {
+          applyEvValue(statKey, inp.value, poke);
+          persistDraftEvsIfDirty(false);
         });
-      }
+      });
     } else if (inspectorTab === "moves") {
       overlay.querySelectorAll("[data-toggle-move]").forEach((btn) => {
         btn.addEventListener("click", () => {

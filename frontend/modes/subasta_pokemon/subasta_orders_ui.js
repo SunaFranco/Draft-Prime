@@ -35,18 +35,18 @@ export function renderOrderDraftModal(state) {
     return `
       <div class="orders-draft-overlay" id="orders-draft-overlay">
         <div class="orders-draft-modal orders-draft-waiting">
-          <div class="orders-kicker">🎴 DRAFT-PRIME V2.0 • PACTO SELLADO EN SECRETO</div>
+          <div class="orders-kicker">PACTO SELLADO</div>
           <h2>${escapeHtml(order.icon || "✨")} ${escapeHtml(order.name || "Orden Elegida")} (${escapeHtml(order.sin || "")})</h2>
           <p class="orders-waiting-subtitle">
-            Tu elección es 100% secreta. Esperando a que los demás entrenadores elijan su Orden...
+            Esperando a los demás jugadores...
           </p>
           <div class="orders-waiting-progress">
-            <strong>${orders.confirmed_count || 0} / ${orders.total_count || 0}</strong> entrenadores listos
+            <strong>${orders.confirmed_count || 0} / ${orders.total_count || 0}</strong> listos
           </div>
           <div class="orders-waiting-summary">
             <div><strong>🎯 Misión:</strong> ${escapeHtml(mission.name || "")} — ${escapeHtml(mission.description || "")}</div>
-            <div><strong>🐾 Mascota (Al cumplir):</strong> ${escapeHtml(order.mascot || "")} &nbsp;|&nbsp; <strong>🌟 Legendario (Año 3):</strong> ${escapeHtml(order.legendary || "")}</div>
-            ${orders.marked_rival ? `<div><strong>🎭 Rival Marcado:</strong> ${escapeHtml(orders.marked_rival)}</div>` : ""}
+            <div><strong>🐾</strong> ${escapeHtml(order.mascot || "")} &nbsp;|&nbsp; <strong>🌟</strong> ${escapeHtml(order.legendary || "")}</div>
+            ${orders.marked_rival ? `<div><strong>🎭 Rival:</strong> ${escapeHtml(orders.marked_rival)}</div>` : ""}
           </div>
         </div>
       </div>
@@ -59,11 +59,10 @@ export function renderOrderDraftModal(state) {
   return `
     <div class="orders-draft-overlay" id="orders-draft-overlay">
       <div class="orders-draft-modal">
-        <div class="orders-kicker">🎴 DRAFT-PRIME V2.0 • ELECCIÓN SECRETA DE AÑO 1</div>
-        <h2>Elige tu Orden y tu Misión Secreta</h2>
+        <div class="orders-kicker">ELECCIÓN SECRETA · AÑO 1</div>
+        <h2>Elige tu Orden y Misión</h2>
         <p class="orders-draft-intro">
-          Selecciona <strong>1 de estas 3 Órdenes</strong> y luego elige <strong>1 Misión exclusiva</strong>.
-          Completar tu misión te otorga de inmediato a la <strong>Mascota</strong> y en el Año 3 al <strong>Legendario (Nv. 100)</strong>.
+          Elige <strong>1 Orden</strong> y <strong>1 Misión secreta</strong>.
         </p>
 
         <div class="orders-cards-grid" id="orders-cards-grid">
@@ -88,7 +87,7 @@ export function renderOrderDraftModal(state) {
               </div>
 
               <div class="order-offer-missions" data-missions-for="${escapeHtml(ord.key)}">
-                <div class="order-missions-label">🎯 Elige 1 Misión Secreta:</div>
+                <div class="order-missions-label">🎯 Misión:</div>
                 ${(ord.missions || []).map((m) => `
                   <label class="order-mission-radio">
                     <input type="radio" name="selected-order-mission" value="${escapeHtml(ord.key)}::${escapeHtml(m.id)}" />
@@ -113,7 +112,7 @@ export function renderOrderDraftModal(state) {
 
         <div class="orders-draft-footer">
           <button type="button" id="btn-confirm-order-draft" class="btn btn-primary btn-large" disabled>
-            🔒 Sellar Orden y Misión en Secreto
+            🔒 Confirmar
           </button>
         </div>
       </div>
@@ -191,36 +190,35 @@ export function renderOrderHudBanner(state) {
           <div>
             <div class="order-hud-title">
               <strong>${escapeHtml(ord.sin)}</strong> · ${escapeHtml(ord.name)}
-              <span class="order-secret-tag">🔒 Secreto</span>
             </div>
             <div class="order-hud-rewards-row">
               <span class="order-reward-chip ${orders.mascot_claimed ? "is-claimed" : ""}">
-                🐾 ${escapeHtml(ord.mascot)} ${orders.mascot_claimed ? "✓ Obtenida" : "(Al cumplir)"}
+                🐾 ${escapeHtml(ord.mascot)}${orders.mascot_claimed ? " ✓" : ""}
               </span>
               <span class="order-reward-chip ${orders.legendary_claimed ? "is-claimed" : ""}">
-                🌟 ${escapeHtml(ord.legendary)} ${orders.legendary_claimed ? "✓ Obtenido" : "(Año 3 Lv.100)"}
+                🌟 ${escapeHtml(ord.legendary)}${orders.legendary_claimed ? " ✓" : " (Año 3)"}
               </span>
             </div>
           </div>
         </div>
 
-        <div class="order-hud-mission">
+        <div class="order-hud-mission" title="${escapeHtml(mission.description || "")}">
           <div class="order-hud-mission-top">
             <span>🎯 <strong>${escapeHtml(mission.name || "")}</strong></span>
             <span class="order-hud-progress-text ${isCompleted ? "is-done" : ""}">
-              ${isCompleted ? "✅ ¡COMPLETADA!" : progressLabel}
+              ${isCompleted ? "✅ Completada" : progressLabel}
             </span>
           </div>
           <div class="order-progress-track">
             <div class="order-progress-fill" style="width: ${pct}%;"></div>
           </div>
-          <div class="order-hud-mission-desc">${escapeHtml(mission.description || "")}</div>
         </div>
       </div>
 
       <details class="order-hud-details">
-        <summary>Ver pasivas, farmeo y registro de Orden</summary>
+        <summary>Detalles de Orden</summary>
         <div class="order-hud-details-body">
+          ${mission.description ? `<p><strong>🎯 Misión:</strong> ${escapeHtml(mission.description)}</p>` : ""}
           <p><strong>⚡ ${escapeHtml(ord.passive_title)}:</strong> ${escapeHtml(ord.passive_description)}</p>
           <p><strong>🌾 ${escapeHtml(ord.farming_passive_title)}:</strong> ${escapeHtml(ord.farming_passive_description)}</p>
           ${orders.free_roulette_tickets > 0 ? `<p class="text-success">🎟️ Cupones de ruleta gratis: <strong>${orders.free_roulette_tickets}</strong></p>` : ""}
@@ -264,7 +262,7 @@ export function renderTurnEventChoicesView(data, sessionClient) {
   return `
     <div class="card event-turn-card event-choices-wrapper">
       <h2>🎲 ${escapeHtml(data.stage_name || "Eventos de Turno")} — Turno ${data.current_turn} de ${data.max_turns}</h2>
-      <p class="event-choices-subtitle">${categoryLabel} (3 opciones disponibles):</p>
+      <p class="event-choices-subtitle">${categoryLabel}</p>
       <hr />
 
       <div class="event-choices-grid">
@@ -274,7 +272,7 @@ export function renderTurnEventChoicesView(data, sessionClient) {
             <h3>${escapeHtml(ev.title || "Evento")}</h3>
             <p>${escapeHtml(ev.description || "")}</p>
             <button type="button" class="btn btn-primary btn-choose-turn-event" data-event-id="${escapeHtml(ev.id)}" data-choice-index="${idx}">
-              Elegir este evento
+              Elegir
             </button>
           </div>
         `).join("")}
@@ -283,7 +281,7 @@ export function renderTurnEventChoicesView(data, sessionClient) {
       ${isPereza ? `
         <div class="pereza-skip-event-box">
           <button type="button" id="btn-pereza-skip-event" class="btn btn-secondary btn-large">
-            💤 Pasiva de Pereza: Saltar este evento y cobrar +$25K
+            💤 Saltar (+$25K)
           </button>
         </div>
       ` : ""}
@@ -305,19 +303,19 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
   const isPereza = data.orders?.order?.key === "pereza";
 
   const perezaSkipBtn = isPereza
-    ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top: 0.75rem;">💤 Saltar Evento (+$25K)</button>`
+    ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top: 0.75rem;">💤 Saltar (+$25K)</button>`
     : "";
 
   // Eventos que requieren elegir un rival
   if (evType === "order_desafio_sangre_azul" || evType === "order_hurto_envidioso") {
     return `
       <div class="order-event-controls">
-        <label for="order-event-rival-select"><strong>Selecciona a tu rival objetivo:</strong></label>
+        <label for="order-event-rival-select"><strong>Rival objetivo:</strong></label>
         <select id="order-event-rival-select">
           ${rivals.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}
         </select>
         <button type="button" id="btn-resolve-order-event" class="btn btn-primary btn-large" data-mode="rival">
-          Confirmar y Ejecutar
+          Confirmar
         </button>
         ${perezaSkipBtn}
       </div>
@@ -354,10 +352,10 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
     return `
       <div class="order-event-controls btn-group">
         <button type="button" class="btn btn-success btn-large btn-resolve-order-dilemma" data-accept="true">
-          ✅ Aceptar Oferta
+          ✅ Aceptar
         </button>
         <button type="button" class="btn btn-secondary btn-large btn-resolve-order-dilemma" data-accept="false">
-          ❌ Rechazar Oferta
+          ❌ Rechazar
         </button>
         ${perezaSkipBtn}
       </div>
@@ -369,9 +367,9 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
     if (pokemonList.length < 2) {
       return `
         <div class="order-event-controls">
-          <p class="text-muted">Necesitas al menos 2 Pokémon en tu caja para fusionar.</p>
+          <p class="text-muted">Necesitas al menos 2 Pokémon para fusionar.</p>
           <button type="button" class="btn btn-secondary btn-large btn-resolve-order-dilemma" data-accept="false">
-            Rechazar Pacto y Continuar
+            Rechazar
           </button>
         </div>
       `;
@@ -420,7 +418,7 @@ export function renderOrderExclusiveEventControls(data, sessionClient) {
   return `
     <div class="order-event-controls">
       <button type="button" id="btn-resolve-order-event" class="btn btn-primary btn-large" data-mode="simple">
-        Aceptar Evento Exclusivo y Continuar
+        Continuar
       </button>
       ${perezaSkipBtn}
     </div>
@@ -437,20 +435,18 @@ export function renderLujuriaFusionChoiceModal(state) {
   return `
     <div class="orders-draft-overlay" id="lujuria-fusion-choice-overlay">
       <div class="orders-draft-modal" style="max-width: 680px;">
-        <div class="orders-kicker">💋 PASIVA DE LUJURIA • ALQUIMIA GENÉTICA</div>
-        <h2>Elige el Resultado de tu Fusión</h2>
+        <div class="orders-kicker">💋 LUJURIA · FUSIÓN</div>
+        <h2>Elige tu Fusión</h2>
         <p class="orders-draft-intro">
-          Sacrificaste a <strong>${escapeHtml((pending.sacrificed || []).join(" y "))}</strong>.
-          Tu pasiva sorteó 2 combinaciones posibles — elige cuál quieres conservar:
+          Sacrificaste a <strong>${escapeHtml((pending.sacrificed || []).join(" y "))}</strong>. Elige 1:
         </p>
         <div class="lujuria-fusion-options-grid">
           ${pending.options.map((opt, idx) => `
             <div class="lujuria-fusion-option-card">
               <h3>${escapeHtml(opt.name)}</h3>
-              <p class="text-muted">Tipos: ${escapeHtml((opt.combination || []).join(" / "))}</p>
-              <p class="text-muted">Tier: ${escapeHtml(opt.tier || "normal")}</p>
+              <p class="text-muted">${escapeHtml((opt.combination || []).join(" / "))} · ${escapeHtml(opt.tier || "normal")}</p>
               <button type="button" class="btn btn-primary btn-choose-lujuria-fusion" data-choice-index="${idx}">
-                💋 Elegir a ${escapeHtml(opt.name)}
+                Elegir
               </button>
             </div>
           `).join("")}

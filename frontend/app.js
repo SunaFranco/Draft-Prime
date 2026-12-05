@@ -148,7 +148,7 @@ document.getElementById("admin-create-account-form").addEventListener("submit", 
       temporary_password: document.getElementById("admin-account-temporary-password").value,
     });
     form.reset();
-    messageEl.textContent = `Cuenta de ${created.is_admin ? "admin global" : "usuario común"} creada para @${created.username}. Entrégale el email y la contraseña temporal por un canal privado.`;
+    messageEl.textContent = `Cuenta creada para @${created.username}.`;
   } catch (error) {
     messageEl.textContent = error.message;
   }
@@ -573,8 +573,7 @@ function renderModeSelection(modes) {
     card.className = "card mode-card";
     card.innerHTML = `
       <h3>${mode.name}</h3>
-      <p class="subtitle">Haz clic para seleccionar este modo de juego</p>
-      ${isHost ? '<button class="btn-small">Seleccionar</button>' : '<span class="badge">Esperando a un admin participante</span>'}
+      ${isHost ? "" : '<span class="badge">Esperando admin</span>'}
     `;
 
     if (isHost) {

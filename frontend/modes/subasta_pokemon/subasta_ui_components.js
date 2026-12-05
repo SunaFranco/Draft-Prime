@@ -442,20 +442,20 @@ export function renderConfigForm(containerEl, data, isHost) {
       <div class="config-section-title">⚙️ Configuración General</div>
       <div class="subasta-config-panel">
         <div class="form-group">
-          <label for="subasta-yearly-money">💰 Dinero Inicial / Añadido por Año (K):</label>
+          <label for="subasta-yearly-money">💰 Dinero por Año (K):</label>
           <input type="number" id="subasta-yearly-money" value="${yearly_money / 1000}" min="0" step="50" ${!isHost ? "disabled" : ""} />
         </div>
         <div class="form-group" style="margin-top: 10px;">
-          <label for="subasta-combat-schedule-mode">⚔️ Formato de Combates del Torneo:</label>
+          <label for="subasta-combat-schedule-mode">⚔️ Formato de Combates:</label>
           <select id="subasta-combat-schedule-mode" ${!isHost ? "disabled" : ""}>
-            <option value="parallel" ${combat_schedule_mode === "parallel" ? "selected" : ""}>⚡ En paralelo (todos los cruces se juegan a la vez)</option>
-            <option value="sequential" ${combat_schedule_mode === "sequential" ? "selected" : ""}>🎭 Por orden (1 combate a la vez + Modo Espectador)</option>
+            <option value="parallel" ${combat_schedule_mode === "parallel" ? "selected" : ""}>⚡ En paralelo</option>
+            <option value="sequential" ${combat_schedule_mode === "sequential" ? "selected" : ""}>🎭 Por orden (1 a la vez + espectador)</option>
           </select>
         </div>
       </div>
 
-      <div class="config-section-title" style="margin-top: 1rem;">🏆 Pokémon base por jugador y pool</div>
-      <p class="config-help-text">El número de cada pool se multiplica por la cantidad de jugadores para definir sus rondas totales. La pool termina al completar esas rondas, sin exigir una cantidad mínima de Pokémon por jugador.</p>
+      <div class="config-section-title" style="margin-top: 1rem;">🏆 Pokémon por jugador y pool</div>
+      <p class="config-help-text">Rondas = cantidad × jugadores.</p>
 
       <div class="year-pools-config-grid">
         <!-- AÑO 1 -->
@@ -516,8 +516,7 @@ export function renderConfigForm(containerEl, data, isHost) {
         </div>
       </div>
 
-      <div class="config-section-title" style="margin-top: 1rem;">🎲 Eventos por Categoría y Año</div>
-      <p class="config-help-text">La suma de las cantidades determina el total de turnos de eventos de cada año. Cada turno recibe un evento de la categoría elegida.</p>
+      <div class="config-section-title" style="margin-top: 1rem;">🎲 Eventos por Año</div>
       <div class="year-pools-config-grid">
         ${[
           { year: 1, counts: y1_events, neutral: true, negative: true },
@@ -538,7 +537,7 @@ export function renderConfigForm(containerEl, data, isHost) {
               <label for="subasta-year${year}-events-negative">⚠️ Negativos:</label>
               <input type="number" id="subasta-year${year}-events-negative" value="${counts.negative ?? 0}" min="0" max="10" ${!isHost || !negative ? "disabled" : ""} />
             </div>
-            ${!negative ? `<p class="config-help-text">El Pokémon Ciego no puede aplicarse después del último año de subastas.</p>` : ""}
+            ${!negative ? `<p class="config-help-text">No disponible en Año 3.</p>` : ""}
           </div>
         `).join("")}
       </div>
@@ -694,7 +693,7 @@ export function renderAuctionView(data, sessionClient, isHost) {
   let html = `
     <div class="subasta-header">
       <span class="badge badge-primary">📌 ${data.stage_name}</span>
-      <span class="badge badge-gold">🏆 ${tierDisplayName} (Fase ${currentPhaseIdx}/${totalPhases} • Ronda ${Math.min(completedRounds + 1, totalRounds)}/${totalRounds} • ${myWon} míos)</span>
+      <span class="badge badge-gold">🏆 ${tierDisplayName} · F${currentPhaseIdx}/${totalPhases} · R${Math.min(completedRounds + 1, totalRounds)}/${totalRounds} · ${myWon} míos</span>
       <span class="badge badge-success">💰 Mi Saldo: $${formatMoneyCompact(myData.money || 0)}</span>
     </div>
 
@@ -708,11 +707,6 @@ export function renderAuctionView(data, sessionClient, isHost) {
             : `<div class="poke-unknown-avatar">❓</div>`}
         </div>
         ${isPokemonRevealed && auction.finished ? `<p class="base-price"><strong>Adjudicado a:</strong> ${auction.winner || "Ninguno"}</p>` : `<p class="base-price">Precio Inicial: <strong>$${formatMoneyCompact(auction.base_price || 5000)}</strong></p>`}
-        ${!isPokemonRevealed && !auction.finished && revealPrice > 0 ? `
-          <p class="reveal-threshold-info" style="font-size:0.8rem; color:#93c5fd; margin-top:2px;">
-            🔓 Se revela al pujar <strong>$${formatMoneyCompact(revealPrice)}</strong>
-          </p>
-        ` : ""}
 
         ${auction.reveal_hold_until ? `
           <div class="reveal-countdown" style="margin-top: 12px;">
@@ -727,11 +721,11 @@ export function renderAuctionView(data, sessionClient, isHost) {
         ` : ""}
 
         <div class="hints-box">
-          <h4>💡 Pistas Desbloqueadas:</h4>
+          <h4>💡 Pistas</h4>
           <ul>
-            <li><strong>Tipo Primario:</strong> ${hintPrimaryType}</li>
-            <li><strong>Segundo Tipo:</strong> ${hintSecondaryType}</li>
-            <li><strong>Identidad:</strong> ${isPokemonRevealed || canWinnerPreviewPokemon ? `<span style="color:#4ade80;font-weight:bold;">${poke.name}</span>` : `🔒 Incógnito ($${formatMoneyCompact(revealPrice)})`}</li>
+            <li><strong>Tipo 1:</strong> ${hintPrimaryType}</li>
+            <li><strong>Tipo 2:</strong> ${hintSecondaryType}</li>
+            <li><strong>Identidad:</strong> ${isPokemonRevealed || canWinnerPreviewPokemon ? `<span style="color:#4ade80;font-weight:bold;">${poke.name}</span>` : `🔒 $${formatMoneyCompact(revealPrice)}`}</li>
             <li><strong>Habilidad:</strong> ${hintAbility}</li>
             <li><strong>Naturaleza:</strong> ${hintNature}</li>
           </ul>
@@ -744,33 +738,32 @@ export function renderAuctionView(data, sessionClient, isHost) {
         <p class="current-bid-display ${auction.high_bidder === sessionClient.currentUsername ? 'current-bid-display--win' : 'current-bid-display--lose'}">Puja Actual: <span>$${formatMoneyCompact(auction.current_bid || 0)}</span></p>
         <p class="high-bidder-display">Mayor Pujador: <strong class="${auction.high_bidder === sessionClient.currentUsername ? 'high-bidder-display--win' : 'high-bidder-display--lose'}">${auction.high_bidder || "Ninguno"}</strong></p>
         ${auction.pokeradar_blocked ? `
-          <p class="text-warning">📡 Tu Pokeradar no permite pujar por este Pokémon: no es de ninguno de los dos tipos elegidos.${pokeradarTypesReminder}</p>
+          <p class="text-warning">📡 Pokeradar: bloqueado${pokeradarTypesReminder}</p>
         ` : pokeradarDiscount ? `
-          <p class="text-success">📡 Pokeradar: reduce a la mitad el precio de tu puja ($${formatMoneyCompact(discountedWinningBid)} antes de otros efectos).${pokeradarTypesReminder}</p>
+          <p class="text-success">📡 Pokeradar (-50%): $${formatMoneyCompact(discountedWinningBid)}${pokeradarTypesReminder}</p>
         ` : ""}
         ${noSeContarActive ? `
-          <p class="text-warning">🧮 No Sé Contar: tus pujas deben aumentar de $50K en $50K hasta que ganes una subasta.</p>
+          <p class="text-warning">🧮 No Sé Contar: incremento mín. +$50K.</p>
         ` : ""}
         ${aDeudaActive ? `
-          <p class="text-warning">💸 A Deuda: pagarás un 25% extra al ganar. ${auction.current_bid ? `Coste actual: $${formatMoneyCompact(effectiveWinningBid)}.` : ""} El efecto termina cuando ganes una subasta.</p>
+          <p class="text-warning">💸 A Deuda (+25%)${auction.current_bid ? `: coste actual $${formatMoneyCompact(effectiveWinningBid)}` : ""}.</p>
         ` : ""}
         ${noTouchBlocked ? `
-          <p class="text-warning">👀 Se Mira Pero NO se Toca: no puedes apostar en esta ronda; puedes ver el Pokémon desde el comienzo.</p>
+          <p class="text-warning">👀 Sin pujas esta ronda.</p>
         ` : ""}
 
         ${isAuctionFinished && !isWinnerPendingSecret ? `
           <div class="secret-choice-modal">
-            <h4>🏁 La subasta ya terminó.</h4>
-            <p>Ganador: <strong>${auction.winner || "Ninguno"}</strong></p>
-            <p>El Pokémon ya fue adjudicado y la ronda está en espera de confirmación del ganador.</p>
+            <h4>🏁 Subasta terminada</h4>
+            <p>Esperando confirmación de <strong>${auction.winner || "Ninguno"}</strong>.</p>
           </div>
         ` : isWinnerPendingSecret ? `
           <div class="secret-choice-modal">
-            <h4>🎉 ¡Ganaste la subasta de ${poke.name || 'este Pokémon'}!</h4>
-            <p>¿Deseas pagar <strong>$${formatMoneyCompact(secretCost)}</strong> (10% del coste de adquisición${pokeradarDiscount ? " con Pokeradar" : ""}) para ocultar a <strong>${poke.name}</strong> a tus rivales?</p>
+            <h4>🎉 ¡Ganaste a ${poke.name || 'este Pokémon'}!</h4>
+            <p>¿Ocultar a <strong>${poke.name}</strong> por <strong>$${formatMoneyCompact(secretCost)}</strong> (10%)?</p>
             <div class="btn-group">
-              <button id="btn-secret-yes" class="btn btn-primary">🔒 Pagar $${formatMoneyCompact(secretCost)} y Ocultar</button>
-              <button id="btn-secret-no" class="btn btn-secondary">👁️ Mostrar a todos ($0K)</button>
+              <button id="btn-secret-yes" class="btn btn-primary">🔒 Ocultar · $${formatMoneyCompact(secretCost)}</button>
+              <button id="btn-secret-no" class="btn btn-secondary">👁️ Mostrar gratis</button>
             </div>
           </div>
         ` : `
@@ -779,8 +772,7 @@ export function renderAuctionView(data, sessionClient, isHost) {
               <div class="high-bidder-winning-notice">
                 <span class="high-bidder-icon">👑</span>
                 <div>
-                  <strong>¡Vas ganando la subasta!</strong>
-                  <p>Espera a que otro jugador puje o se retire para no gastar de más.</p>
+                  <strong>Vas ganando — espera otra puja.</strong>
                 </div>
               </div>
             ` : `
@@ -790,13 +782,13 @@ export function renderAuctionView(data, sessionClient, isHost) {
               </div>
             `}
 
-            <div class="btn-group">
-              ${!isHighBidder ? `
-                <button id="btn-buyout" class="btn btn-warning" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>⚡ Compra Directa ($${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}${auction.my_buyout_note ? ` · ${escapeHtml(auction.my_buyout_note)}` : ""}${pokeradarDiscount ? " con Pokeradar" : ""}${aDeudaActive ? " con A Deuda" : ""})</button>
-                ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>🟣 Usar Master Ball (Compra Directa GRATIS)</button>` : ""}
-              ` : ""}
-              <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : isHighBidder ? "🔒 Mayor Pujador" : "🚪 Retirarse"}</button>
-            </div>
+            ${!isHighBidder ? `
+              <div class="btn-group">
+                <button id="btn-buyout" class="btn btn-warning" title="${escapeHtml([auction.my_buyout_note, pokeradarDiscount ? "con Pokeradar" : "", aDeudaActive ? "con A Deuda" : ""].filter(Boolean).join(" · "))}" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>⚡ Compra Directa · $${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}</button>
+                ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>🟣 Master Ball (Gratis)</button>` : ""}
+                <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : "🚪 Retirarse"}</button>
+              </div>
+            ` : ""}
           </div>
         `}
       </div>
@@ -815,7 +807,7 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
   if (!isResolved && Array.isArray(data.current_turn_event_choices) && data.current_turn_event_choices.length > 0) {
     const choicesHtml = renderTurnEventChoicesView(data, sessionClient);
     const hostBar = isHost
-      ? `<div class="host-stage-bar"><button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Saltar/Avanzar Etapa (Host)</button></div>`
+      ? `<div class="host-stage-bar"><button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Avanzar Etapa</button></div>`
       : "";
     return choicesHtml + hostBar;
   }
@@ -855,7 +847,7 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
 
       <div class="turn-action-box">
         ${isResolved ? `
-          <p class="text-success">✓ Has resuelto tu evento de este turno. Esperando a los demás jugadores...</p>
+          <p class="text-success">✓ Resuelto. Esperando al resto...</p>
           ${turnEvent.result_message ? `<p>${turnEvent.result_message}</p>` : ""}
           ${turnEvent.type === "wonder_trade" && turnEvent.result_pokemon ? `
             <div class="wonder-trade-result">
@@ -871,10 +863,9 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
               ${turnEvent.result_pokemon.image_url ? `<img src="${turnEvent.result_pokemon.image_url}" alt="${turnEvent.result_pokemon.name}" style="width: 160px; height: 160px; object-fit: contain;" />` : ""}
             </div>
           ` : ""}
-          <button id="btn-confirm-event-result" class="btn btn-primary btn-large">Aceptar y continuar</button>
+          <button id="btn-confirm-event-result" class="btn btn-primary btn-large">Continuar</button>
         ` : isAwaitingResultConfirmation && turnEvent.type === "coinflip" ? `
-          <p class="text-success">${turnEvent.result_message || "Mira el resultado de la animación para continuar."}</p>
-          <p>Confirma el resultado desde la animación de Coinflip para avanzar.</p>
+          <p class="text-success">${turnEvent.result_message || "Confirma el resultado de la moneda."}</p>
         ` : isNatureChange ? `
           <div class="nature-change-form">
             <label for="nature-change-pokemon">Pokémon:</label>
@@ -969,17 +960,17 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
         ` : turnEvent.is_order_exclusive ? `
           ${renderOrderExclusiveEventControls(data, sessionClient)}
         ` : isItemReward ? `
-          <button id="btn-resolve-event" class="btn btn-primary btn-large">🎰 Girar la ruleta</button>
-          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Pasiva Pereza: Saltar Evento (+$25K)</button>` : ""}
+          <button id="btn-resolve-event" class="btn btn-primary btn-large">🎰 Girar ruleta</button>
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Saltar (+$25K)</button>` : ""}
         ` : `
-          <button id="btn-resolve-event" class="btn btn-primary btn-large">✨ Resolver Evento</button>
-          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Pasiva Pereza: Saltar Evento (+$25K)</button>` : ""}
+          <button id="btn-resolve-event" class="btn btn-primary btn-large">✨ Resolver</button>
+          ${data.orders?.order?.key === "pereza" ? `<button type="button" id="btn-pereza-skip-event" class="btn btn-secondary" style="margin-top:0.75rem;">💤 Saltar (+$25K)</button>` : ""}
         `}
       </div>
 
       ${isHost ? `
         <div class="host-stage-bar">
-          <button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Saltar/Avanzar Etapa (Host)</button>
+          <button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Avanzar Etapa</button>
         </div>
       ` : ""}
     </div>
@@ -1108,15 +1099,11 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
       <div class="pvp-tournament-header">
         <div>
           <h2>⚔️ ${escapeHtml(data.stage_name)}</h2>
-          <p class="subtitle">
-            ${isSequential
-              ? "🎭 <strong>Modo Por Orden:</strong> se juega un combate a la vez y el resto de la sala especta en vivo."
-              : "⚡ <strong>Modo Paralelo:</strong> todos los cruces disponibles pueden combatirse al mismo tiempo."}
-          </p>
+          <span class="badge badge-info">${isSequential ? "🎭 Por orden" : "⚡ Paralelo"}</span>
         </div>
         <div class="pvp-ready-counter">
           <span class="badge ${lockedPlayers.length >= players.length ? "badge-success" : "badge-info"}">
-            Equipos Confirmados: ${lockedPlayers.length} / ${players.length}
+            Listos: ${lockedPlayers.length} / ${players.length}
           </span>
         </div>
       </div>
@@ -1139,37 +1126,33 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
       ` : `
         <section class="pvp-lineup-section">
           <div class="pvp-lineup-header">
-            <h3>${isMyTeamLocked ? "✅ Tu Equipo Confirmado para el Torneo" : "🥊 Prepara tu Equipo de Combate (hasta 6 Pokémon)"}</h3>
-            ${!isMyTeamLocked ? `<span class="text-muted" style="font-size: 0.82rem;">Revisa objetos y movimientos en tu caja antes de confirmar.</span>` : ""}
+            <h3>${isMyTeamLocked ? "✅ Equipo Confirmado" : "🥊 Tu Equipo (máx. 6)"}</h3>
           </div>
           <div class="pvp-lineup-grid">${teamPreviewSlots}</div>
           ${!isMyTeamLocked ? `
             <div class="btn-group" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
               <button type="button" id="btn-open-pvp-team-builder" class="btn btn-secondary" ${allPokemon.length === 0 ? "disabled" : ""}>
-                🧩 Editar Alineación (2×3)
+                🧩 Editar Equipo
               </button>
               <button type="button" id="btn-lock-pvp-team" class="btn btn-primary" ${draftIndices.length < requiredCount || requiredCount === 0 ? "disabled" : ""}>
-                🔒 Confirmar Equipo para el Torneo
+                🔒 Confirmar Equipo
               </button>
             </div>
           ` : `
-            <p class="pvp-locked-note">Tu alineación está fijada para los cruces de este año. Antes de cada duelo elegirás tu Pokémon Líder.</p>
+            <p class="pvp-locked-note">Elegirás tu líder antes de cada duelo.</p>
           `}
         </section>
       `}
 
       ${!isMyTeamLocked && !isInDebt ? `
         <details class="pve-practice-details" style="margin-top: 14px;">
-          <summary style="cursor: pointer; font-weight: 700; color: #93c5fd;">🤖 Practicar equipo contra la IA (PVE opcional)</summary>
+          <summary style="cursor: pointer; font-weight: 700; color: #93c5fd;">🤖 Practicar vs IA</summary>
           <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 12px; display: flex; flex-direction: column; gap: 8px;">
-            <p style="font-size: 0.85rem; color: #cbd5e1; margin: 0;">
-              Prueba tus movimientos y sinergias contra un Líder IA antes de confirmar tu equipo PvP.
-            </p>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <select id="select-pve-preset" style="flex: 1; min-width: 170px; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: white; border: 1px solid #475569; font-size: 0.85rem;">
-                <option value="brock-rock">Líder Brock (Roca · Fácil)</option>
-                <option value="cynthia-sinnoh">Campeona Cynthia (Balanceado · Difícil)</option>
-                <option value="red-kanto">Entrenador Red (Kanto · Difícil)</option>
+                <option value="brock-rock">Brock · Roca (Fácil)</option>
+                <option value="cynthia-sinnoh">Cynthia · Balanceado (Difícil)</option>
+                <option value="red-kanto">Red · Kanto (Difícil)</option>
               </select>
               <button type="button" id="btn-launch-pve" class="btn btn-warning" style="font-weight: 800; padding: 8px 16px; font-size: 0.9rem;">
                 ⚔️ Probar vs IA
@@ -1181,8 +1164,8 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
 
       <section class="pvp-matches-section" style="margin-top: 18px;">
         <div class="pvp-matches-header">
-          <h3>🏟️ Cruces de la Liga (Todos contra Todos)</h3>
-          ${allMatchesCompleted ? `<span class="badge badge-success">✅ Todos los combates finalizados</span>` : ""}
+          <h3>🏟️ Cruces</h3>
+          ${allMatchesCompleted ? `<span class="badge badge-success">✅ Completados</span>` : ""}
         </div>
         <div class="pvp-matches-grid">
           ${matches.length > 0 ? matches.map(renderMatchCard).join("") : `<p class="text-muted">Se requieren al menos 2 jugadores para generar cruces.</p>`}
@@ -1191,23 +1174,22 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
 
       ${isHost ? `
         <div class="admin-match-box" style="margin-top: 18px;">
-          <div class="solvency-status">
-            <strong>Jugadores con saldo positivo: ${data.positive_player_count || 0}/${data.total_player_count || players.length}</strong>
-            ${data.negative_players?.length
-              ? `<p>En negativo: ${escapeHtml(data.negative_players.join(", "))}</p>`
-              : '<p>Todos los jugadores están en positivo.</p>'}
-          </div>
+          ${data.negative_players?.length ? `
+            <div class="solvency-status">
+              <strong>Saldo negativo:</strong> ${escapeHtml(data.negative_players.join(", "))}
+            </div>
+          ` : ""}
 
           <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
             <button type="button" id="btn-finalize-event" class="btn ${allMatchesCompleted ? "btn-success" : "btn-primary"}">
-              ${isFinalStage ? "🏁 Finalizar torneo y revelar ganador" : "⏭️ Avanzar de Fase"}
+              ${isFinalStage ? "🏁 Finalizar torneo" : "⏭️ Avanzar de Fase"}
             </button>
-            ${!allMatchesCompleted && matches.length > 0 ? `<span class="text-muted" style="font-size: 0.8rem;">Aún quedan ${pendingMatches.length} cruce(s) sin terminar.</span>` : ""}
+            ${!allMatchesCompleted && matches.length > 0 ? `<span class="text-muted" style="font-size: 0.8rem;">${pendingMatches.length} pendiente(s)</span>` : ""}
           </div>
 
           ${pendingMatches.length > 0 ? `
             <details style="margin-top: 12px;">
-              <summary style="cursor: pointer; font-weight: 700; color: #cbd5e1;">⚖️ Administración: Adjudicar cruce por desconexión</summary>
+              <summary style="cursor: pointer; font-weight: 700; color: #cbd5e1;">⚖️ Adjudicar cruce (Admin)</summary>
               <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                 <select id="admin-pvp-resolve-match" style="padding: 6px 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
                   ${pendingMatches.map((m) => `<option value="${escapeHtml(m.match_id)}" data-p1="${escapeHtml(m.p1)}" data-p2="${escapeHtml(m.p2)}">${escapeHtml(m.p1)} vs ${escapeHtml(m.p2)} (${escapeHtml(m.status)})</option>`).join("")}
@@ -1260,9 +1242,9 @@ export function renderAdminAndStandingsView(data, sessionClient, isHost) {
 
       ${canChooseTrophy ? `
         <section class="trophy-selection-panel">
-          <h3>🏅 Elige seis Pokémon para tu trofeo</h3>
-          <p>Seleccionados: <strong id="trophy-selection-count">${selectedCount}</strong>/6. Puedes cambiar tu selección hasta que se cierre la sala naturalmente.</p>
-          ${trophyPokemon.length < 6 ? `<p class="error-message">Necesitas tener al menos seis Pokémon en tu colección.</p>` : `
+          <h3>🏅 Elige 6 Pokémon para tu trofeo</h3>
+          <p>Seleccionados: <strong id="trophy-selection-count">${selectedCount}</strong>/6</p>
+          ${trophyPokemon.length < 6 ? `<p class="error-message">Necesitas al menos 6 Pokémon.</p>` : `
             <div class="trophy-pokemon-grid">
               ${trophyPokemon.map((pokemon, index) => `
                 <label class="trophy-pokemon-option">
@@ -1272,31 +1254,26 @@ export function renderAdminAndStandingsView(data, sessionClient, isHost) {
                 </label>
               `).join("")}
             </div>
-            <button id="btn-save-trophy-selection" class="btn-primary" ${selectedCount !== 6 ? "disabled" : ""}>Guardar selección</button>
-            ${data.trophy_selection ? `<p class="success-message">Selección guardada. Puedes volver a guardarla si quieres cambiarla.</p>` : ""}
+            <button id="btn-save-trophy-selection" class="btn-primary" ${selectedCount !== 6 ? "disabled" : ""}>Guardar</button>
+            ${data.trophy_selection ? `<p class="success-message">✓ Guardado</p>` : ""}
           `}
-          <p>${(data.trophy_winner_statuses || []).filter((winnerStatus) => winnerStatus.username !== sessionClient.currentUsername).map((winnerStatus) => `${escapeHtml(winnerStatus.username)}: ${winnerStatus.selected ? "selección lista" : "esperando selección"}`).join(" · ")}</p>
+          <p>${(data.trophy_winner_statuses || []).filter((winnerStatus) => winnerStatus.username !== sessionClient.currentUsername).map((winnerStatus) => `${escapeHtml(winnerStatus.username)}: ${winnerStatus.selected ? "listo" : "esperando"}`).join(" · ")}</p>
         </section>
       ` : ""}
 
-      ${data.event_finished ? `
-        <section class="secret-choice-modal">
-          <h3>Pokémon no encontrados en PokeAPI</h3>
-          ${removedPokemon.length ? `
-            <ul>
-              ${removedPokemon.map((entry) => `
-                <li>
-                  <strong>${escapeHtml(entry.pokemon_name || "Nombre desconocido")}</strong>
-                  ${entry.api_name && entry.api_name !== entry.pokemon_name
-                    ? `(forma consultada: ${escapeHtml(entry.api_name)})`
-                    : ""}
-                  — Año ${escapeHtml(entry.year)}, pool ${escapeHtml(entry.pool || "")}
-                  (${entry.database_removed ? "eliminado de la base de datos" : "no se pudo confirmar su eliminación de la base de datos"})
-                </li>
-              `).join("")}
-            </ul>
-          ` : "<p>No se retiraron Pokémon por errores 404 de PokeAPI.</p>"}
-        </section>
+      ${data.event_finished && removedPokemon.length ? `
+        <details class="secret-choice-modal">
+          <summary><strong>Pokémon no encontrados en PokeAPI (${removedPokemon.length})</strong></summary>
+          <ul>
+            ${removedPokemon.map((entry) => `
+              <li>
+                <strong>${escapeHtml(entry.pokemon_name || "Desconocido")}</strong>
+                ${entry.api_name && entry.api_name !== entry.pokemon_name ? `(${escapeHtml(entry.api_name)})` : ""}
+                — Año ${escapeHtml(entry.year)}, ${escapeHtml(entry.pool || "")}
+              </li>
+            `).join("")}
+          </ul>
+        </details>
       ` : ""}
 
       <table class="standings-table">
@@ -1507,8 +1484,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
           </div>
         </div>
         <aside class="pokemon-info-panel" aria-label="Información del Pokémon seleccionado">
-          <h4>Datos del Pokémon</h4>
-          ${activeBoxPokemon.length ? "" : '<p class="text-muted">Esta caja está vacía.</p>'}
+          ${activeBoxPokemon.length ? "" : '<p class="text-muted">Caja vacía.</p>'}
         <div class="pokemon-info-cards" aria-live="polite">
         ${pokemonList.length ? pokemonList.map((poke, pokeIdx) => {
           if ((poke.box_id || pokemonBoxes[0].id) !== activeBox.id) return "";
@@ -1544,7 +1520,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
             ? `<a href="https://www.wikidex.net/wiki/${normalizeWikidexName(abilityInfo.es)}" target="_blank" rel="noopener noreferrer" class="badge-link" title="${escapeHtml(abilityInfo.desc)}">${escapeHtml(abilityInfo.es)}</a>`
             : abilityName;
           const abilityDescHtml = abilityInfo?.desc
-            ? `<div class="ability-desc-box" style="font-size:0.74rem;color:#93c5fd;margin-top:4px;line-height:1.3;">🧬 <strong>${escapeHtml(abilityInfo.es)}:</strong> ${escapeHtml(abilityInfo.desc)}</div>`
+            ? `<div class="ability-desc-box" style="font-size:0.74rem;color:#93c5fd;margin-top:4px;line-height:1.3;">${escapeHtml(abilityInfo.desc)}</div>`
             : "";
           const itemInfo = itemName && itemName !== 'Sin ítem' && itemName !== 'Sin item' ? getItemTextEs(itemName) : null;
           const itemHtml = itemInfo
@@ -1612,18 +1588,17 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
           }
 
           return `
-            <details
+            <div
               class="poke-inventory-item pokemon-info-card"
               data-poke-idx="${pokeIdx}"
               data-pokemon-color-key="${pokeIdx}"
               data-color-id="${pokemonCardColorId}"
-              ${pokeIdx === visibleSelectedPokemonIndex ? "open" : "hidden"}
+              ${pokeIdx === visibleSelectedPokemonIndex ? "" : "hidden"}
               style="--pokemon-accent: ${pokemonCardColor.hex}; --pokemon-accent-rgb: ${pokemonCardColor.rgb}"
             >
-              <summary class="poke-inventory-summary">
+              <div class="poke-inventory-summary">
                 <span class="poke-inventory-name">${poke.name || `Pokémon ${pokeIdx + 1}`}</span>
-                <span class="poke-inventory-chevron" aria-hidden="true">▾</span>
-              </summary>
+              </div>
               <div class="poke-inventory-details">
                 ${pokemonBoxes.length > 1 ? `
                   <label class="pokemon-box-move">
@@ -1696,10 +1671,6 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                 </div>
                 <button type="button" class="btn btn-small btn-secondary btn-open-moves" data-poke-idx="${pokeIdx}">Movimientos</button>
                 <div class="moves-editor-panel">
-                  <div class="move-controls move-view-actions">
-                    <button type="button" class="btn btn-small btn-secondary btn-back-moves" data-poke-idx="${pokeIdx}">Volver</button>
-                    <button type="button" class="btn btn-small btn-primary btn-edit-moves" data-poke-idx="${pokeIdx}">Modificar</button>
-                  </div>
                   <div class="move-controls move-edit-actions">
                     <button type="button" class="btn btn-small btn-secondary btn-back-moves" data-poke-idx="${pokeIdx}">Volver</button>
                     <button type="button" class="btn btn-small btn-primary btn-save-moves" data-poke-idx="${pokeIdx}">Guardar</button>
@@ -1714,14 +1685,14 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                         ? `<span class="move-type-badge" style="background:${mvInfo.typeColor};">${escapeHtml(mvInfo.typeEs)}</span>`
                         : "";
                       return `
-                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><span class="move-link-head"><strong>${escapeHtml(mvInfo.es)}</strong>${typeBadge}</span>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}${mvInfo.desc ? `<span style="display:block;font-size:0.68rem;opacity:0.85;font-weight:normal;margin-top:2px;">${escapeHtml(mvInfo.desc)}</span>` : ""}</a>
+                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><span class="move-link-head"><strong>${escapeHtml(mvInfo.es)}</strong>${typeBadge}</span>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</a>
                       `;
                     }).join("")}
                   </div>
                 </div>
               </div>
               </div>
-            </details>
+            </div>
           `;
         }).join("") : '<p class="text-muted">Aún no has conseguido ningún Pokémon en las subastas.</p>'}
         </div>
@@ -1751,8 +1722,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
               <h4>🧬 Fusión Pokémon</h4>
               <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
             </div>
-            <p>Elige los dos Pokémon que quieres fusionar. Se consumen ambos Pokémon y una DNA Splicers.</p>
-            <p>DNA Splicers: <strong>x${bagItems["DNA Splicers"] || 0}</strong></p>
+            <p>Consume 2 Pokémon y 1 DNA Splicers. (Tienes <strong>x${bagItems["DNA Splicers"] || 0}</strong>)</p>
             <div class="fusion-diagram">
               <button type="button" class="fusion-creature-slot fusion-input-slot" data-fusion-slot="one" aria-label="Elegir primer Pokémon" ${pokemonList.length < 2 ? "disabled" : ""}>
                 <span class="fusion-slot-art">＋</span>
@@ -1770,7 +1740,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   <span class="fusion-slot-art" id="fusion-result-art">?</span>
                   <span class="fusion-slot-name" id="fusion-result-name">Resultado</span>
                 </div>
-                <p class="fusion-result-message" id="fusion-result-message">El Pokémon fusionado aparecerá aquí.</p>
+                <p class="fusion-result-message" id="fusion-result-message"></p>
               </div>
             </div>
             <select id="fusion-pokemon-one" class="fusion-state-select" aria-hidden="true" tabindex="-1">
@@ -1797,9 +1767,9 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
               </div>
               <p class="fusion-picker-message" id="fusion-picker-message" aria-live="polite"></p>
             </div>
-            <div id="fusion-preview-results" class="fusion-preview-results" aria-live="polite"><p class="text-muted">Elige dos Pokémon para ver los resultados y sus probabilidades.</p></div>
+            <div id="fusion-preview-results" class="fusion-preview-results" aria-live="polite"><p class="text-muted">Elige 2 Pokémon para ver probabilidades.</p></div>
             <button type="button" class="btn btn-primary btn-large" id="btn-fuse-pokemon" data-has-splicers="${Boolean(bagItems["DNA Splicers"])}" data-has-combinations="false" disabled>Fusionar</button>
-            ${!bagItems["DNA Splicers"] ? (isFreeDnaAvailable ? '<p class="text-muted">Necesitas una DNA Splicers para habilitar la fusión. ¡Tienes una gratis disponible en la tienda este año!</p>' : '<p class="text-muted">Necesitas una DNA Splicers para habilitar la fusión. Puedes comprarla en la tienda por $50K.</p>') : pokemonList.length < 2 ? '<p class="text-muted">Necesitas al menos dos Pokémon.</p>' : ""}
+            ${!bagItems["DNA Splicers"] ? (isFreeDnaAvailable ? '<p class="text-muted">Sin DNA Splicers (1 gratis en tienda).</p>' : '<p class="text-muted">Sin DNA Splicers ($50K en tienda).</p>') : pokemonList.length < 2 ? '<p class="text-muted">Necesitas al menos 2 Pokémon.</p>' : ""}
           </div>
         </div>
       ` : ""}
@@ -1886,15 +1856,9 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
 
                   const optionsHtml = classified.map(({ poke, idx, compat }) => {
                     let tag = "❌";
-                    let note = "No";
-                    if (compat.reason === "can_learn") {
-                      tag = "✅";
-                      note = "Aprende";
-                    } else if (compat.reason === "already_learned") {
-                      tag = "⚠️";
-                      note = "Ya sabe";
-                    }
-                    return `<option value="${idx}">${tag} ${poke.name || `Pokémon ${idx + 1}`} (${note})</option>`;
+                    if (compat.reason === "can_learn") tag = "✅";
+                    else if (compat.reason === "already_learned") tag = "⚠️";
+                    return `<option value="${idx}">${tag} ${poke.name || `Pokémon ${idx + 1}`}</option>`;
                   }).join("");
 
                   return `
@@ -1936,8 +1900,8 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
               <h4>🛒 ${shopTitle}</h4>
               <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
             </div>
-            <p class="shop-balance">Dinero actual: <strong>$${formatMoneyCompact(myData.money || 0)}</strong></p>
-            ${auctionOrEventStage ? '<p class="text-muted">Solo consulta durante la subasta y los eventos. Podrás comprar en la fase de confirmación de Showdown.</p>' : ""}
+            <p class="shop-balance">Saldo: <strong>$${formatMoneyCompact(myData.money || 0)}</strong></p>
+            ${auctionOrEventStage ? '<p class="text-muted">Solo consulta — compras en fase de preparación.</p>' : ""}
             <div class="backpack-menu-body shop-items">
               ${orderedShopItems.map((shopItem) => {
                 const isBox = isPriorityShopItem(shopItem);
@@ -1954,8 +1918,8 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                   ${isBox ? `
                     <span class="badge-link shop-box-link" ${tooltipAttr} style="display:inline-flex;align-items:center;gap:4px;">
                       <span>${escapeHtml(displayShopName)}</span>
-                      <button type="button" class="btn-show-box-odds" data-box-name="${shopItem.name}" title="Ver probabilidades de esta caja">
-                        🎰 Ruleta ℹ️
+                      <button type="button" class="btn-show-box-odds" data-box-name="${shopItem.name}" title="Ver probabilidades">
+                        ℹ️
                       </button>
                     </span>
                   ` : `
@@ -2067,7 +2031,7 @@ export function showBoxOddsModal(boxName) {
         <h3 id="box-odds-title">🎁 ${data.title} <span style="font-size:0.85rem;color:var(--text-muted);font-weight:normal;">(${data.price})</span></h3>
         <button type="button" class="btn-close-menu btn-close-odds" aria-label="Cerrar">✕</button>
       </div>
-      <p class="box-odds-note">${data.note}</p>
+      ${data.note ? `<p class="box-odds-note">${data.note}</p>` : ""}
       <div class="box-odds-list">
         ${data.items.map((item) => {
           const itemEs = getItemTextEs(item.name);
@@ -2082,9 +2046,6 @@ export function showBoxOddsModal(boxName) {
           </div>
         `;
         }).join("")}
-      </div>
-      <div class="box-odds-actions">
-        <button type="button" class="btn btn-primary btn-small btn-close-odds">Entendido</button>
       </div>
     </div>
   `;
@@ -2172,7 +2133,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: "Templo del Ego",
       isBuffed: true,
-      buffBadge: "👑 ZONA MEJORADA · +1 Afinidad Garantizada",
+      buffBadge: "👑 +1 Afinidad",
       buffColor: "#10b981",
     };
   }
@@ -2180,7 +2141,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: "Casino de la Codicia",
       isBuffed: true,
-      buffBadge: "💰 ZONA MEJORADA · +25% Dinero Extra",
+      buffBadge: "💰 +25% Dinero",
       buffColor: "#f59e0b",
     };
   }
@@ -2188,7 +2149,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: `${baseZone.name} (Espiada)`,
       isBuffed: true,
-      buffBadge: `🎭 ZONA MEJORADA · +15% Éxito (Rival ${markedRival} aquí)`,
+      buffBadge: `🎭 +15% Éxito (${markedRival})`,
       buffColor: "#a855f7",
     };
   }
@@ -2196,9 +2157,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: `${baseZone.name} del Deseo`,
       isBuffed: true,
-      buffBadge: assignedCount >= 3
-        ? "💋 TRÍO APASIONADO · +10% Éxito Mutuo"
-        : "💋 ZONA MEJORADA · +10% Éxito Mutuo (Pareja)",
+      buffBadge: "💋 +10% Éxito",
       buffColor: "#ec4899",
     };
   }
@@ -2206,7 +2165,7 @@ function getOrderFarmingZoneMeta(zoneKey, baseZone, orderKey, farming, assignedC
     return {
       displayName: `${baseZone.name} del Festín`,
       isBuffed: true,
-      buffBadge: "🍔 ZONA MEJORADA · 30% Doble Ración (Botín x2)",
+      buffBadge: "🍔 30% Botín x2",
       buffColor: "#f97316",
     };
   }
@@ -2312,15 +2271,14 @@ export function renderFarmingView(data, sessionClient, isHost) {
       <div class="card farming-card farming-revealing-view">
         <div class="farming-header">
           <div class="farming-header-left">
-            <h2>🎁 Resultados de las Expediciones</h2>
-            <p class="text-muted">Descubre qué trajeron tus Pokémon de cada zona.${orderKey === "gula" ? ' <strong>🍔 Pasiva de Gula:</strong> cada objeto exitoso tiene 30% de duplicarse (Doble Ración x2).' : ""}</p>
+            <h2>🎁 Resultados de Expediciones</h2>
+            ${orderKey === "gula" ? '<p class="text-muted">🍔 Gula: 30% de botín x2.</p>' : ""}
           </div>
           <div class="farming-header-actions">
             ${results.length ? '<button type="button" class="btn btn-warning" id="btn-reveal-all-rewards">✨ Revelar Todos</button>' : ''}
             ${isHost ? `
               <button type="button" class="btn btn-primary" id="btn-advance-farming">Avanzar al Año ${nextYear} ➔</button>
-              <button type="button" class="btn btn-danger btn-small" id="btn-skip-farming" title="Saltar de emergencia">Saltar fase</button>
-            ` : '<span class="text-muted">Esperando a que el host avance al siguiente año...</span>'}
+            ` : '<span class="text-muted">Esperando al host...</span>'}
           </div>
         </div>
 
@@ -2419,10 +2377,10 @@ export function renderFarmingView(data, sessionClient, isHost) {
     const isTotalLaziness = assignedPokemonIndices.size === 0;
     perezaBannerHtml = `
       <div class="farming-pereza-banner ${isTotalLaziness ? "is-total-laziness" : ""}">
-        <span>💤 <strong>Siesta Remunerada (Pereza):</strong> <strong>${restingCount}</strong> Pokémon descansando = <strong>+$${formatMoneyCompact(restCash)}</strong></span>
+        <span>💤 Descansando: <strong>${restingCount}</strong> (+$${formatMoneyCompact(restCash)})</span>
         ${isTotalLaziness
-          ? `<span class="farming-pereza-total-chip">🌟 ¡PEREZA TOTAL ACTIVA! +$${formatMoneyCompact(totalBonus)} extra (Total: +$${formatMoneyCompact(restCash + totalBonus)})</span>`
-          : `<span class="text-muted">Deja a todos descansando (0 asignados) para activar el Bono Pereza Total (+$${formatMoneyCompact(totalBonus)})</span>`}
+          ? `<span class="farming-pereza-total-chip">🌟 Pereza Total: +$${formatMoneyCompact(totalBonus)} extra</span>`
+          : `<span class="text-muted">0 asignados = +$${formatMoneyCompact(totalBonus)} extra</span>`}
       </div>
     `;
   }
@@ -2432,9 +2390,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
       <div class="farming-header">
         <div class="farming-header-left">
           <h2>🗺️ ${escapeHtml(data.stage_name || "Fase de Farmeo")}</h2>
-          <p class="text-muted">
-            Manda hasta <strong>3 Pokémon</strong> a cada zona del mapa. La afinidad de tipo eleva las chances de éxito (<strong>40% base</strong>, <strong>75% con 1 tipo</strong>, <strong>100% con doble tipo</strong>).
-          </p>
+          <p class="text-muted">Máx. 3 por zona · Afinidad: 40% / 75% / 100%</p>
         </div>
         <div class="farming-header-actions">
           <div class="farming-confirm-status">
@@ -2461,7 +2417,7 @@ export function renderFarmingView(data, sessionClient, isHost) {
         <aside class="farming-tray-panel" aria-label="Tus Pokémon disponibles">
           <div class="farming-tray-header">
             <h4>Tus Pokémon (${myPokemon.length})</h4>
-            <span class="farming-tray-hint">Arrastra o haz clic para seleccionar</span>
+            <span class="farming-tray-hint">Arrastra o toca</span>
           </div>
           <div class="farming-poke-rack" id="farming-poke-rack">
             ${myPokemon.map((poke, idx) => {
@@ -2527,7 +2483,6 @@ export function renderFarmingView(data, sessionClient, isHost) {
                     </div>
                     <p class="farming-zone-desc">${escapeHtml(zone.description)}</p>
                     <div class="farming-zone-affinities">
-                      <span class="farming-affinity-label">Afinidad:</span>
                       ${zone.types.map((t) => `<span class="farming-type-tag type-${t.toLowerCase()}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </div>
@@ -2552,7 +2507,6 @@ export function renderFarmingView(data, sessionClient, isHost) {
                             data-zone-key="${zoneKey}"
                             data-slot-idx="${slotIdx}">
                             <span class="farming-slot-plus">+</span>
-                            <span class="farming-slot-hint">Asignar Pokémon</span>
                           </div>
                         `;
                       }

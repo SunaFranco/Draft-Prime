@@ -185,7 +185,7 @@ export class PvpBattleOverlayController {
     this.wantsMega = false;
     if (this.dom.btnToggleMega) {
       this.dom.btnToggleMega.classList.remove("active");
-      this.dom.btnToggleMega.textContent = "⚡ Megaevolución";
+      this.dom.btnToggleMega.textContent = "⚡ Mega";
     }
 
     this._renderBattleState(payload);
@@ -252,18 +252,17 @@ export class PvpBattleOverlayController {
       <header class="pvp-overlay-header">
         <button type="button" id="btn-pvp-exit" class="pvp-btn-back">← Torneo</button>
         <div class="pvp-battle-title">
-          ${isSpec ? `<span class="pvp-spec-pill">👁️ MODO ESPECTADOR</span>` : `<span>⚔️ Team Preview</span>`}
+          ${isSpec ? `<span class="pvp-spec-pill">👁️ ESPECTADOR</span>` : `<span>⚔️ Team Preview</span>`}
           <span>${escapeHtml(payload.p1_name)} vs ${escapeHtml(payload.p2_name)}</span>
         </div>
-        <span class="pvp-turn-badge">Previa</span>
       </header>
 
       <main class="pvp-tp-container">
         <section class="pvp-tp-panel">
           <div class="pvp-tp-section-title">
-            <span>🎯 Equipo de ${escapeHtml(tp.top_label || "Rival")}</span>
+            <span>${escapeHtml(tp.top_label || "Rival")}</span>
             <span class="badge ${(payload.viewer_role === "p1" ? payload.p2_ready : payload.p1_ready) ? "badge-success" : "badge-muted"}">
-              ${(payload.viewer_role === "p1" ? payload.p2_ready : payload.p1_ready) ? "✅ Líder elegido" : "⏳ Eligiendo..."}
+              ${(payload.viewer_role === "p1" ? payload.p2_ready : payload.p1_ready) ? "✅ Listo" : "⏳ Eligiendo..."}
             </span>
           </div>
           <div class="pvp-tp-grid">
@@ -273,16 +272,14 @@ export class PvpBattleOverlayController {
 
         <section class="pvp-tp-panel">
           <div class="pvp-tp-section-title">
-            <span>${isSpec ? `🎯 Equipo de ${escapeHtml(tp.bottom_label || payload.p1_name)}` : "👑 Elige tu Pokémon Líder (secreto)"}</span>
+            <span>${isSpec ? escapeHtml(tp.bottom_label || payload.p1_name) : "👑 Elige tu líder"}</span>
             ${isSpec ? `
               <span class="badge ${payload.p1_ready ? "badge-success" : "badge-muted"}">
-                ${payload.p1_ready ? "✅ Líder elegido" : "⏳ Eligiendo..."}
+                ${payload.p1_ready ? "✅ Listo" : "⏳ Eligiendo..."}
               </span>
-            ` : `
-              <span class="badge ${myReady ? "badge-success" : "badge-info"}">
-                ${myReady ? "✅ Confirmado" : "Selecciona 1"}
-              </span>
-            `}
+            ` : myReady ? `
+              <span class="badge badge-success">✅ Confirmado</span>
+            ` : ""}
           </div>
           <div class="pvp-tp-grid">
             ${isSpec
@@ -293,12 +290,12 @@ export class PvpBattleOverlayController {
 
         <div class="pvp-tp-footer">
           ${isSpec ? `
-            <p class="pvp-tp-wait-msg">👁️ Ambos entrenadores están eligiendo en secreto su Pokémon inicial...</p>
+            <p class="pvp-tp-wait-msg">👁️ Eligiendo líderes...</p>
           ` : myReady ? `
-            <p class="pvp-tp-wait-msg">⏳ Has elegido a <strong>${escapeHtml(ownTeam[this.selectedLeadSlot]?.species || "tu líder")}</strong>. Esperando al rival...</p>
+            <p class="pvp-tp-wait-msg">⏳ Líder: <strong>${escapeHtml(ownTeam[this.selectedLeadSlot]?.species || "tu líder")}</strong> · Esperando rival...</p>
           ` : `
             <button type="button" id="btn-pvp-confirm-lead" class="btn btn-primary btn-large">
-              ⚔️ ¡Salir con ${escapeHtml(ownTeam[this.selectedLeadSlot]?.species || "este Pokémon")}!
+              Confirmar: ${escapeHtml(ownTeam[this.selectedLeadSlot]?.species || "este Pokémon")}
             </button>
           `}
         </div>
@@ -345,10 +342,9 @@ export class PvpBattleOverlayController {
           <div class="side-zone ai-side">
             <div id="pvp-wrap-ai-sprite" class="sprite-container" title="Mantén presionado para inspeccionar">
               <img id="pvp-img-ai-sprite" class="poke-sprite" src="" alt="Rival" draggable="false" />
-              <span class="sprite-hold-hint">📊 Info</span>
             </div>
             <div class="poke-info-card">
-              <div class="poke-trainer-tag">${escapeHtml(topLabel)}</div>
+              ${isSpec ? `<div class="poke-trainer-tag">${escapeHtml(topLabel)}</div>` : ""}
               <div class="poke-header">
                 <span id="pvp-txt-ai-name" class="poke-name">---</span>
                 <span id="pvp-txt-ai-lvl" class="poke-level">Lv. 50</span>
@@ -367,10 +363,9 @@ export class PvpBattleOverlayController {
           <div class="side-zone player-side">
             <div id="pvp-wrap-player-sprite" class="sprite-container" title="Mantén presionado para ver stats">
               <img id="pvp-img-player-sprite" class="poke-sprite" src="" alt="Jugador" draggable="false" />
-              <span class="sprite-hold-hint">📊 Stats</span>
             </div>
             <div class="poke-info-card">
-              <div class="poke-trainer-tag">${escapeHtml(bottomLabel)}</div>
+              ${isSpec ? `<div class="poke-trainer-tag">${escapeHtml(bottomLabel)}</div>` : ""}
               <div class="poke-header">
                 <span id="pvp-txt-player-name" class="poke-name">---</span>
                 <span id="pvp-txt-player-lvl" class="poke-level">Lv. 50</span>
@@ -397,8 +392,8 @@ export class PvpBattleOverlayController {
           ` : `
             <div id="pvp-moves-grid" class="moves-grid"></div>
             <div class="action-bar">
-              <button type="button" id="pvp-btn-toggle-mega" class="btn-action btn-mega" style="display: none;">⚡ Megaevolución</button>
-              <button type="button" id="pvp-btn-open-switch" class="btn-action">🔄 Cambiar (Banca)</button>
+              <button type="button" id="pvp-btn-toggle-mega" class="btn-action btn-mega" style="display: none;">⚡ Mega</button>
+              <button type="button" id="pvp-btn-open-switch" class="btn-action">🔄 Cambiar</button>
               <button type="button" id="pvp-btn-surrender" class="btn-action" style="max-width: 96px; color: #f87171;">Rendirse</button>
             </div>
           `}
@@ -416,10 +411,8 @@ export class PvpBattleOverlayController {
           </div>
 
           <details class="battle-log-details" id="pvp-details-battle-log">
-            <summary class="battle-log-summary">📋 Registro de Combate (Toca para expandir)</summary>
-            <div id="pvp-box-battle-log" class="battle-log-panel">
-              <div class="log-turn-header">📋 Registro de Combate PvP</div>
-            </div>
+            <summary class="battle-log-summary">📋 Registro</summary>
+            <div id="pvp-box-battle-log" class="battle-log-panel"></div>
           </details>
         </section>
       </main>
@@ -427,7 +420,7 @@ export class PvpBattleOverlayController {
       <div id="pvp-sheet-switch" class="bottom-sheet">
         <div class="sheet-content">
           <div class="sheet-header">
-            <span class="sheet-title">Seleccionar Pokémon de Banca</span>
+            <span class="sheet-title">Cambiar Pokémon</span>
             <button type="button" id="pvp-btn-close-sheet" class="btn-close-sheet">&times;</button>
           </div>
           <div id="pvp-box-bench-list" class="bench-list"></div>
@@ -508,7 +501,7 @@ export class PvpBattleOverlayController {
       this.dom.btnToggleMega?.addEventListener("click", () => {
         this.wantsMega = !this.wantsMega;
         this.dom.btnToggleMega.classList.toggle("active", this.wantsMega);
-        this.dom.btnToggleMega.textContent = this.wantsMega ? "⚡ ¡Mega Listo!" : "⚡ Megaevolución";
+        this.dom.btnToggleMega.textContent = this.wantsMega ? "⚡ Mega ✓" : "⚡ Mega";
       });
     }
 
@@ -549,8 +542,7 @@ export class PvpBattleOverlayController {
       const abNameEs = (typeof entry === "object" && entry?.name_es) ? entry.name_es : (abInfo?.es || rawName);
       const slot = typeof entry === "object" ? Number(entry?.slot || (idx + 1)) : (idx + 1);
       const isHidden = typeof entry === "object" && (entry?.is_hidden || slot === 3);
-      const tag = isHidden ? "Hab. Oculta" : `Hab. ${slot}`;
-      return `<span class="si-ab-chip ${isHidden ? "is-hidden-ab" : ""}">${escapeHtml(abNameEs)} <em>(${tag})</em></span>`;
+      return `<span class="si-ab-chip ${isHidden ? "is-hidden-ab" : ""}">${escapeHtml(abNameEs)}${isHidden ? " <em>(Oculta)</em>" : ""}</span>`;
     }).join(" ");
   }
 
@@ -567,7 +559,7 @@ export class PvpBattleOverlayController {
 
     const hasRevealedAbility = Boolean(poke.ability);
     const abEs = hasRevealedAbility ? (poke.ability_es || getAbilityTextEs(poke.ability).es || poke.ability) : "";
-    const abilityBoxLabel = hasRevealedAbility ? "Habilidad" : "Posibles Habilidades (Especie)";
+    const abilityBoxLabel = hasRevealedAbility ? "Habilidad" : "Posibles habilidades";
     const abilityBoxValHtml = hasRevealedAbility
       ? escapeHtml(abEs)
       : (isSanitized ? this._formatPossibleAbilitiesHtml(poke) : "Ninguna");
@@ -654,12 +646,8 @@ export class PvpBattleOverlayController {
       ? escapeHtml(side === "player" ? this.state.bottom_label : this.state.top_label)
       : (side === "player" ? "Tu Pokémon" : escapeHtml(this.state.top_label || "Rival"));
 
-    const ivLegend = isSanitized
-      ? `<span class="si-iv-pill">Stats Base de Especie</span>`
-      : `<span class="si-iv-pill">Base (Real · 0 IVs/EVs)</span>`;
-
     const footerLeft = isSanitized
-      ? "Info de especie · Stats reales, naturaleza y moves ocultos"
+      ? "Stats base de especie"
       : "Base (Real en combate)";
 
     this.dom.statsInspectorCard.innerHTML = `
@@ -673,7 +661,6 @@ export class PvpBattleOverlayController {
           <div class="type-tags" style="margin-top:4px;">${typesHtml}</div>
           <div class="si-sub-row">
             <span>❤️ <strong>${isSanitized ? `${hpPct}%` : `${poke.current_hp} / ${poke.max_hp} (${hpPct}%)`}</strong></span>
-            ${ivLegend}
           </div>
         </div>
       </div>
@@ -717,10 +704,10 @@ export class PvpBattleOverlayController {
       this.dom.spectatorBar.innerHTML = `
         <div class="pvp-spec-status-row">
           <span class="pvp-spec-pill-user ${payload.p1_submitted ? "is-ready" : ""}">
-            ${escapeHtml(payload.p1_name)}: ${payload.p1_submitted ? "✅ Jugada lista" : "🤔 Eligiendo..."}
+            ${escapeHtml(payload.p1_name)}: ${payload.p1_submitted ? "✅ Listo" : "🤔 Eligiendo..."}
           </span>
           <span class="pvp-spec-pill-user ${payload.p2_submitted ? "is-ready" : ""}">
-            ${escapeHtml(payload.p2_name)}: ${payload.p2_submitted ? "✅ Jugada lista" : "🤔 Eligiendo..."}
+            ${escapeHtml(payload.p2_name)}: ${payload.p2_submitted ? "✅ Listo" : "🤔 Eligiendo..."}
           </span>
         </div>
       `;
@@ -759,15 +746,15 @@ export class PvpBattleOverlayController {
       if (!isEnded && mySubmitted) {
         this.dom.waitingBanner.classList.remove("hidden");
         this.dom.waitingBanner.innerHTML = `
-          <span>⏳ Jugada enviada. Esperando decisión de <strong>${escapeHtml(this.state?.top_label || "tu rival")}</strong>...</span>
-          <button type="button" id="pvp-btn-cancel-action" class="btn btn-small btn-secondary">↩️ Cambiar jugada</button>
+          <span>⏳ Esperando a <strong>${escapeHtml(this.state?.top_label || "tu rival")}</strong>...</span>
+          <button type="button" id="pvp-btn-cancel-action" class="btn btn-small btn-secondary">↩️ Cambiar</button>
         `;
         this.dom.waitingBanner.querySelector("#pvp-btn-cancel-action")?.addEventListener("click", () => {
           this.sessionClient?.send({ action: "subasta_pvp_cancel_action", match_id: this.matchId });
         });
       } else if (!isEnded && isWaitingOppSwitch) {
         this.dom.waitingBanner.classList.remove("hidden");
-        this.dom.waitingBanner.innerHTML = `<span>⏳ <strong>${escapeHtml(this.state?.top_label || "El rival")}</strong> está eligiendo un Pokémon de reemplazo...</span>`;
+        this.dom.waitingBanner.innerHTML = `<span>⏳ <strong>${escapeHtml(this.state?.top_label || "El rival")}</strong> está eligiendo cambio...</span>`;
       } else {
         this.dom.waitingBanner.classList.add("hidden");
         this.dom.waitingBanner.innerHTML = "";
@@ -839,16 +826,17 @@ export class PvpBattleOverlayController {
     const weatherMap = { Sun: "☀️ Sol", Rain: "🌧️ Lluvia", Sandstorm: "🏜️ Tormenta Arena", Snow: "❄️ Nieve" };
     const terrainMap = { Electric: "⚡ Campo Eléctrico", Grassy: "🌿 Campo Hierba", Psychic: "🔮 Campo Psíquico", Misty: "🌫️ Campo Niebla" };
 
-    pills.push(this.state.weather
-      ? `<span class="field-pill">${weatherMap[this.state.weather] || this.state.weather}${this.state.weather_turns ? ` (${this.state.weather_turns}t)` : ""}</span>`
-      : `<span class="field-pill neutral">🌤️ Clima: Despejado</span>`);
-    pills.push(this.state.terrain
-      ? `<span class="field-pill">${terrainMap[this.state.terrain] || this.state.terrain}${this.state.terrain_turns ? ` (${this.state.terrain_turns}t)` : ""}</span>`
-      : `<span class="field-pill neutral">🌱 Terreno: Normal</span>`);
+    if (this.state.weather) {
+      pills.push(`<span class="field-pill">${weatherMap[this.state.weather] || this.state.weather}${this.state.weather_turns ? ` (${this.state.weather_turns}t)` : ""}</span>`);
+    }
+    if (this.state.terrain) {
+      pills.push(`<span class="field-pill">${terrainMap[this.state.terrain] || this.state.terrain}${this.state.terrain_turns ? ` (${this.state.terrain_turns}t)` : ""}</span>`);
+    }
     if (this.state.trick_room_turns > 0) {
       pills.push(`<span class="field-pill">🌀 Espacio Raro (${this.state.trick_room_turns}t)</span>`);
     }
     this.dom.boxFieldBadges.innerHTML = pills.join("");
+    this.dom.boxFieldBadges.style.display = pills.length ? "" : "none";
   }
 
   _renderSideModifiers(container, poke, sideCond) {
@@ -1063,7 +1051,7 @@ export class PvpBattleOverlayController {
 
     const primaryDesc = mvInfo.desc || move.desc_es || "";
     const mechanicsDesc = this._describeMoveEffect(move);
-    const fullDesc = primaryDesc || mechanicsDesc || "Ataque directo sin efectos secundarios adicionales.";
+    const fullDesc = primaryDesc || mechanicsDesc || "Sin efectos secundarios.";
 
     const tags = [];
     if (move.makes_contact) tags.push("🤝 Contacto");
@@ -1103,15 +1091,14 @@ export class PvpBattleOverlayController {
         </div>
       </div>
       <div class="si-meta-grid">
-        <div class="si-meta-box"><span class="si-meta-label">Poder Base (PB)</span><span class="si-meta-val">${bpVal}</span></div>
-        <div class="si-meta-box"><span class="si-meta-label">Precisión (PR)</span><span class="si-meta-val">${accVal}</span></div>
+        <div class="si-meta-box"><span class="si-meta-label">Poder</span><span class="si-meta-val">${bpVal}</span></div>
+        <div class="si-meta-box"><span class="si-meta-label">Precisión</span><span class="si-meta-val">${accVal}</span></div>
         <div class="si-meta-box"><span class="si-meta-label">PP</span><span class="si-meta-val">${ppVal}</span></div>
         <div class="si-meta-box"><span class="si-meta-label">Prioridad</span><span class="si-meta-val">${prioVal}</span></div>
       </div>
       <div class="mi-desc-box">${escapeHtml(fullDesc)}</div>
       ${tags.length ? `<div class="mi-tags-row">${tags.map((t) => `<span class="mi-tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       <div class="si-footer-notes">
-        <span>Inspección · No ejecuta el ataque</span>
         <span>Suelta para cerrar</span>
       </div>
     `;
@@ -1356,9 +1343,9 @@ export class PvpBattleOverlayController {
       this.dom.endTitle.className = "end-title won";
       this.dom.endMsg.textContent = `🏆 ¡${payload.winner || "El ganador"} se lleva la victoria (+3 pts)!`;
     } else if (payload.battle_status === "won") {
-      this.dom.endTitle.textContent = "¡VICTORIA! (+3 pts)";
+      this.dom.endTitle.textContent = "¡VICTORIA!";
       this.dom.endTitle.className = "end-title won";
-      this.dom.endMsg.textContent = `Has derrotado a ${this.state?.top_label || "tu rival"} y sumas 3 puntos en la clasificación.`;
+      this.dom.endMsg.textContent = `Derrotaste a ${this.state?.top_label || "tu rival"} (+3 pts).`;
     } else {
       this.dom.endTitle.textContent = "DERROTA";
       this.dom.endTitle.className = "end-title lost";
