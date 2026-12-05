@@ -377,8 +377,20 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       }
       return true;
     }
+    if (event === "subasta_lujuria_fusion_choices") {
+      document.querySelectorAll(".inventory-modal-overlay.is-open").forEach((el) => {
+        el.classList.remove("is-open");
+        el.setAttribute("aria-hidden", "true");
+      });
+      document.body.style.overflow = "";
+      return true;
+    }
     if (event === "subasta_fusion_result") {
       const names = (data.sacrificed || []).join(" y ");
+      const fusionOpen = Boolean(document.querySelector('.inventory-modal-overlay[data-modal="fusion-menu"].is-open'));
+      if (!fusionOpen) {
+        this._openFusionModalOnNextRender = true;
+      }
       if (data.failed || !data.pokemon) {
         this._lastFusionResult = null;
         this._lastFusionFailureMessage = data.message || "algo fallo y los dos pokemon fallecieron";
@@ -588,16 +600,24 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       if (item) item.open = isOpen;
     });
 
-    if (currentlyOpenTarget) {
-      const modalToRestore = document.querySelector(`.inventory-modal-overlay[data-modal="${currentlyOpenTarget}"]`);
+    const hasPendingLujuria = Boolean(state.pending_lujuria_fusion?.options?.length);
+    const targetToRestore = hasPendingLujuria
+      ? null
+      : (this._openFusionModalOnNextRender ? "fusion-menu" : currentlyOpenTarget);
+    this._openFusionModalOnNextRender = false;
+
+    if (targetToRestore) {
+      const modalToRestore = document.querySelector(`.inventory-modal-overlay[data-modal="${targetToRestore}"]`);
       if (modalToRestore) {
         document.body.appendChild(modalToRestore);
         modalToRestore.classList.add("is-open");
         modalToRestore.setAttribute("aria-hidden", "false");
-        const btn = document.querySelector(`[data-menu-target="${currentlyOpenTarget}"]`);
+        const btn = document.querySelector(`[data-menu-target="${targetToRestore}"]`);
         if (btn) btn.setAttribute("aria-expanded", "true");
         document.body.style.overflow = "hidden";
       }
+    } else if (hasPendingLujuria) {
+      document.body.style.overflow = "";
     }
   }
 

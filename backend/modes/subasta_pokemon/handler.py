@@ -3490,15 +3490,23 @@ class SubastaPokemonMode(BaseGameMode):
 
             order_key = orders_engine.get_player_order_key(subasta_state, username)
             if order_key == "lujuria" and len(preview.get("pokemon", [])) >= 2:
-                # Lujuria Pasiva: sortear 2 combinaciones posibles y dejar elegir al jugador
+                # Lujuria Pasiva (Alquimia Genética): sortear 2 resultados distintos y dejar elegir al jugador
                 option_one = choose_fusion_candidate(preview)
-                option_two = choose_fusion_candidate(preview)
-                # Intentar que las 2 opciones sean distintas si hay pool suficiente
-                for _ in range(5):
-                    if option_two and option_one and option_two.get("name") == option_one.get("name"):
-                        option_two = choose_fusion_candidate(preview)
+                if option_one:
+                    remaining_entries = [
+                        entry for entry in preview.get("pokemon", [])
+                        if entry.get("name") != option_one.get("name")
+                    ]
+                    if remaining_entries:
+                        second_preview = {
+                            **preview,
+                            "pokemon": remaining_entries,
+                        }
+                        option_two = choose_fusion_candidate(second_preview)
                     else:
-                        break
+                        option_two = None
+                else:
+                    option_two = choose_fusion_candidate(preview)
                 options = [opt for opt in (option_one, option_two) if opt]
                 sacrificed_names = [pokemon[first_idx].get("name", "Pokémon"), pokemon[second_idx].get("name", "Pokémon")]
                 for index in sorted((first_idx, second_idx), reverse=True):
