@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Dict, List, Any, Callable, Optional
 from backend.modes.base import BaseGameMode
 from backend.modes.cube_draft_yugioh.card_api import build_card_from_name
+from backend.modes.cube_draft_yugioh.thematic_packs import (
+    get_thematic_packs_for_cube,
+    serialize_pack_catalog_for_ui,
+)
 import backend.database as database
 from backend.services.session_manager import can_control_room, get_connected_player_order
 
@@ -14,15 +18,17 @@ from backend.services.session_manager import can_control_room, get_connected_pla
 def get_available_cubes(get_all_cubes_fn: Optional[Callable] = None) -> List[dict]:
     """Devuelve los cubes disponibles en formato compatible con la UI."""
     fn = get_all_cubes_fn or database.get_all_cubes
-    return [
-        {
+    result = []
+    for cube in fn():
+        packs = get_thematic_packs_for_cube(cube["id"], cube.get("title"))
+        result.append({
             "key": cube["id"],
             "title": cube["title"],
             "description": cube.get("description", ""),
             "card_count": len(cube.get("cards", [])),
-        }
-        for cube in fn()
-    ]
+            "thematic_pack_count": len(packs),
+        })
+    return result
 
 
 def resolve_cube_for_key(cube_key: str, get_cube_by_id_fn: Optional[Callable] = None) -> dict | None:
@@ -170,12 +176,13 @@ class CubeDraftYugiohMode(BaseGameMode):
             return {}
 
         finished = draft.get("finished", False)
+        phase = draft.get("phase") or ("complete" if finished else "draft")
         has_picked_this_step = draft["picks_in_step"].get(username) is not None
         collection = draft["collections"].get(username, [])
 
         user_pack = draft["current_packs"].get(username)
         current_pack = None
-        if user_pack and not has_picked_this_step and not finished:
+        if user_pack and not has_picked_this_step and not finished and phase == "draft":
             current_pack = {
                 "pack_id": user_pack["pack_id"],
                 "cards": user_pack["cards"],
@@ -184,11 +191,20 @@ class CubeDraftYugiohMode(BaseGameMode):
         picked_count = sum(1 for v in draft["picks_in_step"].values() if v is not None)
         total_players = len(draft["picker_order"])
 
+        remaining_by_player = draft.get("thematic_packs_remaining", {})
+        user_thematic_remaining = remaining_by_player.get(username, 0)
+        opened_history = draft.get("thematic_packs_opened", {}).get(username, [])
+
         state = {
+            "phase": phase,
             "round": draft["current_round"],
             "step": draft["current_step"],
             "total_rounds": draft["pack_count"],
             "cards_per_pack": draft["cards_per_pack"],
+            "thematic_packs_count": draft.get("thematic_packs_count", 0),
+            "cards_per_thematic_pack": draft.get("cards_per_thematic_pack", 5),
+            "thematic_packs_remaining": user_thematic_remaining,
+            "remaining_by_player": remaining_by_player,
             "collection": collection,
             "current_pack": current_pack,
             "has_picked_this_step": has_picked_this_step,
@@ -196,6 +212,12 @@ class CubeDraftYugiohMode(BaseGameMode):
             "total_players": total_players,
             "finished": finished,
         }
+
+        if phase == "thematic_packs":
+            state["thematic_pack_catalog"] = draft.get("thematic_pack_catalog", [])
+            state["completed_players"] = sum(1 for rem in remaining_by_player.values() if rem <= 0)
+            if opened_history:
+                state["last_opened_pack"] = opened_history[-1]
 
         if finished:
             state["collections"] = draft["collections"]
@@ -206,6 +228,8 @@ class CubeDraftYugiohMode(BaseGameMode):
         cube_key = message.get("cube_key")
         pack_count = int(message.get("pack_count", 0))
         cards_per_pack = int(message.get("cards_per_pack", 0))
+        thematic_packs_count = int(message.get("thematic_packs_count", 0) or 0)
+        cards_per_thematic_pack = int(message.get("cards_per_thematic_pack", 5) or 5)
 
         resolved_cube = database.get_cube_by_id(cube_key) if cube_key else None
         if not cube_key or (not resolved_cube and not cube_key.startswith("custom_")):
@@ -214,29 +238,52 @@ class CubeDraftYugiohMode(BaseGameMode):
             raise ValueError("Cantidad de sobres inválida (1-4).")
         if cards_per_pack < 3 or cards_per_pack > 9:
             raise ValueError("Cantidad de cartas por sobre inválida (3-9).")
+        if thematic_packs_count < 0 or thematic_packs_count > 5:
+            raise ValueError("Cantidad de sobres temáticos inválida (0-5).")
+        if cards_per_thematic_pack < 3 or cards_per_thematic_pack > 8:
+            raise ValueError("Cantidad de cartas por sobre temático inválida (3-8).")
+
+        cube_id = resolved_cube["id"] if resolved_cube else cube_key
+        cube_title = resolved_cube["title"] if resolved_cube else cube_key
+
+        if thematic_packs_count > 0:
+            available_packs = get_thematic_packs_for_cube(cube_id, cube_title)
+            if not available_packs:
+                raise ValueError("El cubo seleccionado no tiene sobres temáticos asociados.")
 
         return {
-            "cube_key":       resolved_cube["id"] if resolved_cube else cube_key,
-            "cube_title":     resolved_cube["title"] if resolved_cube else cube_key,
-            "pack_count":     pack_count,
-            "cards_per_pack": cards_per_pack,
+            "cube_key":                cube_id,
+            "cube_title":              cube_title,
+            "pack_count":              pack_count,
+            "cards_per_pack":          cards_per_pack,
+            "thematic_packs_count":    thematic_packs_count,
+            "cards_per_thematic_pack": cards_per_thematic_pack,
         }
 
     def start_game(self, session: dict) -> None:
         config = session["mode_config"]
         order = get_connected_player_order(session)
+        thematic_packs_count = int(config.get("thematic_packs_count", 0) or 0)
+        cards_per_thematic_pack = int(config.get("cards_per_thematic_pack", 5) or 5)
 
         session["draft"] = {
-            "cube_key":        config["cube_key"],
-            "pack_count":      config["pack_count"],
-            "cards_per_pack":  config["cards_per_pack"],
-            "current_round":   1,
-            "current_step":    1,
-            "picker_order":    order,
-            "current_packs":   {},
-            "picks_in_step":   {u: None for u in order},
-            "collections":     {u: [] for u in order},
-            "finished":        False,
+            "cube_key":                 config["cube_key"],
+            "cube_title":               config.get("cube_title", config["cube_key"]),
+            "pack_count":               config["pack_count"],
+            "cards_per_pack":           config["cards_per_pack"],
+            "thematic_packs_count":     thematic_packs_count,
+            "cards_per_thematic_pack":  cards_per_thematic_pack,
+            "phase":                    "draft",
+            "current_round":            1,
+            "current_step":             1,
+            "picker_order":             order,
+            "current_packs":            {},
+            "picks_in_step":            {u: None for u in order},
+            "collections":              {u: [] for u in order},
+            "thematic_packs_remaining": {u: thematic_packs_count for u in order},
+            "thematic_packs_opened":    {u: [] for u in order},
+            "thematic_pack_catalog":    [],
+            "finished":                 False,
         }
         init_draft_round(session, 1)
 
@@ -336,7 +383,7 @@ class CubeDraftYugiohMode(BaseGameMode):
 
         elif action == "draft_pick_card":
             draft = session.get("draft")
-            if not draft or draft.get("finished"):
+            if not draft or draft.get("finished") or draft.get("phase") == "thematic_packs":
                 await manager.send_personal(websocket, {
                     "event": "error",
                     "data":  {"message": "No hay draft activo."}
@@ -459,13 +506,143 @@ class CubeDraftYugiohMode(BaseGameMode):
                                 },
                             })
                     else:
-                        draft["finished"] = True
-                        await manager.broadcast(session_id, {
-                            "event": "draft_complete",
-                            "data": {
-                                "collections": draft["collections"],
+                        thematic_count = int(draft.get("thematic_packs_count", 0) or 0)
+                        thematic_packs = (
+                            get_thematic_packs_for_cube(draft["cube_key"], draft.get("cube_title"))
+                            if thematic_count > 0
+                            else []
+                        )
+
+                        if thematic_count > 0 and thematic_packs:
+                            draft["phase"] = "thematic_packs"
+                            draft["current_packs"] = {}
+                            catalog = serialize_pack_catalog_for_ui(thematic_packs)
+                            draft["thematic_pack_catalog"] = catalog
+                            draft["thematic_packs_remaining"] = {
+                                u: thematic_count for u in draft["picker_order"]
                             }
-                        })
+                            draft["thematic_packs_opened"] = {
+                                u: [] for u in draft["picker_order"]
+                            }
+
+                            await manager.broadcast(session_id, {
+                                "event": "draft_thematic_phase_start",
+                                "data": {
+                                    "packs": catalog,
+                                    "thematic_packs_count": thematic_count,
+                                    "cards_per_thematic_pack": draft.get("cards_per_thematic_pack", 5),
+                                    "remaining_by_player": draft["thematic_packs_remaining"],
+                                    "total_players": len(draft["picker_order"]),
+                                },
+                            })
+                        else:
+                            draft["phase"] = "complete"
+                            draft["finished"] = True
+                            await manager.broadcast(session_id, {
+                                "event": "draft_complete",
+                                "data": {
+                                    "collections": draft["collections"],
+                                }
+                            })
+            return True
+
+        elif action == "draft_open_thematic_pack":
+            draft = session.get("draft")
+            if not draft or draft.get("finished") or draft.get("phase") != "thematic_packs":
+                await manager.send_personal(websocket, {
+                    "event": "error",
+                    "data": {"message": "No hay fase de sobres temáticos activa."},
+                })
+                return True
+
+            remaining_map = draft.setdefault("thematic_packs_remaining", {})
+            user_remaining = remaining_map.get(username, 0)
+            if user_remaining <= 0:
+                await manager.send_personal(websocket, {
+                    "event": "error",
+                    "data": {"message": "Ya abriste todos tus sobres temáticos."},
+                })
+                return True
+
+            pack_id = str(message.get("pack_id") or "").strip()
+            thematic_packs = get_thematic_packs_for_cube(draft["cube_key"], draft.get("cube_title"))
+            selected_pack = next(
+                (p for p in thematic_packs if p["id"] == pack_id or p["slug"] == pack_id),
+                None,
+            )
+            if not selected_pack or not selected_pack.get("cards"):
+                await manager.send_personal(websocket, {
+                    "event": "error",
+                    "data": {"message": "Sobre temático no encontrado para este cubo."},
+                })
+                return True
+
+            cards_to_draw = min(
+                int(draft.get("cards_per_thematic_pack", 5) or 5),
+                len(selected_pack["cards"]),
+            )
+            # Sorteo uniforme sin repetición dentro del mismo sobre
+            drawn_names = random.sample(selected_pack["cards"], k=cards_to_draw)
+            open_index = len(draft.setdefault("thematic_packs_opened", {}).setdefault(username, [])) + 1
+            drawn_cards = [
+                {
+                    **build_card_from_name(card_name),
+                    "draft_card_key": f"thematic_{selected_pack['slug']}_{open_index}_card_{idx + 1}",
+                    "source_pack": selected_pack["name"],
+                }
+                for idx, card_name in enumerate(drawn_names)
+            ]
+
+            draft["collections"].setdefault(username, []).extend(drawn_cards)
+            remaining_map[username] = user_remaining - 1
+
+            opened_record = {
+                "pack_id": selected_pack["id"],
+                "pack_name": selected_pack["name"],
+                "accent_color": selected_pack.get("accent_color", "#f59e0b"),
+                "cards": drawn_cards,
+            }
+            draft["thematic_packs_opened"][username].append(opened_record)
+
+            await manager.send_personal(websocket, {
+                "event": "draft_thematic_pack_opened",
+                "data": {
+                    "pack": {
+                        "id": selected_pack["id"],
+                        "slug": selected_pack["slug"],
+                        "name": selected_pack["name"],
+                        "accent_color": selected_pack.get("accent_color", "#f59e0b"),
+                    },
+                    "cards": drawn_cards,
+                    "collection": draft["collections"][username],
+                    "packs_remaining": remaining_map[username],
+                },
+            })
+
+            total_players = len(draft["picker_order"])
+            completed_players = sum(
+                1 for u in draft["picker_order"] if remaining_map.get(u, 0) <= 0
+            )
+            await manager.broadcast(session_id, {
+                "event": "draft_thematic_progress",
+                "data": {
+                    "username": username,
+                    "pack_name": selected_pack["name"],
+                    "remaining_by_player": remaining_map,
+                    "completed_players": completed_players,
+                    "total_players": total_players,
+                },
+            })
+
+            if completed_players >= total_players:
+                draft["phase"] = "complete"
+                draft["finished"] = True
+                await manager.broadcast(session_id, {
+                    "event": "draft_complete",
+                    "data": {
+                        "collections": draft["collections"],
+                    },
+                })
             return True
 
         return False

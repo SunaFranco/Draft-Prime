@@ -120,6 +120,14 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     this.lastCompletedCollection = [];
     this.sessionClient = null;
     this.markedCardKeys = new Set();
+    this.availableCubes = [];
+    this.thematicPackCatalog = [];
+    this.thematicPacksRemaining = 0;
+    this.cardsPerThematicPack = 5;
+    this.isOpeningThematicPack = false;
+    this.isShowingThematicReveal = false;
+    this.pendingCompleteCollections = null;
+    this.lastThematicProgress = null;
   }
 
   resetState() {
@@ -130,14 +138,24 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     this.lastCompletedCollection = [];
     this.sessionClient = null;
     this.markedCardKeys = new Set();
+    this.availableCubes = [];
+    this.thematicPackCatalog = [];
+    this.thematicPacksRemaining = 0;
+    this.cardsPerThematicPack = 5;
+    this.isOpeningThematicPack = false;
+    this.isShowingThematicReveal = false;
+    this.pendingCompleteCollections = null;
+    this.lastThematicProgress = null;
   }
 
   renderConfigFields(containerEl, data, isHost) {
     const cubes = data.available_cubes || [];
+    this.availableCubes = cubes;
 
     const cubeSelect = document.getElementById("cube-select");
     const packCount = document.getElementById("pack-count");
     const cardsPerPack = document.getElementById("cards-per-pack");
+    const extraFields = document.getElementById("mode-config-fields");
 
     [cubeSelect, packCount, cardsPerPack].forEach((el) => {
       if (el) {
@@ -172,17 +190,105 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     if (cardsPerPack && data.mode_config?.cards_per_pack) {
       cardsPerPack.value = String(data.mode_config.cards_per_pack);
     }
+
+    if (extraFields) {
+      extraFields.innerHTML = `
+        <div class="thematic-config-group">
+          <label for="thematic-packs-count">Sobres temáticos post-draft</label>
+          <select id="thematic-packs-count">
+            <option value="0">0 (Desactivado)</option>
+            <option value="1">1 sobre</option>
+            <option value="2">2 sobres</option>
+            <option value="3">3 sobres</option>
+            <option value="4">4 sobres</option>
+            <option value="5">5 sobres</option>
+          </select>
+
+          <label for="cards-per-thematic-pack">Cartas por sobre temático</label>
+          <select id="cards-per-thematic-pack">
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5" selected>5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+          </select>
+
+          <p id="thematic-packs-hint" class="thematic-config-hint"></p>
+        </div>
+      `;
+
+      const thematicCountEl = document.getElementById("thematic-packs-count");
+      const thematicSizeEl = document.getElementById("cards-per-thematic-pack");
+      const hintEl = document.getElementById("thematic-packs-hint");
+
+      const syncCubeThematicAvailability = (applyDefaultIfUnset = false) => {
+        const selectedKey = cubeSelect ? cubeSelect.value : "";
+        const selectedCube = cubes.find((c) => c.key === selectedKey);
+        const packPoolCount = selectedCube ? Number(selectedCube.thematic_pack_count || 0) : 0;
+        const hasPacks = packPoolCount > 0;
+
+        if (!hasPacks) {
+          if (thematicCountEl) {
+            thematicCountEl.value = "0";
+            thematicCountEl.disabled = true;
+          }
+          if (thematicSizeEl) thematicSizeEl.disabled = true;
+          if (hintEl) {
+            hintEl.textContent = "Este cubo todavía no tiene colección de sobres temáticos.";
+          }
+        } else {
+          if (thematicCountEl) {
+            if (applyDefaultIfUnset && data.mode_config?.thematic_packs_count === undefined) {
+              thematicCountEl.value = "2";
+            }
+            thematicCountEl.disabled = !isHost;
+          }
+          if (thematicSizeEl) {
+            thematicSizeEl.disabled = !isHost || (thematicCountEl && thematicCountEl.value === "0");
+          }
+          if (hintEl) {
+            hintEl.textContent = `Incluye ${packPoolCount} sobres temáticos para consolidar sinergias al finalizar el draft.`;
+          }
+        }
+      };
+
+      if (thematicCountEl && data.mode_config?.thematic_packs_count !== undefined) {
+        thematicCountEl.value = String(data.mode_config.thematic_packs_count);
+      }
+      if (thematicSizeEl && data.mode_config?.cards_per_thematic_pack !== undefined) {
+        thematicSizeEl.value = String(data.mode_config.cards_per_thematic_pack);
+      }
+
+      if (thematicCountEl) {
+        thematicCountEl.addEventListener("change", () => {
+          if (thematicSizeEl) {
+            thematicSizeEl.disabled = !isHost || thematicCountEl.value === "0";
+          }
+        });
+      }
+
+      if (cubeSelect) {
+        cubeSelect.onchange = () => syncCubeThematicAvailability(false);
+      }
+
+      syncCubeThematicAvailability(true);
+    }
   }
 
   readConfigFields(containerEl) {
     const cubeSelect = document.getElementById("cube-select");
     const packCount = document.getElementById("pack-count");
     const cardsPerPack = document.getElementById("cards-per-pack");
+    const thematicCount = document.getElementById("thematic-packs-count");
+    const thematicSize = document.getElementById("cards-per-thematic-pack");
 
     return {
       cube_key: cubeSelect ? cubeSelect.value : "",
       pack_count: packCount ? parseInt(packCount.value, 10) : 3,
       cards_per_pack: cardsPerPack ? parseInt(cardsPerPack.value, 10) : 5,
+      thematic_packs_count: thematicCount ? parseInt(thematicCount.value, 10) : 0,
+      cards_per_thematic_pack: thematicSize ? parseInt(thematicSize.value, 10) : 5,
     };
   }
 
@@ -202,6 +308,18 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
             document.getElementById("draft-subtitle").textContent = "Draft finalizado";
             document.getElementById("draft-state").textContent = "";
             this.renderDraftResults(ds.collections, sessionClient, isHost);
+          } else if (ds.phase === "thematic_packs") {
+            showScreen("draft");
+            this.thematicPackCatalog = ds.thematic_pack_catalog || [];
+            this.thematicPacksRemaining = ds.thematic_packs_remaining ?? 0;
+            this.cardsPerThematicPack = ds.cards_per_thematic_pack || 5;
+            this.isOpeningThematicPack = false;
+            this.isShowingThematicReveal = false;
+            this.lastThematicProgress = {
+              completed_players: ds.completed_players ?? 0,
+              total_players: ds.total_players ?? 1,
+            };
+            this.renderThematicPackPhase(sessionClient);
           } else {
             showScreen("draft");
             if (ds.has_picked_this_step) {
@@ -270,8 +388,75 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
         logEvent(`--- INICIO DE LA RONDA ${data.round} DE ${data.total_rounds} ---`);
         return true;
 
+      case "draft_thematic_phase_start":
+        logEvent("🎁 ¡Fase de Sobres Temáticos! Elegí tus sobres para consolidar tu mazo.");
+        showScreen("draft");
+        this.thematicPackCatalog = data.packs || [];
+        this.cardsPerThematicPack = data.cards_per_thematic_pack || 5;
+        this.thematicPacksRemaining =
+          (data.remaining_by_player && data.remaining_by_player[sessionClient.currentUsername]) ??
+          data.thematic_packs_count ??
+          0;
+        this.isOpeningThematicPack = false;
+        this.isShowingThematicReveal = false;
+        this.pendingCompleteCollections = null;
+        this.lastThematicProgress = {
+          completed_players: 0,
+          total_players: data.total_players || 1,
+        };
+        this.renderPickedDrawer(sessionClient);
+        this.renderThematicPackPhase(sessionClient);
+        return true;
+
+      case "draft_thematic_pack_opened":
+        this.isOpeningThematicPack = false;
+        this.isShowingThematicReveal = true;
+        this.currentPickedCards = data.collection || [];
+        this.thematicPacksRemaining = data.packs_remaining ?? 0;
+        logEvent(`🎁 Abriste ${data.pack?.name || "Sobre temático"} (+${(data.cards || []).length} cartas)`);
+        this.renderPickedDrawer(sessionClient);
+        this.renderThematicPackReveal(data.pack, data.cards || [], sessionClient, isHost);
+        return true;
+
+      case "draft_thematic_progress":
+        this.lastThematicProgress = {
+          completed_players: data.completed_players ?? 0,
+          total_players: data.total_players ?? 1,
+        };
+        if (data.username !== sessionClient.currentUsername) {
+          logEvent(`${data.username} abrió el sobre ${data.pack_name}`);
+        }
+        {
+          const waitProgress = document.querySelector(".thematic-wait-progress");
+          if (waitProgress) {
+            waitProgress.innerHTML = `Esperando al resto de jugadores... <strong>(${data.completed_players}/${data.total_players})</strong>`;
+          }
+        }
+        return true;
+
       case "draft_complete":
         logEvent("🎉 ¡El draft ha finalizado!");
+        if (this.isShowingThematicReveal) {
+          this.pendingCompleteCollections = data.collections;
+          const actionsWrap = document.querySelector(".thematic-reveal-actions");
+          if (actionsWrap) {
+            actionsWrap.innerHTML = `
+              <button type="button" class="btn-primary thematic-finish-btn">Ver colección final →</button>
+            `;
+            const finishBtn = actionsWrap.querySelector(".thematic-finish-btn");
+            if (finishBtn) {
+              finishBtn.addEventListener("click", () => {
+                this.isShowingThematicReveal = false;
+                const finalCollections = this.pendingCompleteCollections;
+                this.pendingCompleteCollections = null;
+                document.getElementById("draft-subtitle").textContent = "Draft finalizado";
+                document.getElementById("draft-state").textContent = "";
+                this.renderDraftResults(finalCollections, sessionClient, isHost);
+              });
+            }
+          }
+          return true;
+        }
         showScreen("draft");
         document.getElementById("draft-subtitle").textContent = "Draft finalizado";
         document.getElementById("draft-state").textContent = "";
@@ -309,6 +494,167 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
 
       grid.appendChild(cardEl);
     });
+  }
+
+  /**
+   * Renderiza la fase post-draft de selección de sobres temáticos.
+   */
+  renderThematicPackPhase(sessionClient) {
+    const grid = document.getElementById("draft-grid");
+    const subtitle = document.getElementById("draft-subtitle");
+    const stateEl = document.getElementById("draft-state");
+    if (!grid) return;
+
+    this.isShowingThematicReveal = false;
+
+    if (subtitle) {
+      subtitle.textContent = "Fase de Sobres Temáticos";
+    }
+
+    if (this.thematicPacksRemaining <= 0) {
+      if (stateEl) stateEl.textContent = "Sobres completados ✓";
+      const progress = this.lastThematicProgress || { completed_players: 1, total_players: 1 };
+      grid.innerHTML = `
+        <div class="card empty-pack-msg" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">
+          <h3>Todos tus sobres temáticos fueron abiertos ✓</h3>
+          <p class="thematic-wait-progress">Esperando al resto de jugadores... <strong>(${progress.completed_players}/${progress.total_players})</strong></p>
+        </div>
+      `;
+      return;
+    }
+
+    const plural = this.thematicPacksRemaining === 1 ? "sobre restante" : "sobres restantes";
+    if (stateEl) {
+      stateEl.textContent = `Elegí un sobre temático (${this.thematicPacksRemaining} ${plural} · ${this.cardsPerThematicPack} cartas c/u)`;
+    }
+
+    grid.innerHTML = "";
+    const wrapper = document.createElement("section");
+    wrapper.className = "thematic-packs-section";
+
+    const packsGrid = document.createElement("div");
+    packsGrid.className = "thematic-packs-grid";
+
+    this.thematicPackCatalog.forEach((pack) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "thematic-pack-card";
+      card.style.setProperty("--pack-accent", pack.accent_color || "#f59e0b");
+      card.disabled = this.isOpeningThematicPack;
+
+      const coverHtml = pack.cover_image_url
+        ? `<img src="${pack.cover_image_url}" alt="${pack.cover_card || pack.name}" class="thematic-pack-cover-img" loading="lazy" />`
+        : `<div class="thematic-pack-cover-fallback">${pack.name}</div>`;
+
+      card.innerHTML = `
+        <div class="thematic-pack-cover">${coverHtml}</div>
+        <div class="thematic-pack-body">
+          <div class="thematic-pack-header">
+            <h3 class="thematic-pack-name">${pack.name}</h3>
+            <span class="thematic-pack-pool-badge">${pack.card_count} cartas</span>
+          </div>
+          <p class="thematic-pack-desc">${pack.description || ""}</p>
+          <span class="thematic-pack-cta">Abrir sobre (+${this.cardsPerThematicPack})</span>
+        </div>
+      `;
+
+      card.addEventListener("click", () => {
+        if (this.isOpeningThematicPack || this.thematicPacksRemaining <= 0) return;
+        this.isOpeningThematicPack = true;
+        packsGrid.querySelectorAll(".thematic-pack-card").forEach((btn) => {
+          btn.disabled = true;
+        });
+        if (stateEl) stateEl.textContent = `Abriendo ${pack.name}...`;
+        sessionClient.send({
+          action: "draft_open_thematic_pack",
+          pack_id: pack.id,
+        });
+      });
+
+      packsGrid.appendChild(card);
+    });
+
+    wrapper.appendChild(packsGrid);
+    grid.appendChild(wrapper);
+  }
+
+  /**
+   * Muestra las cartas recién obtenidas de un sobre temático (ya añadidas a la colección).
+   */
+  renderThematicPackReveal(pack, cards, sessionClient, isHost) {
+    const grid = document.getElementById("draft-grid");
+    const subtitle = document.getElementById("draft-subtitle");
+    const stateEl = document.getElementById("draft-state");
+    if (!grid) return;
+
+    const packName = pack?.name || "Sobre temático";
+    if (subtitle) subtitle.textContent = `Sobre abierto: ${packName}`;
+    if (stateEl) {
+      stateEl.textContent = `Todas estas ${cards.length} cartas se agregaron a tu colección ✓`;
+    }
+
+    grid.innerHTML = "";
+    const section = document.createElement("section");
+    section.className = "thematic-reveal-section";
+    section.style.setProperty("--pack-accent", pack?.accent_color || "#f59e0b");
+
+    const cardsGrid = document.createElement("div");
+    cardsGrid.className = "thematic-reveal-grid";
+
+    cards.forEach((card) => {
+      const cardEl = document.createElement("div");
+      cardEl.className = "draft-card-only-img thematic-reveal-card";
+      if (card.image_url) {
+        cardEl.innerHTML = `<img src="${card.image_url}" alt="${card.name}" class="card-image-full" loading="lazy" />`;
+      } else {
+        cardEl.innerHTML = `<div class="card-image-fallback-full"><span>${card.name}</span></div>`;
+      }
+      cardEl.addEventListener("click", () => {
+        this.openCardModal(card, sessionClient, false);
+      });
+      cardsGrid.appendChild(cardEl);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "thematic-reveal-actions";
+
+    if (this.pendingCompleteCollections) {
+      const finishBtn = document.createElement("button");
+      finishBtn.type = "button";
+      finishBtn.className = "btn-primary thematic-finish-btn";
+      finishBtn.textContent = "Ver colección final →";
+      finishBtn.addEventListener("click", () => {
+        this.isShowingThematicReveal = false;
+        const finalCollections = this.pendingCompleteCollections;
+        this.pendingCompleteCollections = null;
+        if (subtitle) subtitle.textContent = "Draft finalizado";
+        if (stateEl) stateEl.textContent = "";
+        this.renderDraftResults(finalCollections, sessionClient, isHost);
+      });
+      actions.appendChild(finishBtn);
+    } else if (this.thematicPacksRemaining > 0) {
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "btn-primary";
+      const plural = this.thematicPacksRemaining === 1 ? "sobre restante" : "sobres restantes";
+      nextBtn.textContent = `Elegir otro sobre (${this.thematicPacksRemaining} ${plural})`;
+      nextBtn.addEventListener("click", () => {
+        this.renderThematicPackPhase(sessionClient);
+      });
+      actions.appendChild(nextBtn);
+    } else {
+      const waitBtn = document.createElement("button");
+      waitBtn.type = "button";
+      waitBtn.className = "btn-primary";
+      waitBtn.textContent = "Continuar";
+      waitBtn.addEventListener("click", () => {
+        this.renderThematicPackPhase(sessionClient);
+      });
+      actions.appendChild(waitBtn);
+    }
+
+    section.append(cardsGrid, actions);
+    grid.appendChild(section);
   }
 
   /**

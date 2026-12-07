@@ -11,6 +11,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from backend.database import get_all_cubes, get_cube_by_id, create_new_cube
+from backend.modes.cube_draft_yugioh.thematic_packs import (
+    get_thematic_packs_for_cube,
+    serialize_pack_catalog_for_ui,
+)
 from backend.routes.auth import require_admin
 
 router = APIRouter()
@@ -36,6 +40,20 @@ def get_cube(cube_id: str):
     if not cube:
         raise HTTPException(status_code=404, detail="Cube no encontrado.")
     return cube
+
+
+@router.get("/{cube_id}/packs")
+def get_cube_packs(cube_id: str):
+    """Retorna los sobres temáticos asociados a un Cube específico."""
+    cube = get_cube_by_id(cube_id)
+    if not cube:
+        raise HTTPException(status_code=404, detail="Cube no encontrado.")
+    packs = get_thematic_packs_for_cube(cube["id"], cube.get("title"))
+    return {
+        "cube_id": cube["id"],
+        "cube_title": cube["title"],
+        "packs": serialize_pack_catalog_for_ui(packs, resolve_cover_images=False),
+    }
 
 
 @router.post("/", status_code=201)

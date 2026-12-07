@@ -145,6 +145,48 @@ def get_cube_by_id(cube_id: str) -> Optional[dict]:
     return None
 
 
+def get_cube_packs_by_cube_id(cube_id: str) -> List[dict]:
+    """Obtiene los sobres temáticos asociados a un Cube desde Supabase."""
+    if not supabase_client or not cube_id:
+        return []
+
+    import uuid
+    try:
+        uuid.UUID(str(cube_id))
+    except (ValueError, AttributeError):
+        return []
+
+    try:
+        res = (
+            supabase_client.table("cube_packs")
+            .select("id, slug, name, description, cover_card, accent_color, sort_order, cube_pack_cards(card_name)")
+            .eq("cube_id", str(cube_id))
+            .order("sort_order")
+            .execute()
+        )
+        packs: List[dict] = []
+        for item in res.data or []:
+            cards = [
+                row["card_name"]
+                for row in (item.get("cube_pack_cards") or [])
+                if row.get("card_name")
+            ]
+            packs.append({
+                "id": str(item["id"]),
+                "slug": item.get("slug") or str(item["id"]),
+                "name": item["name"],
+                "description": item.get("description", ""),
+                "cover_card": item.get("cover_card", ""),
+                "accent_color": item.get("accent_color") or "#f59e0b",
+                "sort_order": item.get("sort_order", 0) or 0,
+                "cards": cards,
+            })
+        return packs
+    except Exception as e:
+        print(f"[INFO] No se pudieron cargar sobres temáticos de Supabase para cube {cube_id}: {e}")
+        return []
+
+
 def create_new_cube(title: str, description: str, cards: List[str], author: str = "Anon") -> dict:
     """Crea un nuevo cube en Supabase."""
     if not supabase_client:
