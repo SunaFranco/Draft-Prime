@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, List, Any, Optional
 from backend.modes.base import BaseGameMode
-from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, pvp_tournament
+from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, quests_engine, pvp_tournament
 from backend.database import save_game_session, save_full_session, get_game_session, get_fusion_pokemon_from_db, get_items_by_zone_from_db
 from backend.services.session_manager import can_control_room, get_connected_player_order
 
@@ -534,8 +534,13 @@ def resolve_farming_phase(subasta_state: dict):
         zone_items[z] = get_items_by_zone_from_db(z)
 
     farm_year = int(farming.get("year", subasta_state.get("current_year", 1)))
+    level_cap = get_year_level_cap(farm_year)
+    quests_engine.ensure_global_quests_state(subasta_state)
 
-    for username, player in players.items():
+    player_entries = list(players.items())
+    random.shuffle(player_entries)
+
+    for username, player in player_entries:
         user_assignments = assignments.get(username, {})
         user_pokemon = player.get("pokemon", [])
         user_results = []
@@ -613,6 +618,21 @@ def resolve_farming_phase(subasta_state: dict):
                                 if metrics is not None:
                                     metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
 
+                unown_found = quests_engine.roll_farming_unown_drop(subasta_state, username)
+                quest_completed_key = None
+                if unown_found:
+                    completion_evt = quests_engine.try_complete_llamada_divina(
+                        subasta_state=subasta_state,
+                        username=username,
+                        plate_items=PLATE_ITEMS,
+                        add_item_fn=add_item_to_inventory,
+                        fetch_pokemon_fn=lambda name, lvl: poke_api.fetch_pokemon_data(name, level_cap=lvl),
+                        level_cap=level_cap,
+                        ensure_boxes_fn=ensure_player_pokemon_boxes,
+                    )
+                    if completion_evt:
+                        quest_completed_key = completion_evt["quest_key"]
+
                 user_results.append({
                     "pokemon_index": idx,
                     "pokemon_name": poke.get("name", "Pokémon"),
@@ -630,6 +650,8 @@ def resolve_farming_phase(subasta_state: dict):
                     "amount": amount,
                     "doubled": doubled,
                     "order_notes": order_notes,
+                    "unown_found": unown_found,
+                    "quest_completed": quest_completed_key,
                 })
 
             # Lujuria M3: Trío Apasionado (3 Pokémon a la misma zona y los 3 tienen éxito a la vez)
@@ -1523,6 +1545,7 @@ class SubastaPokemonMode(BaseGameMode):
             for item_name in year_shop_items
         }
         orders_payload = orders_engine.build_client_order_payload(subasta_state, username)
+        global_quests_payload = quests_engine.build_client_quests_payload(subasta_state, username)
 
         return {
             "stage": current_stage,
@@ -1541,6 +1564,7 @@ class SubastaPokemonMode(BaseGameMode):
             "current_turn_event": subasta_state.get("current_turn_events", {}).get(username),
             "current_turn_event_choices": subasta_state.get("current_turn_event_choices", {}).get(username),
             "orders": orders_payload,
+            "global_quests": global_quests_payload,
             "pending_lujuria_fusion": player_data.get("pending_lujuria_fusion"),
             "showdown_text": showdown_text,
             "standings": standings,
@@ -1711,6 +1735,7 @@ class SubastaPokemonMode(BaseGameMode):
         }
 
         orders_engine.init_orders_draft(subasta_state)
+        quests_engine.init_global_quests_state(subasta_state, order)
         has_phases = setup_year_auction_phases(subasta_state, 1)
         session["subasta"] = subasta_state
 

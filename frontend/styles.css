@@ -7603,3 +7603,394 @@ button:hover,
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 0.7rem;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   SUBASTA POKÉMON — QUESTS GENERALES (LLAMADA DIVINA / ARCEUS)
+   ══════════════════════════════════════════════════════════════════════════════ */
+.global-quests-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 0.75rem;
+  background: var(--bg-surface-card);
+  border: 1px solid var(--border-dim);
+  border-left: 3px solid var(--accent-gold);
+}
+
+.global-quests-hud-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.global-quests-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-gold);
+}
+
+.global-quests-list {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.quest-hud-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.quest-hud-name {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.quest-hud-runes {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.quest-rune-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-deep);
+  color: var(--text-muted);
+}
+
+.quest-rune-chip.is-found {
+  border-color: var(--accent-gold);
+  background: rgba(234, 179, 8, 0.16);
+  color: var(--accent-gold);
+}
+
+.quest-hud-status {
+  font-size: 0.74rem;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  color: var(--text-muted);
+}
+
+.quest-hud-status.is-done {
+  color: var(--border-neon);
+  font-weight: 700;
+}
+
+.global-quests-modal-box {
+  max-width: 620px;
+  width: min(94vw, 620px);
+  border-top: 3px solid var(--accent-gold) !important;
+}
+
+.global-quests-modal-head {
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.global-quests-modal-head h3 {
+  margin: 0.2rem 0 0;
+  font-size: 1.15rem;
+}
+
+.global-quest-card {
+  padding: 0.85rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.global-quest-card.is-completed {
+  border-left: 3px solid var(--border-neon);
+}
+
+.global-quest-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.global-quest-card-head h4 {
+  margin: 0;
+  font-size: 0.98rem;
+  color: var(--accent-gold);
+}
+
+.global-quest-subtitle {
+  margin: 0.15rem 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.global-quest-desc,
+.global-quest-reward {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-main);
+}
+
+.quest-unown-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.quest-unown-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.45rem 0.25rem;
+  background: var(--bg-surface-card);
+  border: 1px solid var(--border-dim);
+}
+
+.quest-unown-slot .quest-unown-sprite {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: brightness(0) opacity(0.32);
+}
+
+.quest-unown-slot.is-found {
+  border-color: var(--accent-gold);
+  background: rgba(234, 179, 8, 0.1);
+}
+
+.quest-unown-slot.is-found .quest-unown-sprite {
+  filter: none;
+}
+
+.quest-unown-letter {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.quest-unown-slot.is-found .quest-unown-letter {
+  color: var(--accent-gold);
+}
+
+.quest-plates-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-dim);
+}
+
+.quest-plates-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.quest-plates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.quest-plate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.74rem;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-surface-card);
+}
+
+.quest-plate-pill img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.farming-unown-found-badge {
+  margin-top: 0.28rem;
+  display: inline-block;
+  padding: 0.12rem 0.4rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  color: var(--accent-gold);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  background: rgba(234, 179, 8, 0.12);
+}
+
+/* Cinemática de descenso de Arceus */
+.arceus-event-modal {
+  position: relative;
+  overflow: hidden;
+  max-width: 520px;
+  width: min(94vw, 520px);
+  border: 1px solid var(--accent-gold) !important;
+  text-align: center;
+}
+
+.arceus-light-pillar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 150px;
+  height: 220px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 245, 195, 0.45) 0%,
+    rgba(234, 179, 8, 0.18) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: arceusPillarFade 1.4s ease-out forwards;
+}
+
+.arceus-descent-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 136px;
+  margin: 0.35rem 0;
+}
+
+.arceus-descent-sprite {
+  width: 118px;
+  height: 118px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  animation: arceusDescend 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arceus-event-desc {
+  margin: 0.35rem 0 0.85rem;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.arceus-plates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  text-align: left;
+}
+
+.arceus-plate-card {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.78rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-dim);
+  opacity: 0;
+  animation: arceusPlateIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--plate-idx, 0) * 85ms + 550ms);
+}
+
+.arceus-plate-rune {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-weight: 800;
+  color: var(--accent-gold);
+}
+
+.arceus-plate-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* Notificación global para los demás jugadores */
+.global-quest-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 9500;
+  max-width: 340px;
+  padding: 0.85rem 1rem;
+  background: var(--bg-surface-card);
+  border: 1px solid var(--accent-gold);
+  border-left: 3px solid var(--accent-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  animation: arceusPlateIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.global-quest-toast-kicker {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent-gold);
+}
+
+.global-quest-toast p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+@keyframes arceusDescend {
+  0% {
+    opacity: 0;
+    transform: translateY(-54px) scale(0.86);
+    filter: brightness(2.6);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.03);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes arceusPillarFade {
+  0% { opacity: 0; }
+  35% { opacity: 1; }
+  100% { opacity: 0.55; }
+}
+
+@keyframes arceusPlateIn {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 640px) {
+  .quest-unown-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .arceus-plates-grid {
+    grid-template-columns: 1fr;
+  }
+}

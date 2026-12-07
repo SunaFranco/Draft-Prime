@@ -2417,7 +2417,8 @@ export function renderFarmingView(data, sessionClient, isHost) {
                             data-order-notes="${escapeHtml((r.order_notes || []).join(" · "))}"
                             data-success="${r.success ? "1" : "0"}"
                             data-category="${escapeHtml(r.reward_category)}"
-                            data-sprite="${escapeHtml(itemSprite)}">
+                            data-sprite="${escapeHtml(itemSprite)}"
+                            data-unown-found="${escapeHtml(r.unown_found || "")}">
                             Recompensa
                           </button>
                         </div>

@@ -14,6 +14,12 @@ import {
   attachOrderUiListeners,
 } from "./subasta_orders_ui.js";
 import {
+  renderGlobalQuestsHud,
+  renderGlobalQuestsModal,
+  attachGlobalQuestsListeners,
+  showGlobalQuestCompletionFeedback,
+} from "./subasta_quests_ui.js";
+import {
   renderConfigForm,
   readConfigForm,
   renderAuctionView,
@@ -344,6 +350,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       hints: {},
       playerMoney: null,
     };
+    this._seenQuestCompletionIds = new Set();
   }
 
   renderConfigFields(containerEl, data, isHost) {
@@ -532,6 +539,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       this._pokemonColorStorageKey = colorStorageKey;
       this._pokemonCardColors = {};
       this._pokemonMoveUiStates = {};
+      this._seenQuestCompletionIds = new Set();
       try {
         const savedColors = JSON.parse(localStorage.getItem(colorStorageKey) || "{}");
         if (savedColors && typeof savedColors === "object" && !Array.isArray(savedColors)) {
@@ -696,9 +704,18 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       this._selectedPokemonIndex
     );
     const orderHudHtml = renderOrderHudBanner(state);
+    const globalQuestsHudHtml = renderGlobalQuestsHud(state);
+    const globalQuestsModalHtml = renderGlobalQuestsModal(state);
     const orderDraftModalHtml = renderOrderDraftModal(state);
     const lujuriaChoiceModalHtml = renderLujuriaFusionChoiceModal(state);
-    draftContainer.innerHTML = orderHudHtml + balanceHtml + html + "<br/>" + inventoryHtml + orderDraftModalHtml + lujuriaChoiceModalHtml;
+    draftContainer.innerHTML = orderHudHtml + globalQuestsHudHtml + balanceHtml + html + "<br/>" + inventoryHtml + globalQuestsModalHtml + orderDraftModalHtml + lujuriaChoiceModalHtml;
+
+    const recentCompletions = state.global_quests?.recent_completions || [];
+    recentCompletions.forEach((evt) => {
+      if (!evt?.event_id || this._seenQuestCompletionIds.has(evt.event_id)) return;
+      this._seenQuestCompletionIds.add(evt.event_id);
+      showGlobalQuestCompletionFeedback(evt, sessionClient.currentUsername);
+    });
     if (this._lastFusionResult) {
       this.renderFusionResult(this._lastFusionResult);
     } else if (this._lastFusionFailureMessage) {
@@ -737,6 +754,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
   attachEventListeners(state, sessionClient, isHost) {
     this.startRevealCountdown(state);
     attachOrderUiListeners(document.getElementById("screen-draft"), state, sessionClient);
+    attachGlobalQuestsListeners(document.getElementById("screen-draft"));
 
     const stage = Number(state.stage || 0);
     if ([5, 9].includes(stage)) {
@@ -1982,6 +2000,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         const orderNotes = btn.dataset.orderNotes || "";
         const sprite = btn.dataset.sprite || "";
         const category = btn.dataset.category || "";
+        const unownFound = btn.dataset.unownFound || "";
 
         const slot = btn.closest(".farming-reward-slot");
         if (!slot) return;
@@ -2017,6 +2036,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
           }
         } else {
           content = `<span class="farming-revealed-val failure">❌ Sin recompensa</span>`;
+        }
+
+        if (unownFound) {
+          content += `<div class="farming-unown-found-badge">✦ Unown-${unownFound} hallado</div>`;
         }
 
         slot.innerHTML = content;
