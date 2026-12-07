@@ -7408,3 +7408,198 @@ button:hover,
     transition: none !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   SWISS GRID OVERRIDE — PANEL DE DATOS DEL POKÉMON Y CAJAS
+   ══════════════════════════════════════════════════════════════════════════════ */
+.pokemon-box-tab {
+  background: var(--bg-deep) !important;
+  border: 1px solid var(--border-dim) !important;
+  box-shadow: none !important;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.pokemon-box-tab:hover,
+.pokemon-box-tab:active {
+  background: #181818 !important;
+  border-color: var(--border-bright) !important;
+  box-shadow: none !important;
+}
+
+.pokemon-box-tab.is-active {
+  background: rgba(34, 197, 94, 0.1) !important;
+  border-color: var(--border-neon) !important;
+  color: var(--border-neon) !important;
+  box-shadow: none !important;
+}
+
+.pokemon-info-panel {
+  padding: 0.85rem;
+}
+
+.poke-inventory-item {
+  background: var(--bg-deep) !important;
+  border: 1px solid var(--border-dim) !important;
+  border-left: 3px solid var(--pokemon-accent, var(--border-neon)) !important;
+  box-shadow: none !important;
+  border-radius: 4px;
+  padding: 0.85rem;
+}
+
+.poke-inventory-item .poke-inventory-summary {
+  padding: 0 0 0.6rem;
+  margin-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-dim);
+  background: transparent;
+}
+
+.poke-inventory-item .poke-inventory-name {
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-bright, var(--text-main));
+}
+
+.poke-inventory-item .poke-inventory-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0;
+}
+
+.poke-inventory-item .poke-inv-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.poke-inventory-item .poke-thumb {
+  width: 78px;
+  height: 78px;
+  padding: 6px;
+  object-fit: contain;
+  background: var(--bg-surface-card);
+  border: 1px solid var(--border-dim) !important;
+  border-radius: 4px;
+  box-shadow: none !important;
+}
+
+.poke-inventory-item .poke-inv-header .badge {
+  background: var(--bg-surface-card) !important;
+  border: 1px solid var(--border-dim) !important;
+  color: var(--text-main) !important;
+  box-shadow: none !important;
+  font-weight: 600;
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  padding: 0.22rem 0.52rem;
+  border-radius: 3px;
+}
+
+.poke-inventory-item .poke-inv-level {
+  background: rgba(var(--pokemon-accent-rgb, 16, 185, 129), 0.12) !important;
+  border-color: rgba(var(--pokemon-accent-rgb, 16, 185, 129), 0.55) !important;
+  color: var(--pokemon-accent, var(--border-neon)) !important;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-weight: 700 !important;
+}
+
+.poke-inventory-item .badge-green {
+  background: var(--bg-surface-card) !important;
+  border-color: var(--border-dim) !important;
+  color: var(--text-main) !important;
+}
+
+.poke-inventory-item .badge-link {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: var(--pokemon-accent, var(--border-neon)) !important;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.poke-inventory-item .badge-link:hover {
+  text-decoration: underline solid;
+}
+
+.poke-inventory-item .poke-item-line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-dim);
+}
+
+.poke-inventory-item .badge-item {
+  background: var(--bg-surface-card) !important;
+  border: 1px solid var(--border-dim) !important;
+  color: var(--text-main) !important;
+  box-shadow: none !important;
+  font-size: 0.78rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 3px;
+}
+
+.poke-inventory-item select {
+  background: var(--bg-surface-card) !important;
+  border: 1px solid var(--border-dim) !important;
+  color: var(--text-main) !important;
+  border-radius: 3px;
+  font-size: 0.8rem;
+}
+
+.poke-inventory-item select:focus {
+  border-color: var(--border-bright) !important;
+  outline: none;
+}
+
+.poke-inventory-item .moves-selector-box {
+  background: var(--bg-surface-card) !important;
+  border: 1px solid var(--border-dim) !important;
+  border-radius: 4px;
+  padding: 0.65rem;
+  box-shadow: none !important;
+}
+
+.poke-inventory-item .moves-selector-box h5 {
+  color: var(--text-muted) !important;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.poke-inventory-item .move-pill {
+  background: var(--bg-deep) !important;
+  border: 1px solid var(--border-dim) !important;
+  color: var(--text-main) !important;
+  border-radius: 3px;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.78rem;
+  box-shadow: none !important;
+}
+
+.poke-inventory-item .move-link {
+  background: var(--bg-deep) !important;
+  border: 1px solid var(--border-dim) !important;
+  color: var(--text-main) !important;
+  border-radius: 3px;
+  box-shadow: none !important;
+}
+
+.poke-inventory-item .move-link.is-selected {
+  background: rgba(var(--pokemon-accent-rgb, 16, 185, 129), 0.1) !important;
+  border-color: var(--border-dim) !important;
+  border-left: 2px solid var(--pokemon-accent, var(--border-neon)) !important;
+  color: var(--text-bright, var(--text-main)) !important;
+}
+
+.poke-inventory-item .move-stats-sub {
+  color: var(--text-muted);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 0.7rem;
+}
