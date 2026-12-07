@@ -321,18 +321,36 @@ def get_pokemon_regional_form_options(poke_or_name: Any) -> List[Dict[str, str]]
                     })
                 continue
 
-            form_name = None
-            if "-" in variant_key:
-                form_name = variant_key.rsplit("-", 1)[1]
-            if form_name not in {"alola", "galar", "hisui", "paldea", "paldean"}:
+            blocked_tokens = {"totem", "gmax", "cosplay", "starter", "cap", "busted", "gulping", "gorging", "eternamax"}
+            variant_tokens = set(variant_key.split("-"))
+            if variant_tokens & blocked_tokens:
                 continue
+
+            prefix = f"{species_slug.lower()}-"
+            if not variant_key.startswith(prefix):
+                continue
+            suffix = variant_key[len(prefix):]
+            valid_regional_suffixes = {
+                "alola",
+                "galar",
+                "hisui",
+                "paldea",
+                "paldean",
+                "paldea-combat-breed",
+                "paldea-blaze-breed",
+                "paldea-aqua-breed",
+            }
+            if suffix not in valid_regional_suffixes:
+                continue
+            form_name = suffix.split("-", 1)[0]
 
             if variant_key in seen:
                 continue
             seen.add(variant_key)
+            display_suffix = suffix.replace("-", " ").title()
             options.append({
                 "target_name": variant_name,
-                "display_name": f"{base_title} {form_name.capitalize()}",
+                "display_name": f"{base_title} {display_suffix}",
                 "form_name": form_name,
                 "slug": variant_name,
             })
@@ -735,11 +753,10 @@ def fetch_pokemon_data(name_or_id: str, level_cap: int = 20) -> dict:
     """Consulta datos de Pokémon desde PokeAPI con fallback en caso de error/offline."""
     original_slug = clean_poke_api_name(name_or_id)
     api_slug = get_male_pokemon_slug(name_or_id)
-    canonical_name = (
-        api_slug.removesuffix("-male").replace("-", " ").title()
-        if api_slug != original_slug
-        else str(name_or_id).capitalize()
-    )
+    if api_slug != original_slug:
+        canonical_name = original_slug.replace("-", " ").title()
+    else:
+        canonical_name = str(name_or_id).capitalize()
     cache_key = f"{api_slug}_{level_cap}"
     if cache_key in POKE_CACHE:
         POKE_CACHE.move_to_end(cache_key)
