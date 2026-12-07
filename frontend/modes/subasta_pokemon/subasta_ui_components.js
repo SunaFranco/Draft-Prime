@@ -2363,10 +2363,10 @@ export function renderFarmingView(data, sessionClient, isHost) {
             <table class="farming-results-table">
               <thead>
                 <tr>
-                  <th>Pokémon</th>
-                  <th>Zona</th>
-                  <th>Afinidad</th>
-                  <th style="min-width: 210px;">Recompensa</th>
+                  <th class="farming-th-poke">Poke</th>
+                  <th class="farming-th-zone">Zona</th>
+                  <th class="farming-th-aff">Afinidad</th>
+                  <th class="farming-th-reward">Recompensa</th>
                 </tr>
               </thead>
               <tbody>
@@ -2402,9 +2402,9 @@ export function renderFarmingView(data, sessionClient, isHost) {
                         </div>
                       </td>
                       <td class="farming-td-zone">
-                        <span class="farming-zone-pill zone-${r.zone_key} ${zoneMeta.isBuffed ? "is-order-buffed-pill" : ""}">${baseZone.icon} ${escapeHtml(zoneMeta.displayName)}</span>
+                        <span class="farming-zone-pill zone-${r.zone_key} ${zoneMeta.isBuffed ? "is-order-buffed-pill" : ""}" title="${escapeHtml(zoneMeta.displayName)}"><span class="farming-zone-icon">${baseZone.icon}</span><span class="farming-zone-label">${escapeHtml(zoneMeta.displayName)}</span></span>
                       </td>
-                      <td>
+                      <td class="farming-td-aff">
                         <span class="farming-badge farming-badge--${affClass}">${affLabel}</span>
                       </td>
                       <td class="farming-td-reward">

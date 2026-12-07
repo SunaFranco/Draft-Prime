@@ -386,6 +386,7 @@ class PokemonState:
     is_mega: bool = False
     can_mega: bool = False
     mega_stone: Optional[str] = None
+    mega_form_data: Optional[Dict[str, Any]] = None
     image_url: Optional[str] = None
     revealed: bool = False
     slot_index: int = 0
@@ -464,6 +465,7 @@ class PokemonState:
             "is_mega": self.is_mega,
             "can_mega": self.can_mega,
             "mega_stone": self.mega_stone,
+            "mega_form_data": dict(self.mega_form_data) if isinstance(self.mega_form_data, dict) else None,
             "image_url": self.image_url,
             "revealed": self.revealed,
             "slot_index": self.slot_index,
@@ -522,6 +524,7 @@ class PokemonState:
             is_mega=bool(data.get("is_mega", False)),
             can_mega=bool(data.get("can_mega", False)),
             mega_stone=data.get("mega_stone"),
+            mega_form_data=dict(data["mega_form_data"]) if isinstance(data.get("mega_form_data"), dict) else None,
             image_url=data.get("image_url"),
             revealed=bool(data.get("revealed", False)),
             slot_index=int(data.get("slot_index", 0)),

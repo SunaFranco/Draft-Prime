@@ -141,6 +141,13 @@ def check_can_mega(pokemon: PokemonState) -> Optional[str]:
         return None
 
     stone = (pokemon.mega_stone or pokemon.item or "").strip().lower()
+    if not stone:
+        return None
+
+    # Soporte universal para cualquier Mega con mega_form_data adjunto al entrar en combate
+    if isinstance(pokemon.mega_form_data, dict) and pokemon.mega_form_data.get("mega_name"):
+        return stone
+
     if stone in MEGA_DATABASE:
         mega_info = MEGA_DATABASE[stone]
         if mega_info["base"].lower() in pokemon.species.lower():
@@ -177,10 +184,54 @@ def get_mega_sprite_url(mega_name: str) -> str:
 def trigger_mega_evolution(pokemon: PokemonState, stone_key: str) -> bool:
     """
     Transforma el PokemonState en su forma Mega in-place.
-    Actualiza stats (recalculando con fórmula Showdown 0 IV / 0 EV si tiene base_stats),
+    Actualiza stats (recalculando con fórmula Showdown si tiene base_stats),
     tipos, habilidad, sprite y marca is_mega = True.
     """
-    stone = stone_key.strip().lower()
+    stone = (stone_key or "").strip().lower()
+
+    # 1. Ruta universal usando los datos exactos de la forma Mega (funciona con todas las Megas)
+    if isinstance(pokemon.mega_form_data, dict) and pokemon.mega_form_data.get("mega_name"):
+        mdata = pokemon.mega_form_data
+        pokemon.is_mega = True
+        pokemon.species = str(mdata["mega_name"])
+        raw_types = mdata.get("types")
+        if raw_types:
+            pokemon.types = tuple(raw_types)
+        if mdata.get("ability"):
+            pokemon.ability = str(mdata["ability"])
+            from .text_es import get_ability_text_es
+            pokemon.possible_abilities = [{
+                "name": pokemon.ability,
+                "name_es": get_ability_text_es(pokemon.ability)["es"],
+                "slot": 1,
+                "is_hidden": False,
+            }]
+        pokemon.image_url = mdata.get("image_url") or get_mega_sprite_url(pokemon.species)
+
+        raw_mbase = mdata.get("base_stats")
+        if isinstance(raw_mbase, dict):
+            from .adapter import calculate_showdown_stats
+            new_base = StatBlock.from_dict(raw_mbase)
+            pokemon.base_stats = new_base
+            recalc = calculate_showdown_stats(
+                base_stats=new_base,
+                level=pokemon.level,
+                nature=pokemon.nature,
+                species=pokemon.species,
+                evs=pokemon.evs,
+            )
+            # En Showdown, los PS nunca cambian al megaevolucionar
+            pokemon.stats = StatBlock(
+                hp=pokemon.stats.hp,
+                atk=recalc.atk,
+                def_=recalc.def_,
+                spa=recalc.spa,
+                spd=recalc.spd,
+                spe=recalc.spe,
+            )
+        return True
+
+    # 2. Ruta clásica usando MEGA_DATABASE (para presets o Pokémon base equipados manualmente con piedra)
     if stone not in MEGA_DATABASE:
         return False
 

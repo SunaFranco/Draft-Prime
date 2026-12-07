@@ -8,8 +8,58 @@ import math
 from typing import Dict, Any, List, Optional
 from .models import PokemonState, StatBlock, StatBoosts, MoveState
 from .moves_db import resolve_move
-from .megas import check_can_mega, MEGA_DATABASE
+from .megas import check_can_mega, get_mega_sprite_url, MEGA_DATABASE
 from .text_es import get_ability_text_es
+
+
+def _format_mega_display_name(raw_name: str, base_name: str) -> str:
+    clean = str(raw_name or "").strip()
+    lower = clean.lower()
+    if lower.startswith("mega ") or lower.startswith("primal "):
+        return clean
+    if "-primal" in lower:
+        return f"Primal {base_name}"
+    if lower.endswith("-mega-x"):
+        return f"Mega {base_name} X"
+    if lower.endswith("-mega-y"):
+        return f"Mega {base_name} Y"
+    if lower.endswith("-mega-z"):
+        return f"Mega {base_name} Z"
+    if "-mega" in lower:
+        return f"Mega {base_name}"
+    return f"Mega {base_name}"
+
+
+def _resolve_mega_entry_demotion(data: Dict[str, Any], raw_name: str) -> Optional[Dict[str, Any]]:
+    """
+    Si el Pokémon del equipo es una forma Mega/Primigenia, devuelve su especie base,
+    su Mega Piedra y los datos de su forma base para entrar al combate sin megaevolucionar.
+    """
+    try:
+        from backend.modes.subasta_pokemon.poke_api import get_mega_info, fetch_pokemon_data
+    except Exception:
+        return None
+
+    mega_info = get_mega_info({"name": raw_name, "species": raw_name})
+    if not mega_info:
+        return None
+
+    base_name = str(mega_info["base_name"]).strip()
+    mega_stone = str(mega_info["mega_stone"]).strip()
+    mega_name = _format_mega_display_name(raw_name, base_name)
+
+    base_data = None
+    try:
+        base_data = fetch_pokemon_data(base_name)
+    except Exception:
+        base_data = None
+
+    return {
+        "base_name": base_name,
+        "mega_stone": mega_stone,
+        "mega_name": mega_name,
+        "base_data": base_data if isinstance(base_data, dict) else None,
+    }
 
 DEFAULT_SPECIES_ABILITIES: Dict[str, str] = {
     "charizard": "Blaze",
@@ -367,6 +417,53 @@ def adapt_draft_pokemon(
     else:
         base_block = StatBlock(hp=80, atk=80, def_=80, spa=80, spd=80, spe=80)
 
+    # 2b. Los Pokémon Mega entran al combate en su forma base con su Mega Piedra equipada
+    mega_form_data: Optional[Dict[str, Any]] = (
+        dict(data["mega_form_data"]) if isinstance(data.get("mega_form_data"), dict) else None
+    )
+    demoted_mega = _resolve_mega_entry_demotion(data, species)
+    base_data_override: Optional[Dict[str, Any]] = None
+    if demoted_mega:
+        stone_key = demoted_mega["mega_stone"].lower()
+        mega_db_entry = MEGA_DATABASE.get(stone_key)
+        mega_form_data = {
+            "mega_name": demoted_mega["mega_name"],
+            "types": list(types_list),
+            "base_stats": base_block.to_dict(),
+            "ability": data.get("ability") or (mega_db_entry.get("ability") if mega_db_entry else None),
+            "image_url": data.get("image_url") or data.get("sprite") or get_mega_sprite_url(demoted_mega["mega_name"]),
+        }
+
+        species = demoted_mega["base_name"]
+        slug = species.lower().replace(" ", "-")
+        base_data_override = demoted_mega.get("base_data")
+
+        if base_data_override:
+            b_types = base_data_override.get("types")
+            if isinstance(b_types, list) and b_types:
+                types_list = [str(t).capitalize() for t in b_types if t]
+                primary_type = types_list[0]
+            b_stats = base_data_override.get("stats")
+            if isinstance(b_stats, dict) and b_stats:
+                base_block = StatBlock(
+                    hp=int(b_stats.get("hp", base_block.hp)),
+                    atk=int(b_stats.get("attack", b_stats.get("atk", base_block.atk))),
+                    def_=int(b_stats.get("defense", b_stats.get("def", b_stats.get("def_", base_block.def_)))),
+                    spa=int(b_stats.get("special-attack", b_stats.get("spa", base_block.spa))),
+                    spd=int(b_stats.get("special-defense", b_stats.get("spd", base_block.spd))),
+                    spe=int(b_stats.get("speed", b_stats.get("spe", base_block.spe))),
+                )
+        elif mega_db_entry:
+            bonus = mega_db_entry["stat_bonus"]
+            base_block = StatBlock(
+                hp=base_block.hp,
+                atk=max(1, base_block.atk - bonus[0]),
+                def_=max(1, base_block.def_ - bonus[1]),
+                spa=max(1, base_block.spa - bonus[2]),
+                spd=max(1, base_block.spd - bonus[3]),
+                spe=max(1, base_block.spe - bonus[4]),
+            )
+
     ev_map = normalize_evs(data.get("evs"), max_total=max_ev_total)
 
     stat_block = calculate_showdown_stats(
@@ -413,28 +510,44 @@ def adapt_draft_pokemon(
 
     # 4. Normalizar Ítem y Megaevolución
     item = data.get("item") or data.get("held_item")
-    is_mega = bool(data.get("is_mega", False))
+    is_mega = False
     can_mega = bool(data.get("can_mega", False))
     mega_stone = data.get("mega_stone")
 
-    # Detección inteligente de Mega Piedra
-    if item and "ite" in str(item).lower():
+    if demoted_mega:
+        mega_stone = demoted_mega["mega_stone"]
+        item = mega_stone
+        is_mega = False
+        can_mega = True
+    elif item and "ite" in str(item).lower():
         mega_stone = str(item)
         can_mega = True
 
     # 5. Imagen / Sprite oficial
-    image_url = data.get("image_url") or data.get("sprite")
-    if not image_url:
-        clean_slug = slug.replace("mega-", "").replace("-mega", "").replace("-x", "").replace("-y", "")
-        image_url = f"https://play.pokemonshowdown.com/sprites/gen5/{clean_slug}.png"
+    if demoted_mega:
+        image_url = (base_data_override.get("image_url") if base_data_override else None) or (
+            f"https://play.pokemonshowdown.com/sprites/gen5/{slug.replace('-', '')}.png"
+        )
+    else:
+        image_url = data.get("image_url") or data.get("sprite")
+        if not image_url:
+            clean_slug = slug.replace("mega-", "").replace("-mega", "").replace("-x", "").replace("-y", "")
+            image_url = f"https://play.pokemonshowdown.com/sprites/gen5/{clean_slug}.png"
 
     poke_id = str(data.get("id") or f"{slug}-{data.get('acquisition_year', 1)}")
 
-    resolved_ability = (
-        data.get("ability")
-        or DEFAULT_SPECIES_ABILITIES.get(slug)
-        or DEFAULT_TYPE_ABILITIES.get(primary_type, "Inner Focus")
-    )
+    if demoted_mega:
+        resolved_ability = (
+            (base_data_override.get("ability") if base_data_override else None)
+            or DEFAULT_SPECIES_ABILITIES.get(slug)
+            or DEFAULT_TYPE_ABILITIES.get(primary_type, "Inner Focus")
+        )
+    else:
+        resolved_ability = (
+            data.get("ability")
+            or DEFAULT_SPECIES_ABILITIES.get(slug)
+            or DEFAULT_TYPE_ABILITIES.get(primary_type, "Inner Focus")
+        )
 
     possible_abilities: List[Dict[str, Any]] = []
     raw_possible = data.get("possible_abilities")
@@ -497,5 +610,6 @@ def adapt_draft_pokemon(
         is_mega=is_mega,
         can_mega=can_mega,
         mega_stone=mega_stone,
+        mega_form_data=mega_form_data,
         image_url=image_url,
     )
