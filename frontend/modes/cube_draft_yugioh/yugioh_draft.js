@@ -617,6 +617,57 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
   }
 
   /**
+   * Construye una carta con dorso clásico de Yu-Gi-Oh que se voltea en 3D al clickearla.
+   * Una vez revelada, un segundo click ejecuta `onInspect()`.
+   */
+  createFlipRevealCardElement(card, { index = 0, startFaceDown = false, onInspect, onFlipped, extraClass = "" } = {}) {
+    const cardEl = document.createElement("div");
+    cardEl.className = `draft-card-only-img ${extraClass}`.trim();
+    if (startFaceDown) {
+      cardEl.classList.add("pack-card-deal-in", "ygo-flip-card");
+      cardEl.style.setProperty("--card-index", String(index));
+    }
+
+    const frontHtml = card.image_url
+      ? `<img src="${card.image_url}" alt="${card.name}" class="card-image-full" loading="lazy" />`
+      : `<div class="card-image-fallback-full"><span>${card.name}</span></div>`;
+
+    if (!startFaceDown) {
+      cardEl.innerHTML = frontHtml;
+      cardEl.addEventListener("click", () => {
+        if (typeof onInspect === "function") onInspect();
+      });
+      return cardEl;
+    }
+
+    cardEl.dataset.flipped = "false";
+    cardEl.innerHTML = `
+      <div class="ygo-flip-inner">
+        <div class="ygo-card-back" aria-label="Carta boca abajo, hacé click para revelar">
+          <div class="ygo-card-back-frame">
+            <div class="ygo-card-back-vortex"></div>
+          </div>
+        </div>
+        <div class="ygo-card-front">
+          ${frontHtml}
+        </div>
+      </div>
+    `;
+
+    cardEl.addEventListener("click", () => {
+      if (cardEl.dataset.flipped !== "true") {
+        cardEl.dataset.flipped = "true";
+        cardEl.classList.add("is-flipped");
+        if (typeof onFlipped === "function") onFlipped();
+        return;
+      }
+      if (typeof onInspect === "function") onInspect();
+    });
+
+    return cardEl;
+  }
+
+  /**
    * Renderiza las cartas del sobre activo mostrando únicamente la imagen entera como marco clickeable.
    */
   renderPackCards(cards, sessionClient, animateEntrance = false) {
@@ -624,27 +675,59 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     if (!grid) return;
     grid.innerHTML = "";
 
-    cards.forEach((card, index) => {
-      const cardEl = document.createElement("div");
-      cardEl.className = "draft-card-only-img";
-      if (animateEntrance) {
-        cardEl.classList.add("pack-card-deal-in");
-        cardEl.style.setProperty("--card-index", String(index));
+    let unflippedCount = animateEntrance ? cards.length : 0;
+    let revealAllBar = null;
+    const cardElements = [];
+
+    const syncRevealAllBar = () => {
+      if (!revealAllBar) return;
+      if (unflippedCount <= 0) {
+        revealAllBar.remove();
+        revealAllBar = null;
       }
+    };
+
+    if (animateEntrance && cards.length > 0) {
+      revealAllBar = document.createElement("div");
+      revealAllBar.className = "pack-reveal-all-bar";
+      revealAllBar.innerHTML = `
+        <span class="pack-reveal-all-hint">Hacé click en cada carta para revelarla</span>
+        <button type="button" class="btn-small pack-reveal-all-btn">Revelar todas</button>
+      `;
+      revealAllBar.querySelector(".pack-reveal-all-btn").addEventListener("click", () => {
+        cardElements.forEach((el, idx) => {
+          if (el.dataset.flipped !== "true") {
+            window.setTimeout(() => {
+              if (el.dataset.flipped !== "true") {
+                el.dataset.flipped = "true";
+                el.classList.add("is-flipped");
+                unflippedCount = Math.max(0, unflippedCount - 1);
+                syncRevealAllBar();
+              }
+            }, idx * 45);
+          }
+        });
+      });
+      grid.appendChild(revealAllBar);
+    }
+
+    cards.forEach((card, index) => {
+      const cardEl = this.createFlipRevealCardElement(card, {
+        index,
+        startFaceDown: animateEntrance,
+        onFlipped: () => {
+          unflippedCount = Math.max(0, unflippedCount - 1);
+          syncRevealAllBar();
+        },
+        onInspect: () => {
+          this.openCardModal(card, sessionClient, true);
+        },
+      });
       const cardKey = card.draft_card_key;
       if (cardKey && this.markedCardKeys.has(cardKey)) cardEl.classList.add("is-marked");
       cardEl.dataset.draftCardKey = cardKey || "";
 
-      if (card.image_url) {
-        cardEl.innerHTML = `<img src="${card.image_url}" alt="${card.name}" class="card-image-full" loading="lazy" />`;
-      } else {
-        cardEl.innerHTML = `<div class="card-image-fallback-full"><span>${card.name}</span></div>`;
-      }
-
-      cardEl.addEventListener("click", () => {
-        this.openCardModal(card, sessionClient, true);
-      });
-
+      cardElements.push(cardEl);
       grid.appendChild(cardEl);
     });
   }
@@ -691,37 +774,35 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     this.thematicPackCatalog.forEach((pack) => {
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "thematic-pack-card";
+      card.className = "booster-pack booster-pack--thematic booster-pack--selector";
       card.style.setProperty("--pack-accent", pack.accent_color || "#f59e0b");
       card.disabled = this.isOpeningThematicPack;
+      card.setAttribute("aria-label", `Ver contenido del sobre ${pack.name}`);
 
-      const coverHtml = pack.cover_image_url
-        ? `<img src="${pack.cover_image_url}" alt="${pack.cover_card || pack.name}" class="thematic-pack-cover-img" loading="lazy" />`
+      const artHtml = pack.cover_image_url
+        ? `<img src="${pack.cover_image_url}" alt="${pack.cover_card || pack.name}" class="booster-pack-art-img" loading="lazy" />`
         : `<div class="thematic-pack-cover-fallback">${pack.name}</div>`;
 
       card.innerHTML = `
-        <div class="thematic-pack-cover">${coverHtml}</div>
-        <div class="thematic-pack-body">
-          <div class="thematic-pack-header">
-            <h3 class="thematic-pack-name">${pack.name}</h3>
-            <span class="thematic-pack-pool-badge">${pack.card_count} cartas</span>
-          </div>
-          <p class="thematic-pack-desc">${pack.description || ""}</p>
-          <span class="thematic-pack-cta">Abrir sobre (+${this.cardsPerThematicPack})</span>
-        </div>
+        <span class="booster-pack-top-flap" aria-hidden="true">
+          <span class="booster-pack-crimp"></span>
+          <span class="booster-pack-tear-line"></span>
+        </span>
+        <span class="booster-pack-body">
+          <span class="booster-pack-foil-sheen" aria-hidden="true"></span>
+          <span class="booster-pack-badge">${pack.card_count} CARTAS</span>
+          <span class="booster-pack-art-frame">
+            ${artHtml}
+          </span>
+          <span class="booster-pack-title">${pack.name}</span>
+          <span class="booster-pack-meta">Ver cartas y abrir</span>
+        </span>
+        <span class="booster-pack-bottom-crimp" aria-hidden="true"></span>
       `;
 
       card.addEventListener("click", () => {
         if (this.isOpeningThematicPack || this.thematicPacksRemaining <= 0) return;
-        this.isOpeningThematicPack = true;
-        packsGrid.querySelectorAll(".thematic-pack-card").forEach((btn) => {
-          btn.disabled = true;
-        });
-        if (stateEl) stateEl.textContent = `Abriendo ${pack.name}...`;
-        sessionClient.send({
-          action: "draft_open_thematic_pack",
-          pack_id: pack.id,
-        });
+        this.openThematicPackModal(pack, sessionClient);
       });
 
       packsGrid.appendChild(card);
@@ -729,6 +810,146 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
 
     wrapper.appendChild(packsGrid);
     grid.appendChild(wrapper);
+  }
+
+  /**
+   * Abre un modal estilo detalle de carta mostrando el sobre temático y las cartas que puede contener.
+   */
+  openThematicPackModal(pack, sessionClient) {
+    let modal = document.getElementById("thematic-pack-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "thematic-pack-modal";
+      modal.className = "modal-overlay hidden";
+      modal.setAttribute("aria-hidden", "true");
+      modal.innerHTML = `
+        <div class="modal thematic-pack-modal">
+          <button id="thematic-pack-modal-close" class="modal-close" type="button" aria-label="Cerrar detalles del sobre">×</button>
+          <div class="modal-card thematic-pack-modal-card">
+            <div class="modal-card-image thematic-pack-modal-visual" id="thematic-pack-modal-visual"></div>
+            <div class="modal-card-info thematic-pack-modal-info">
+              <h2 id="thematic-pack-modal-name"></h2>
+              <p id="thematic-pack-modal-meta" class="card-meta"></p>
+              <p id="thematic-pack-modal-desc" class="card-desc"></p>
+              <div id="thematic-pack-modal-actions" class="modal-card-actions"></div>
+              <div class="thematic-pack-pool-header">
+                <span>Cartas que puede contener este sobre</span>
+                <span id="thematic-pack-pool-count" class="thematic-pack-pool-count"></span>
+              </div>
+              <ul id="thematic-pack-modal-list" class="thematic-pack-card-list"></ul>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const closeBtn = modal.querySelector("#thematic-pack-modal-close");
+      if (closeBtn) {
+        closeBtn.addEventListener("click", () => this.closeThematicPackModal());
+      }
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) {
+          this.closeThematicPackModal();
+        }
+      });
+    }
+
+    const modalCard = modal.querySelector(".thematic-pack-modal");
+    if (modalCard) {
+      modalCard.style.setProperty("--pack-accent", pack.accent_color || "#f59e0b");
+    }
+
+    const visualEl = modal.querySelector("#thematic-pack-modal-visual");
+    const nameEl = modal.querySelector("#thematic-pack-modal-name");
+    const metaEl = modal.querySelector("#thematic-pack-modal-meta");
+    const descEl = modal.querySelector("#thematic-pack-modal-desc");
+    const actionsEl = modal.querySelector("#thematic-pack-modal-actions");
+    const countEl = modal.querySelector("#thematic-pack-pool-count");
+    const listEl = modal.querySelector("#thematic-pack-modal-list");
+
+    const artHtml = pack.cover_image_url
+      ? `<img src="${pack.cover_image_url}" alt="${pack.cover_card || pack.name}" class="booster-pack-art-img" />`
+      : `<div class="thematic-pack-cover-fallback">${pack.name}</div>`;
+
+    visualEl.innerHTML = `
+      <div class="booster-pack booster-pack--thematic booster-pack--preview" style="--pack-accent: ${pack.accent_color || "#f59e0b"};">
+        <span class="booster-pack-top-flap" aria-hidden="true">
+          <span class="booster-pack-crimp"></span>
+          <span class="booster-pack-tear-line"></span>
+        </span>
+        <span class="booster-pack-body">
+          <span class="booster-pack-badge">SOBRE TEMÁTICO</span>
+          <span class="booster-pack-art-frame">
+            ${artHtml}
+          </span>
+          <span class="booster-pack-title">${pack.name}</span>
+          <span class="booster-pack-meta">${pack.card_count} cartas en el pool</span>
+        </span>
+        <span class="booster-pack-bottom-crimp" aria-hidden="true"></span>
+      </div>
+    `;
+
+    const poolCards = Array.isArray(pack.cards) ? pack.cards : [];
+    nameEl.textContent = pack.name || "Sobre Temático";
+    metaEl.textContent = `${pack.card_count || poolCards.length} cartas posibles · Obtenés ${this.cardsPerThematicPack} cartas al azar (todas van a tu colección)`;
+    descEl.textContent = pack.description || "";
+    if (countEl) countEl.textContent = `${poolCards.length}`;
+
+    actionsEl.innerHTML = "";
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "btn-primary";
+    openBtn.style.width = "100%";
+    openBtn.disabled = this.isOpeningThematicPack || this.thematicPacksRemaining <= 0;
+    openBtn.textContent = `Abrir este sobre (+${this.cardsPerThematicPack} cartas) 🎁`;
+    openBtn.addEventListener("click", () => {
+      if (this.isOpeningThematicPack || this.thematicPacksRemaining <= 0) return;
+      this.closeThematicPackModal();
+      this.isOpeningThematicPack = true;
+      document.querySelectorAll(".thematic-packs-grid .booster-pack").forEach((btn) => {
+        btn.disabled = true;
+      });
+      const stateEl = document.getElementById("draft-state");
+      if (stateEl) stateEl.textContent = `Abriendo ${pack.name}...`;
+      sessionClient.send({
+        action: "draft_open_thematic_pack",
+        pack_id: pack.id,
+      });
+    });
+    actionsEl.appendChild(openBtn);
+
+    listEl.innerHTML = "";
+    if (poolCards.length === 0) {
+      listEl.innerHTML = `<li class="thematic-pack-card-item thematic-pack-card-item--empty">Lista de cartas no disponible.</li>`;
+    } else {
+      poolCards.forEach((cardName) => {
+        const li = document.createElement("li");
+        li.className = "thematic-pack-card-item";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = cardName;
+        const wikiLink = document.createElement("a");
+        wikiLink.className = "thematic-pack-card-wiki";
+        wikiLink.href = `https://yugioh.fandom.com/wiki/${encodeURIComponent(cardName)}`;
+        wikiLink.target = "_blank";
+        wikiLink.rel = "noopener noreferrer";
+        wikiLink.title = `Ver ${cardName} en Yu-Gi-Oh! Wiki`;
+        wikiLink.setAttribute("aria-label", `Abrir ${cardName} en Yu-Gi-Oh! Wiki`);
+        wikiLink.textContent = "🌐";
+        li.append(nameSpan, wikiLink);
+        listEl.appendChild(li);
+      });
+    }
+
+    modal.classList.remove("hidden");
+    modal.setAttribute("aria-hidden", "false");
+  }
+
+  closeThematicPackModal() {
+    const modal = document.getElementById("thematic-pack-modal");
+    if (modal) {
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
   }
 
   /**
@@ -754,21 +975,56 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     const cardsGrid = document.createElement("div");
     cardsGrid.className = "thematic-reveal-grid";
 
-    cards.forEach((card, index) => {
-      const cardEl = document.createElement("div");
-      cardEl.className = "draft-card-only-img thematic-reveal-card";
-      if (animateEntrance) {
-        cardEl.classList.add("pack-card-deal-in");
-        cardEl.style.setProperty("--card-index", String(index));
+    let unflippedCount = animateEntrance ? cards.length : 0;
+    let revealAllBar = null;
+    const cardElements = [];
+
+    const syncRevealAllBar = () => {
+      if (!revealAllBar) return;
+      if (unflippedCount <= 0) {
+        revealAllBar.remove();
+        revealAllBar = null;
       }
-      if (card.image_url) {
-        cardEl.innerHTML = `<img src="${card.image_url}" alt="${card.name}" class="card-image-full" loading="lazy" />`;
-      } else {
-        cardEl.innerHTML = `<div class="card-image-fallback-full"><span>${card.name}</span></div>`;
-      }
-      cardEl.addEventListener("click", () => {
-        this.openCardModal(card, sessionClient, false);
+    };
+
+    if (animateEntrance && cards.length > 0) {
+      revealAllBar = document.createElement("div");
+      revealAllBar.className = "pack-reveal-all-bar";
+      revealAllBar.innerHTML = `
+        <span class="pack-reveal-all-hint">Hacé click en cada carta para revelarla</span>
+        <button type="button" class="btn-small pack-reveal-all-btn">Revelar todas</button>
+      `;
+      revealAllBar.querySelector(".pack-reveal-all-btn").addEventListener("click", () => {
+        cardElements.forEach((el, idx) => {
+          if (el.dataset.flipped !== "true") {
+            window.setTimeout(() => {
+              if (el.dataset.flipped !== "true") {
+                el.dataset.flipped = "true";
+                el.classList.add("is-flipped");
+                unflippedCount = Math.max(0, unflippedCount - 1);
+                syncRevealAllBar();
+              }
+            }, idx * 55);
+          }
+        });
       });
+      section.appendChild(revealAllBar);
+    }
+
+    cards.forEach((card, index) => {
+      const cardEl = this.createFlipRevealCardElement(card, {
+        index,
+        startFaceDown: animateEntrance,
+        extraClass: "thematic-reveal-card",
+        onFlipped: () => {
+          unflippedCount = Math.max(0, unflippedCount - 1);
+          syncRevealAllBar();
+        },
+        onInspect: () => {
+          this.openCardModal(card, sessionClient, false);
+        },
+      });
+      cardElements.push(cardEl);
       cardsGrid.appendChild(cardEl);
     });
 

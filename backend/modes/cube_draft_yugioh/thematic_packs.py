@@ -269,13 +269,18 @@ def get_thematic_packs_for_cube(
 
 
 def serialize_pack_catalog_for_ui(packs: List[dict], resolve_cover_images: bool = True) -> List[dict]:
-    """Serializa el catálogo de sobres para el frontend, incluyendo imagen de portada."""
+    """Serializa el catálogo de sobres para el frontend, incluyendo artwork recortado y pool de cartas."""
     catalog: List[dict] = []
     for pack in packs:
         cover_image_url = ""
         if resolve_cover_images and pack.get("cover_card"):
             cover_card_data = build_card_from_name(pack["cover_card"])
-            cover_image_url = cover_card_data.get("image_url", "")
+            cover_image_url = (
+                cover_card_data.get("image_url_cropped")
+                or cover_card_data.get("image_url")
+                or ""
+            )
+        sorted_cards = sorted(pack["cards"], key=str.casefold)
         catalog.append({
             "id": pack["id"],
             "slug": pack["slug"],
@@ -284,6 +289,7 @@ def serialize_pack_catalog_for_ui(packs: List[dict], resolve_cover_images: bool 
             "cover_card": pack["cover_card"],
             "cover_image_url": cover_image_url,
             "accent_color": pack["accent_color"],
-            "card_count": len(pack["cards"]),
+            "card_count": len(sorted_cards),
+            "cards": sorted_cards,
         })
     return catalog

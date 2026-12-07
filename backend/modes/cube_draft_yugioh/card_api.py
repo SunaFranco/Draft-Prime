@@ -41,17 +41,19 @@ def fetch_yugioh_card(name: str) -> dict:
                 "level":      card_data.get("level"),
                 "atk":        card_data.get("atk"),
                 "def":        card_data.get("def"),
-                "frameType":  card_data.get("frameType", ""),
-                "archetype":  card_data.get("archetype", ""),
-                "image_url":  image_info.get("image_url_small") or image_info.get("image_url_cropped") or image_info.get("image_url") or "",
+                "frameType":          card_data.get("frameType", ""),
+                "archetype":          card_data.get("archetype", ""),
+                "image_url":          image_info.get("image_url_small") or image_info.get("image_url_cropped") or image_info.get("image_url") or "",
+                "image_url_cropped":  image_info.get("image_url_cropped") or image_info.get("image_url_small") or image_info.get("image_url") or "",
             }
     except Exception:
         card = {
-            "id":        name,
-            "name":      name,
-            "type":      "Desconocido",
-            "desc":      "No se pudo cargar la carta desde la API.",
-            "image_url": "",
+            "id":                 name,
+            "name":               name,
+            "type":               "Desconocido",
+            "desc":               "No se pudo cargar la carta desde la API.",
+            "image_url":          "",
+            "image_url_cropped":  "",
         }
 
     if len(CARD_CACHE) >= MAX_CARD_CACHE:

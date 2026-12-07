@@ -6318,8 +6318,10 @@ button:hover,
 
 .thematic-packs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  gap: 1.15rem;
+  justify-items: center;
+  padding: 0.5rem 0 1rem;
 }
 
 .thematic-pack-card {
@@ -6603,7 +6605,113 @@ button:hover,
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 20%;
+  object-position: center;
+}
+
+.booster-pack--selector {
+  width: 100%;
+  max-width: 224px;
+}
+
+.booster-pack--selector .booster-pack-art-frame {
+  height: 170px;
+}
+
+.booster-pack--preview {
+  width: 220px;
+  cursor: default;
+  pointer-events: none;
+  margin: 0 auto;
+}
+
+.booster-pack--preview .booster-pack-art-frame {
+  height: 172px;
+}
+
+.thematic-pack-modal {
+  max-width: 820px;
+  width: min(94vw, 820px);
+  border-top: 3px solid var(--pack-accent, var(--accent-gold)) !important;
+}
+
+.thematic-pack-modal-visual {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.thematic-pack-modal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.thematic-pack-pool-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-dim);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.thematic-pack-pool-count {
+  color: var(--pack-accent, var(--accent-gold));
+  border: 1px solid color-mix(in srgb, var(--pack-accent, #f59e0b) 45%, transparent);
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+}
+
+.thematic-pack-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  max-height: 250px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.3rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.thematic-pack-card-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.32rem 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 4px;
+}
+
+.thematic-pack-card-item--empty {
+  grid-column: 1 / -1;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.thematic-pack-card-wiki {
+  text-decoration: none;
+  font-size: 0.78rem;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.thematic-pack-card-wiki:hover {
+  opacity: 1;
 }
 
 .booster-pack-emblem {
@@ -6769,5 +6877,143 @@ button:hover,
     transition: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   YU-GI-OH DRAFT — DORSO CLÁSICO + ANIMACIÓN 3D DE VOLTEO DE CARTA
+   ══════════════════════════════════════════════════════════════════════════════ */
+.pack-reveal-all-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.pack-reveal-all-hint {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.pack-reveal-all-btn {
+  cursor: pointer;
+}
+
+.ygo-flip-card {
+  perspective: 1000px;
+  aspect-ratio: 421 / 614;
+  width: 100%;
+  background: transparent !important;
+  border: none !important;
+  overflow: visible !important;
+  cursor: pointer;
+}
+
+.ygo-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 6px;
+}
+
+.ygo-flip-card:not(.is-flipped):hover .ygo-flip-inner {
+  transform: translateY(-4px) rotateY(10deg);
+}
+
+.ygo-flip-card.is-flipped .ygo-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.ygo-card-back,
+.ygo-card-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ygo-card-front {
+  transform: rotateY(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ygo-card-front .card-image-full {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Dorso clásico estilo Yu-Gi-Oh! (marco marrón + vórtice ovalado central) */
+.ygo-card-back {
+  padding: 6%;
+  background: linear-gradient(145deg, #4b2b17 0%, #2d180c 55%, #1c0e06 100%);
+  border: 2px solid #6e4226;
+  box-shadow: inset 0 0 0 1px rgba(245, 198, 130, 0.18), 0 6px 16px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ygo-card-back-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  border: 2px solid #8a5126;
+  background:
+    radial-gradient(ellipse at 30% 22%, rgba(196, 118, 52, 0.35), transparent 55%),
+    radial-gradient(ellipse at 70% 78%, rgba(164, 88, 32, 0.35), transparent 55%),
+    linear-gradient(155deg, #7c421c 0%, #572910 48%, #3c1a09 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ygo-card-back-vortex {
+  width: 62%;
+  height: 68%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    #070403 0%,
+    #130905 42%,
+    #3f1d0b 66%,
+    #945123 82%,
+    #d6934c 92%,
+    #4c240f 100%
+  );
+  border: 2px solid rgba(232, 174, 102, 0.45);
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(173, 94, 34, 0.45);
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.ygo-flip-card:not(.is-flipped):hover .ygo-card-back-vortex {
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.9),
+    0 0 20px rgba(245, 158, 11, 0.65);
+  transform: scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ygo-flip-inner {
+    transition: none !important;
   }
 }

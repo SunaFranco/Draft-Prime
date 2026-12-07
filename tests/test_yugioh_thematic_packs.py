@@ -36,6 +36,7 @@ def _fake_card(name: str) -> dict:
         "frameType": "effect",
         "archetype": "",
         "image_url": f"https://example.test/{name}.jpg",
+        "image_url_cropped": f"https://example.test/cropped/{name}.jpg",
     }
 
 
@@ -153,6 +154,9 @@ class TestYugiohThematicPacks(unittest.TestCase):
                 self.assertEqual(sync_alice["phase"], "thematic_packs")
                 self.assertEqual(sync_alice["thematic_packs_remaining"], 2)
                 self.assertEqual(len(sync_alice["thematic_pack_catalog"]), 8)
+                first_pack = sync_alice["thematic_pack_catalog"][0]
+                self.assertIn("/cropped/", first_pack["cover_image_url"])
+                self.assertEqual(len(first_pack["cards"]), first_pack["card_count"])
 
                 # Alice abre el MISMO sobre 2 veces seguidas (permitido)
                 await mode.handle_action(
