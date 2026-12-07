@@ -150,10 +150,16 @@ async def start_pve_battle(req: StartPVEBattleRequest):
     battle_year = _resolve_battle_year(req.year, req.player_team)
     ev_cap = get_ev_cap_for_year(battle_year)
 
-    # Convertir Pokémon del jugador usando el adaptador inteligente (respetando el límite de EVs del año)
+    # Convertir Pokémon del jugador usando el adaptador inteligente (respetando el límite de EVs del año o del evento)
     parsed_player_team: List[PokemonState] = []
     for idx, p in enumerate(req.player_team[:6]):
-        ps = adapt_draft_pokemon(p, max_ev_total=ev_cap)
+        poke_ev_cap = ev_cap
+        if isinstance(p, dict) and p.get("effective_ev_cap") is not None:
+            try:
+                poke_ev_cap = max(0, min(510, int(p["effective_ev_cap"])))
+            except (TypeError, ValueError):
+                poke_ev_cap = ev_cap
+        ps = adapt_draft_pokemon(p, max_ev_total=poke_ev_cap)
         ps.slot_index = idx
         ps.revealed = True
         parsed_player_team.append(ps)

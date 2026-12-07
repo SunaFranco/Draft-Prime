@@ -206,7 +206,14 @@ function _openTeamBuilderModal({
   const currentYear = Number(
     state.current_year || (state.current_stage <= 4 ? 1 : (state.current_stage <= 8 ? 2 : 3))
   );
-  const evCap = getEvCapForYear(currentYear);
+  const evCap = Number.isFinite(Number(myData.effective_ev_cap))
+    ? Number(myData.effective_ev_cap)
+    : getEvCapForYear(currentYear);
+  const getPokeEvCap = (poke) => (
+    poke && Number.isFinite(Number(poke.effective_ev_cap))
+      ? Number(poke.effective_ev_cap)
+      : evCap
+  );
   const yearLevelCap = getLevelCapForYear(currentYear);
   const boxes = myData.pokemon_boxes || [{ id: "box-1", name: "Caja 1" }];
   let activeBoxId = boxes[0]?.id || "box-1";
@@ -255,7 +262,8 @@ function _openTeamBuilderModal({
 
   const persistDraftEvsIfDirty = (showToast = false) => {
     if (!evDirty || draftEvsPokeIdx === null || !draftEvs || !allPokemon[draftEvsPokeIdx]) return;
-    const clean = getNormalizedEvs({ evs: draftEvs }, evCap);
+    const pokeCap = getPokeEvCap(allPokemon[draftEvsPokeIdx]);
+    const clean = getNormalizedEvs({ evs: draftEvs }, pokeCap);
     allPokemon[draftEvsPokeIdx].evs = { ...clean };
     if (sessionClient && typeof sessionClient.send === "function") {
       sessionClient.send({
@@ -285,7 +293,7 @@ function _openTeamBuilderModal({
     }
     if (draftEvsPokeIdx !== pokeIdx) {
       draftEvsPokeIdx = pokeIdx;
-      draftEvs = getNormalizedEvs(allPokemon[pokeIdx], evCap);
+      draftEvs = getNormalizedEvs(allPokemon[pokeIdx], getPokeEvCap(allPokemon[pokeIdx]));
       evDirty = false;
     }
   };
@@ -545,12 +553,13 @@ function _openTeamBuilderModal({
     let tabBodyHtml = "";
 
     if (inspectorTab === "evs") {
+      const pokeCap = getPokeEvCap(poke);
       const base = getBaseStats(poke);
       const real = calculateRealStats(poke, draftEvs, pokeLevel);
       const totalUsed = sumEvs(draftEvs);
-      const remaining = Math.max(0, evCap - totalUsed);
-      const pctUsed = Math.min(100, Math.round((totalUsed / Math.max(1, evCap)) * 100));
-      const sliderMax = Math.min(MAX_EV_PER_STAT, evCap);
+      const remaining = Math.max(0, pokeCap - totalUsed);
+      const pctUsed = Math.min(100, Math.round((totalUsed / Math.max(1, pokeCap)) * 100));
+      const sliderMax = Math.min(MAX_EV_PER_STAT, pokeCap);
 
       const rowsHtml = EV_STATS.map((s) => {
         const val = draftEvs[s.key] || 0;
@@ -698,9 +707,10 @@ function _openTeamBuilderModal({
 
   const applyEvValue = (statKey, requestedVal, poke) => {
     if (!draftEvs) return;
+    const pokeCap = getPokeEvCap(poke);
     let val = Math.max(0, Math.min(MAX_EV_PER_STAT, parseInt(requestedVal || 0, 10) || 0));
     const otherTotal = sumEvs(draftEvs) - (draftEvs[statKey] || 0);
-    const maxAllowed = Math.max(0, Math.min(MAX_EV_PER_STAT, evCap - otherTotal));
+    const maxAllowed = Math.max(0, Math.min(MAX_EV_PER_STAT, pokeCap - otherTotal));
     if (val > maxAllowed) val = maxAllowed;
     if (draftEvs[statKey] === val) return;
 
@@ -719,20 +729,20 @@ function _openTeamBuilderModal({
     if (realEl) realEl.textContent = String(real[statKey]);
 
     const totalUsed = sumEvs(draftEvs);
-    const pctUsed = Math.min(100, Math.round((totalUsed / Math.max(1, evCap)) * 100));
+    const pctUsed = Math.min(100, Math.round((totalUsed / Math.max(1, pokeCap)) * 100));
     const budgetText = overlay.querySelector("#pve-ev-budget-text");
     const budgetFill = overlay.querySelector("#pve-ev-budget-fill");
-    if (budgetText) budgetText.innerHTML = `<strong>${totalUsed}</strong> / ${evCap}`;
+    if (budgetText) budgetText.innerHTML = `<strong>${totalUsed}</strong> / ${pokeCap}`;
     if (budgetFill) {
       budgetFill.style.width = `${pctUsed}%`;
-      budgetFill.classList.toggle("is-max", totalUsed >= evCap);
+      budgetFill.classList.toggle("is-max", totalUsed >= pokeCap);
     }
 
     // Actualizar el chip del slot en la mini-caja
     const slotChip = overlay.querySelector(`.pve-team-slot[data-team-slot="${inspectedSlotIdx}"] .pve-ev-chip`);
     if (slotChip) {
-      slotChip.textContent = `EV ${totalUsed}/${evCap}`;
-      slotChip.className = `pve-ev-chip ${totalUsed >= evCap - 2 ? "is-full" : (totalUsed > 0 ? "is-partial" : "is-zero")}`;
+      slotChip.textContent = `EV ${totalUsed}/${pokeCap}`;
+      slotChip.className = `pve-ev-chip ${totalUsed >= pokeCap - 2 ? "is-full" : (totalUsed > 0 ? "is-partial" : "is-zero")}`;
     }
     renderFooterSummary();
   };

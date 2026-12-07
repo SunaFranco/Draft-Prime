@@ -628,7 +628,9 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
   const pokeradarTypesReminder = pokeradarTypes.length
     ? ` <span>Tipos elegidos: <strong>${pokeradarTypes.join(" / ")}</strong>.</span>`
     : "";
+  const pokeradarActive = auction.pokeradar_active === true;
   const pokeradarDiscount = auction.pokeradar_discount === true;
+  const pokeradarPenalty = auction.pokeradar_penalty === true;
   const noSeContarActive = auction.no_se_contar_active === true;
   const aDeudaActive = auction.a_deuda_active === true;
   const noTouchBlocked = auction.no_touch_blocked === true;
@@ -637,12 +639,16 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
     ? (Number(auction.current_bid) || 0) + minimumBidIncrement
     : getNextBidValue(auction.current_bid || 0);
   const getEffectiveAuctionCost = (bid) => {
-    const discountedBid = pokeradarDiscount ? Math.floor(bid / 2) : bid;
-    return aDeudaActive ? Math.ceil(discountedBid * 1.25) : discountedBid;
+    let adjustedBid = bid;
+    if (pokeradarDiscount) adjustedBid = Math.round(bid * 0.60);
+    else if (pokeradarPenalty) adjustedBid = Math.ceil(bid * 1.15);
+    return aDeudaActive ? Math.ceil(adjustedBid * 1.25) : adjustedBid;
   };
   const discountedWinningBid = pokeradarDiscount
-    ? Math.floor((auction.current_bid || 0) / 2)
-    : (auction.current_bid || 0);
+    ? Math.round((auction.current_bid || 0) * 0.60)
+    : pokeradarPenalty
+      ? Math.ceil((auction.current_bid || 0) * 1.15)
+      : (auction.current_bid || 0);
   const effectiveWinningBid = getEffectiveAuctionCost(auction.current_bid || 0);
   const secretCost = Math.ceil(effectiveWinningBid * 0.1);
   const revealHoldUntil = Number(auction.reveal_hold_until || 0) * 1000;
@@ -799,10 +805,12 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
         <h3>Estado de la Puja</h3>
         <p class="current-bid-display ${auction.high_bidder === sessionClient.currentUsername ? 'current-bid-display--win' : 'current-bid-display--lose'} ${animFlags.animateBid ? "subasta-bid-tick" : ""}">Puja Actual: <span>$${formatMoneyCompact(auction.current_bid || 0)}</span></p>
         <p class="high-bidder-display">Mayor Pujador: <strong class="${auction.high_bidder === sessionClient.currentUsername ? 'high-bidder-display--win' : 'high-bidder-display--lose'} ${animFlags.animateBidder ? "subasta-bidder-slide" : ""}">${auction.high_bidder || "Ninguno"}</strong></p>
-        ${auction.pokeradar_blocked ? `
-          <p class="text-warning">📡 Pokeradar: bloqueado${pokeradarTypesReminder}</p>
-        ` : pokeradarDiscount ? `
-          <p class="text-success">📡 Pokeradar (-50%): $${formatMoneyCompact(discountedWinningBid)}${pokeradarTypesReminder}</p>
+        ${pokeradarDiscount ? `
+          <p class="text-success">📡 Pokeradar (-40%): $${formatMoneyCompact(discountedWinningBid)}${pokeradarTypesReminder}</p>
+        ` : pokeradarPenalty ? `
+          <p class="text-warning">📡 Pokeradar (+15% otro tipo): $${formatMoneyCompact(discountedWinningBid)}${pokeradarTypesReminder}</p>
+        ` : pokeradarActive ? `
+          <p class="text-muted">📡 Pokeradar activo${pokeradarTypesReminder}: -40% si coincide, +15% si no.</p>
         ` : ""}
         ${noSeContarActive ? `
           <p class="text-warning">🧮 No Sé Contar: incremento mín. +$50K.</p>
@@ -882,11 +890,15 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
   const isWonderTrade = turnEvent.type === "wonder_trade";
   const isCoinflip = turnEvent.type === "coinflip";
   const isMasterDisk = turnEvent.type === "master_disk";
-  const isGholdengo = turnEvent.type === "gholdengo_usurer";
   const isPokeradar = turnEvent.type === "pokeradar";
-  const availableGholdengoTargets = Object.entries(data.all_players || {})
-    .filter(([username, player]) => username !== sessionClient.currentUsername && (player.pokemon_count || 0) > 0)
-    .map(([username]) => username);
+  const isChampionRelic = turnEvent.type === "champion_relic";
+  const isBlackMarket = turnEvent.type === "black_market_box";
+  const isRiskyExpedition = turnEvent.type === "risky_expedition";
+  const isSupplyLiquidation = turnEvent.type === "supply_liquidation";
+  const isLabDoping = turnEvent.type === "lab_doping";
+  const coinflipMaxBet = Number(turnEvent.max_bet || 100000);
+  const coinflipMaxK = Math.floor(coinflipMaxBet / 1000);
+  const myInventoryEntries = Object.entries(myData.items || {}).filter(([, qty]) => Number(qty) > 0);
   const playerMoney = Number(myData.money || 0);
   const eventCategory = {
     positive: "✨ Evento positivo",
@@ -928,6 +940,9 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
           <button id="btn-confirm-event-result" class="btn btn-primary btn-large">Continuar</button>
         ` : isAwaitingResultConfirmation && turnEvent.type === "coinflip" ? `
           <p class="text-success">${turnEvent.result_message || "Confirma el resultado de la moneda."}</p>
+        ` : isAwaitingResultConfirmation && (turnEvent.type === "black_market_box" || turnEvent.type === "lab_doping") ? `
+          <p class="text-success">${turnEvent.result_message || "Resultado listo."}</p>
+          <button id="btn-confirm-event-result" class="btn btn-primary btn-large">Continuar</button>
         ` : isNatureChange ? `
           <div class="nature-change-form">
             <label for="nature-change-pokemon">Pokémon:</label>
@@ -950,7 +965,7 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
               <button id="btn-pokemon-traffic-sell" class="btn btn-primary btn-large" ${pokemonList.length ? "" : "disabled"}>💰 Vender Pokémon</button>
               <button id="btn-pokemon-traffic-skip" class="btn btn-secondary btn-large">❌ Rechazar oferta</button>
             </div>
-            <p style="font-size: 0.85rem; color: #9ca3af; margin-top: 0.5rem;">Perderás el Pokémon y ganarás entre $0K y $125K</p>
+            <p style="font-size: 0.85rem; color: #9ca3af; margin-top: 0.5rem;">Perderás el Pokémon y ganarás entre $50K y $220K</p>
           </div>
         ` : isWonderTrade ? `
           <div class="pokemon-traffic-form">
@@ -967,8 +982,8 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
           </div>
         ` : isCoinflip ? `
           <div class="pokemon-traffic-form">
-            <label for="coinflip-amount">Cantidad a apostar (máximo $100K):</label>
-            <input type="number" id="coinflip-amount" min="0.001" max="${Math.min(100, Math.floor(playerMoney) / 1000)}" step="0.001" value="${Math.min(100, Math.floor(playerMoney) / 1000)}" ${playerMoney >= 1 ? "" : "disabled"} />
+            <label for="coinflip-amount">Cantidad a apostar (máximo $${coinflipMaxK}K):</label>
+            <input type="number" id="coinflip-amount" min="0.001" max="${Math.min(coinflipMaxK, Math.floor(playerMoney) / 1000)}" step="0.001" value="${Math.min(coinflipMaxK, Math.floor(playerMoney) / 1000)}" ${playerMoney >= 1 ? "" : "disabled"} />
             <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
               <button id="btn-coinflip-accept" class="btn btn-primary btn-large" ${playerMoney >= 1 ? "" : "disabled"}>🪙 Apostar</button>
               <button id="btn-coinflip-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
@@ -977,47 +992,91 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
         ` : isMasterDisk ? `
           <div class="pokemon-traffic-form">
             <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-              <button id="btn-master-disk-accept" class="btn btn-primary btn-large" ${playerMoney >= 100000 ? "" : "disabled"}>💿 Pagar $100K</button>
+              <button id="btn-master-disk-accept" class="btn btn-primary btn-large" ${playerMoney >= 50000 ? "" : "disabled"}>💿 Pagar $50K</button>
               <button id="btn-master-disk-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
             </div>
-            ${playerMoney < 100000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
-          </div>
-        ` : isGholdengo ? `
-          <div class="pokemon-traffic-form">
-            ${availableGholdengoTargets.length >= 2 ? `
-              <p>Elige dos rivales. Gholdengo tomará un Pokémon aleatorio de cada uno.</p>
-              <label for="gholdengo-target-one">Primer rival:</label>
-              <select id="gholdengo-target-one">
-                ${availableGholdengoTargets.map((username) => `<option value="${username}">${username}</option>`).join("")}
-              </select>
-              <label for="gholdengo-target-two">Segundo rival:</label>
-              <select id="gholdengo-target-two">
-                ${availableGholdengoTargets.map((username, index) => `<option value="${username}" ${index === 1 ? "selected" : ""}>${username}</option>`).join("")}
-              </select>
-              <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
-                <button id="btn-gholdengo-accept" class="btn btn-primary btn-large" ${playerMoney >= 1000000 ? "" : "disabled"}>🪙 Pagar $1000K y robar</button>
-                <button id="btn-gholdengo-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
-              </div>
-              ${playerMoney < 1000000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
-            ` : `
-              <p>No hay dos rivales con Pokémon disponibles para elegir.</p>
-              <button id="btn-gholdengo-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
-            `}
+            ${playerMoney < 50000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
           </div>
         ` : isPokeradar ? `
           <div class="pokemon-traffic-form">
-            <p>Elige dos tipos. Durante todo el próximo año solo podrás pujar por Pokémon de esos tipos y pagarás la mitad al conseguirlos.</p>
-            <label for="pokeradar-type-one">Primer tipo:</label>
+            <p>Elige 1 tipo elemental. En la próxima subasta tu primer Pokémon de ese tipo costará 40% menos; mientras no lo consigas, los de otro tipo costarán +15% extra.</p>
+            <label for="pokeradar-type-one">Tipo objetivo:</label>
             <select id="pokeradar-type-one">
               ${POKEMON_TYPES.map((pokemonType) => `<option value="${pokemonType}">${pokemonType}</option>`).join("")}
-            </select>
-            <label for="pokeradar-type-two">Segundo tipo:</label>
-            <select id="pokeradar-type-two">
-              ${POKEMON_TYPES.map((pokemonType, index) => `<option value="${pokemonType}" ${index === 1 ? "selected" : ""}>${pokemonType}</option>`).join("")}
             </select>
             <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
               <button id="btn-pokeradar-accept" class="btn btn-primary btn-large">📡 Activar Pokeradar</button>
             </div>
+          </div>
+        ` : isChampionRelic ? `
+          <div class="pokemon-traffic-form">
+            <p>Elige tu recompensa final:</p>
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+              <button id="btn-champion-relic-omni" class="btn btn-primary btn-large">✨ 1× OmniPiedra</button>
+            </div>
+            <label for="champion-relic-mint">O elige una Menta + $75K:</label>
+            <select id="champion-relic-mint">
+              ${natureNames.map((n) => `<option value="${n} Mint">${n} Mint (${formatNature(n)})</option>`).join("")}
+            </select>
+            <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
+              <button id="btn-champion-relic-mint" class="btn btn-success btn-large">🌿 Menta elegida + $75K</button>
+            </div>
+          </div>
+        ` : isBlackMarket ? `
+          <div class="pokemon-traffic-form">
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+              <button id="btn-black-market-accept" class="btn btn-primary btn-large" ${playerMoney >= 60000 ? "" : "disabled"}>🎰 Comprar Caja ($60K)</button>
+              <button id="btn-black-market-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
+            </div>
+            ${playerMoney < 60000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
+          </div>
+        ` : isRiskyExpedition ? `
+          <div class="pokemon-traffic-form">
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+              <button id="btn-risky-expedition-accept" class="btn btn-primary btn-large">⛏️ Aceptar (Prob /2 · Premio x2)</button>
+              <button id="btn-risky-expedition-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
+            </div>
+          </div>
+        ` : isSupplyLiquidation ? `
+          <div class="pokemon-traffic-form">
+            ${myInventoryEntries.length ? `
+              <label for="supply-liquidation-item">Elige un objeto para vender por $90K:</label>
+              <select id="supply-liquidation-item">
+                ${myInventoryEntries.map(([itemName, qty]) => `<option value="${escapeHtml(itemName)}">${escapeHtml(getItemTextEs(itemName).es)} (x${qty})</option>`).join("")}
+              </select>
+              <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
+                <button id="btn-supply-liquidation-accept" class="btn btn-primary btn-large">⚖️ Entregar por +$90K</button>
+                <button id="btn-supply-liquidation-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
+              </div>
+            ` : `
+              <p>No tienes objetos en tu inventario para entregar.</p>
+              <button id="btn-supply-liquidation-decline" class="btn btn-secondary btn-large">Continuar</button>
+            `}
+          </div>
+        ` : isLabDoping ? `
+          <div class="pokemon-traffic-form">
+            ${Number(turnEvent.doping_year || data.current_year || 2) <= 2 ? `
+              ${pokemonList.length ? `
+                <label for="lab-doping-pokemon">Elige el Pokémon que recibirá +100 EVs de límite:</label>
+                <select id="lab-doping-pokemon">
+                  ${pokemonList.map((poke, idx) => `<option value="${idx}">${escapeHtml(poke.name || `Pokémon ${idx + 1}`)}</option>`).join("")}
+                </select>
+                <div style="display:flex;gap:0.75rem;margin-top:0.75rem;flex-wrap:wrap;">
+                  <button id="btn-lab-doping-accept" class="btn btn-primary btn-large" ${playerMoney >= 90000 ? "" : "disabled"}>💉 Pagar $90K (+100 EVs)</button>
+                  <button id="btn-lab-doping-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
+                </div>
+                ${playerMoney < 90000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
+              ` : `
+                <p>No tienes Pokémon disponibles.</p>
+                <button id="btn-lab-doping-decline" class="btn btn-secondary btn-large">Continuar</button>
+              `}
+            ` : `
+              <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                <button id="btn-lab-doping-accept" class="btn btn-primary btn-large" ${playerMoney >= 90000 ? "" : "disabled"}>💉 Pagar $90K (Choice / Life Orb)</button>
+                <button id="btn-lab-doping-decline" class="btn btn-secondary btn-large">Rechazar oferta</button>
+              </div>
+              ${playerMoney < 90000 ? '<p>No tienes suficiente dinero para aceptar.</p>' : ""}
+            `}
           </div>
         ` : turnEvent.is_order_exclusive ? `
           ${renderOrderExclusiveEventControls(data, sessionClient)}
@@ -1702,10 +1761,14 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                 <div class="poke-item-line">
                   <span class="badge badge-item"><strong>Ítem:</strong> ${itemHtml}
                     ${itemName !== 'Sin ítem' && itemName !== 'Sin item'
-                      ? `<button type="button" class="btn-remove-item" data-poke-idx="${pokeIdx}" aria-label="Quitar ${escapeHtml(getItemTextEs(itemName).es)}" title="Quitar objeto">✕</button>`
+                      ? (poke.item_locked
+                          ? `<span title="Objeto pegado por Objetos Pegajosos" style="margin-left:0.3rem;">🧲</span>`
+                          : (myData.sticky_items_choice_lock
+                              ? `<span title="No puedes desequipar mientras Objetos Pegajosos esté disponible" style="margin-left:0.3rem;">🔒</span>`
+                              : `<button type="button" class="btn-remove-item" data-poke-idx="${pokeIdx}" aria-label="Quitar ${escapeHtml(getItemTextEs(itemName).es)}" title="Quitar objeto">✕</button>`))
                       : ''}
                   </span>
-                  ${bagEntries.length ? `
+                  ${bagEntries.length && !(poke.item_locked && itemName !== 'Sin ítem' && itemName !== 'Sin item') && !(myData.sticky_items_choice_lock && itemName !== 'Sin ítem' && itemName !== 'Sin item') ? `
                     <div class="item-equip-box">
                       <select class="poke-item-select" data-poke-idx="${pokeIdx}">
                         <option value="">-- Cambiar item --</option>
@@ -2484,6 +2547,15 @@ export function renderFarmingView(data, sessionClient, isHost) {
       </div>
 
       ${perezaBannerHtml}
+
+      ${(Number(farming.my_event_bonus || 0) !== 0 || farming.my_risky_expedition || (farming.my_closed_zones || []).length > 0) ? `
+        <div class="farming-pereza-banner" style="margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+          ${Number(farming.my_event_bonus || 0) > 0 ? `<span class="badge badge-success">🧭 Brújula: +${farming.my_event_bonus}% éxito</span>` : ""}
+          ${Number(farming.my_event_bonus || 0) < 0 ? `<span class="badge badge-danger">🌧️ Clima Hostil: ${farming.my_event_bonus}% éxito</span>` : ""}
+          ${farming.my_risky_expedition ? `<span class="badge badge-warning">⛏️ Expedición Arriesgada: Prob /2 · Premio x2</span>` : ""}
+          ${(farming.my_closed_zones || []).length > 0 ? `<span class="badge badge-danger">🚫 Clausurada: ${(farming.my_closed_zones || []).map((zk) => escapeHtml(FARMING_ZONES_CONFIG[zk]?.name || zk)).join(", ")}</span>` : ""}
+        </div>
+      ` : ""}
 
       <div class="farming-layout">
         <!-- Bandeja de Pokémon del jugador -->

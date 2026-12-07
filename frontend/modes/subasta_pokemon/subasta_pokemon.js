@@ -1085,7 +1085,6 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     const resolveEventButtons = [
       "btn-coinflip-decline",
       "btn-master-disk-decline",
-      "btn-gholdengo-decline",
     ];
     resolveEventButtons.forEach((buttonId) => {
       const button = document.getElementById(buttonId);
@@ -1100,9 +1099,10 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     const btnCoinflip = document.getElementById("btn-coinflip-accept");
     if (btnCoinflip) {
       btnCoinflip.addEventListener("click", () => {
+        const maxBet = Number(state.current_turn_event?.max_bet || 100000);
         const amountInThousands = Number(document.getElementById("coinflip-amount")?.value);
         const amount = Math.round(amountInThousands * 1000);
-        if (!Number.isInteger(amount) || amount < 1 || amount > 100000) return;
+        if (!Number.isInteger(amount) || amount < 1 || amount > maxBet) return;
         btnCoinflip.disabled = true;
         document.getElementById("btn-coinflip-decline").disabled = true;
         sessionClient.send({ action: "subasta_event_coinflip", amount });
@@ -1118,64 +1118,101 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       });
     }
 
-    const gholdengoTargetOne = document.getElementById("gholdengo-target-one");
-    const gholdengoTargetTwo = document.getElementById("gholdengo-target-two");
-    if (gholdengoTargetOne && gholdengoTargetTwo) {
-      const updateGholdengoTargets = () => {
-        Array.from(gholdengoTargetTwo.options).forEach((option) => {
-          option.disabled = option.value === gholdengoTargetOne.value;
-        });
-        if (gholdengoTargetTwo.value === gholdengoTargetOne.value) {
-          gholdengoTargetTwo.value = Array.from(gholdengoTargetTwo.options)
-            .find((option) => !option.disabled)?.value || "";
-        }
-      };
-      gholdengoTargetOne.addEventListener("change", updateGholdengoTargets);
-      updateGholdengoTargets();
-    }
-
-    const btnGholdengo = document.getElementById("btn-gholdengo-accept");
-    if (btnGholdengo) {
-      btnGholdengo.addEventListener("click", () => {
-        const targetOne = gholdengoTargetOne?.value;
-        const targetTwo = gholdengoTargetTwo?.value;
-        if (!targetOne || !targetTwo || targetOne === targetTwo) return;
-        btnGholdengo.disabled = true;
-        document.getElementById("btn-gholdengo-decline").disabled = true;
-        sessionClient.send({
-          action: "subasta_event_gholdengo",
-          targets: [targetOne, targetTwo],
-        });
-      });
-    }
-
     const pokeradarTypeOne = document.getElementById("pokeradar-type-one");
-    const pokeradarTypeTwo = document.getElementById("pokeradar-type-two");
-    if (pokeradarTypeOne && pokeradarTypeTwo) {
-      const updatePokeradarTypes = () => {
-        Array.from(pokeradarTypeTwo.options).forEach((option) => {
-          option.disabled = option.value === pokeradarTypeOne.value;
-        });
-        if (pokeradarTypeTwo.value === pokeradarTypeOne.value) {
-          pokeradarTypeTwo.value = Array.from(pokeradarTypeTwo.options)
-            .find((option) => !option.disabled)?.value || "";
-        }
-      };
-      pokeradarTypeOne.addEventListener("change", updatePokeradarTypes);
-      updatePokeradarTypes();
-    }
-
     const btnPokeradar = document.getElementById("btn-pokeradar-accept");
     if (btnPokeradar) {
       btnPokeradar.addEventListener("click", () => {
         const typeOne = pokeradarTypeOne?.value;
-        const typeTwo = pokeradarTypeTwo?.value;
-        if (!typeOne || !typeTwo || typeOne === typeTwo) return;
+        if (!typeOne) return;
         btnPokeradar.disabled = true;
         sessionClient.send({
           action: "subasta_event_pokeradar",
-          types: [typeOne, typeTwo],
+          types: [typeOne],
         });
+      });
+    }
+
+    const btnChampionOmni = document.getElementById("btn-champion-relic-omni");
+    if (btnChampionOmni) {
+      btnChampionOmni.addEventListener("click", () => {
+        btnChampionOmni.disabled = true;
+        sessionClient.send({ action: "subasta_event_champion_relic", choice: "omnipiedra" });
+      });
+    }
+    const btnChampionMint = document.getElementById("btn-champion-relic-mint");
+    if (btnChampionMint) {
+      btnChampionMint.addEventListener("click", () => {
+        const mintItem = document.getElementById("champion-relic-mint")?.value;
+        if (!mintItem) return;
+        btnChampionMint.disabled = true;
+        sessionClient.send({ action: "subasta_event_champion_relic", choice: "mint", mint_item: mintItem });
+      });
+    }
+
+    const btnBlackMarketAccept = document.getElementById("btn-black-market-accept");
+    if (btnBlackMarketAccept) {
+      btnBlackMarketAccept.addEventListener("click", () => {
+        btnBlackMarketAccept.disabled = true;
+        sessionClient.send({ action: "subasta_event_black_market", accept: true });
+      });
+    }
+    const btnBlackMarketDecline = document.getElementById("btn-black-market-decline");
+    if (btnBlackMarketDecline) {
+      btnBlackMarketDecline.addEventListener("click", () => {
+        btnBlackMarketDecline.disabled = true;
+        sessionClient.send({ action: "subasta_event_black_market", accept: false });
+      });
+    }
+
+    const btnRiskyAccept = document.getElementById("btn-risky-expedition-accept");
+    if (btnRiskyAccept) {
+      btnRiskyAccept.addEventListener("click", () => {
+        btnRiskyAccept.disabled = true;
+        sessionClient.send({ action: "subasta_event_risky_expedition", accept: true });
+      });
+    }
+    const btnRiskyDecline = document.getElementById("btn-risky-expedition-decline");
+    if (btnRiskyDecline) {
+      btnRiskyDecline.addEventListener("click", () => {
+        btnRiskyDecline.disabled = true;
+        sessionClient.send({ action: "subasta_event_risky_expedition", accept: false });
+      });
+    }
+
+    const btnSupplyAccept = document.getElementById("btn-supply-liquidation-accept");
+    if (btnSupplyAccept) {
+      btnSupplyAccept.addEventListener("click", () => {
+        const itemName = document.getElementById("supply-liquidation-item")?.value;
+        if (!itemName) return;
+        btnSupplyAccept.disabled = true;
+        sessionClient.send({ action: "subasta_event_supply_liquidation", accept: true, item_name: itemName });
+      });
+    }
+    const btnSupplyDecline = document.getElementById("btn-supply-liquidation-decline");
+    if (btnSupplyDecline) {
+      btnSupplyDecline.addEventListener("click", () => {
+        btnSupplyDecline.disabled = true;
+        sessionClient.send({ action: "subasta_event_supply_liquidation", accept: false });
+      });
+    }
+
+    const btnLabDopingAccept = document.getElementById("btn-lab-doping-accept");
+    if (btnLabDopingAccept) {
+      btnLabDopingAccept.addEventListener("click", () => {
+        const pokeSelect = document.getElementById("lab-doping-pokemon");
+        const payload = { action: "subasta_event_lab_doping", accept: true };
+        if (pokeSelect && pokeSelect.value !== "") {
+          payload.poke_index = parseInt(pokeSelect.value, 10);
+        }
+        btnLabDopingAccept.disabled = true;
+        sessionClient.send(payload);
+      });
+    }
+    const btnLabDopingDecline = document.getElementById("btn-lab-doping-decline");
+    if (btnLabDopingDecline) {
+      btnLabDopingDecline.addEventListener("click", () => {
+        btnLabDopingDecline.disabled = true;
+        sessionClient.send({ action: "subasta_event_lab_doping", accept: false });
       });
     }
 

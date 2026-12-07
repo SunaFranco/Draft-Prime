@@ -183,7 +183,9 @@ def lock_player_pvp_team(
 
 def _build_adapted_team(player_data: Dict[str, Any], indices: List[int], year: int) -> List[Dict[str, Any]]:
     target_level = get_level_cap_for_year(year)
-    ev_cap = get_ev_cap_for_year(year)
+    base_ev_cap = get_ev_cap_for_year(year)
+    bonus_by_year = player_data.get("ev_cap_bonus_by_year") or {}
+    year_delta = int(bonus_by_year.get(str(int(year)), bonus_by_year.get(int(year), 0)) or 0)
     owned = player_data.get("pokemon", [])
     team_dicts: List[Dict[str, Any]] = []
     used_ids = set()
@@ -192,7 +194,13 @@ def _build_adapted_team(player_data: Dict[str, Any], indices: List[int], year: i
         if not 0 <= poke_idx < len(owned):
             continue
         raw_poke = copy.deepcopy(owned[poke_idx])
-        ps = adapt_draft_pokemon(raw_poke, override_level=target_level, max_ev_total=ev_cap)
+        poke_delta = (
+            int(raw_poke.get("ev_cap_bonus") or 0)
+            if int(raw_poke.get("ev_cap_bonus_year") or 0) == int(year)
+            else 0
+        )
+        poke_ev_cap = max(0, min(510, base_ev_cap + year_delta + poke_delta))
+        ps = adapt_draft_pokemon(raw_poke, override_level=target_level, max_ev_total=poke_ev_cap)
         ps.slot_index = slot_idx
         ps.revealed = False
 
