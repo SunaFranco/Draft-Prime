@@ -7024,14 +7024,14 @@ button:hover,
 
 /* 1. Barras de Stats Base (llenado escalonado) */
 .auction-stat-fill.subasta-stat-animate {
-  width: 0% !important;
-  animation: subastaStatFill 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: calc(var(--stat-index, 0) * 38ms + 40ms);
+  transform-origin: left center;
+  animation: subastaStatFill 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stat-index, 0) * 40ms + 40ms);
 }
 
 @keyframes subastaStatFill {
-  from { width: 0%; }
-  to { width: var(--stat-pct, 0%); }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 /* 2. Revelación de Pokémon (Silueta -> Sprite + barrido diagonal) */
