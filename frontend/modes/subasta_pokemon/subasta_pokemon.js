@@ -271,19 +271,38 @@ async function playCoinflipAnimation(event, onAccept) {
   overlay.className = "event-roulette-overlay coinflip-overlay";
   overlay.innerHTML = `
     <div class="event-roulette-modal coinflip-modal">
-      <div class="event-roulette-kicker">🪙 COINFLIP</div>
+      <div class="event-roulette-kicker">COINFLIP</div>
       <h2>¡La moneda está en el aire!</h2>
-      <div class="coinflip-coin" aria-live="polite">🪙</div>
+      <div class="subasta-coin-scene" aria-live="polite">
+        <div class="subasta-coin-3d">
+          <div class="subasta-coin-face subasta-coin-face--front">
+            <strong>CARA</strong>
+            <span>×2</span>
+          </div>
+          <div class="subasta-coin-face subasta-coin-face--back">
+            <strong>CRUZ</strong>
+            <span>0</span>
+          </div>
+        </div>
+      </div>
       <p class="event-roulette-status">Apostaste $${amount}</p>
     </div>
   `;
   document.body.appendChild(overlay);
-  await wait(1900);
+
+  const coinEl = overlay.querySelector(".subasta-coin-3d");
+  // Forzar reflow y girar en 3D hasta CARA (múltiplo par de 360) si ganó, o CRUZ (+180) si perdió
+  if (coinEl) {
+    coinEl.getBoundingClientRect();
+    const finalDeg = won ? 1440 : 1620;
+    coinEl.style.transform = `rotateY(${finalDeg}deg)`;
+  }
+
+  await wait(1400);
 
   const modal = overlay.querySelector(".coinflip-modal");
   modal.classList.add(won ? "coinflip-modal--won" : "coinflip-modal--lost");
   modal.querySelector("h2").textContent = won ? "¡Ganaste!" : "No hubo suerte";
-  modal.querySelector(".coinflip-coin").textContent = won ? "🎉" : "💸";
   modal.querySelector(".event-roulette-status").textContent = won
     ? `Ganaste $${amount}`
     : `Perdiste $${amount}`;
@@ -315,6 +334,16 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     this._pokemonMoveUiStates = {};
     this._lastFusionResult = null;
     this._lastFusionFailureMessage = null;
+    this._animTracker = {
+      lotKey: null,
+      revealedLotKey: null,
+      statsLotKey: null,
+      soldLotKey: null,
+      bidAmount: null,
+      bidder: null,
+      hints: {},
+      playerMoney: null,
+    };
   }
 
   renderConfigFields(containerEl, data, isHost) {
@@ -455,14 +484,24 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     const resultMessage = document.getElementById("fusion-result-message");
     if (!resultSlot || !resultArt || !resultName || !pokemon) return;
 
-    resultSlot.classList.remove("has-failed");
-    resultSlot.classList.add("has-pokemon");
+    const diagram = resultSlot.closest(".fusion-diagram");
+    if (diagram) {
+      diagram.classList.remove("is-fusing");
+      void diagram.offsetWidth;
+      diagram.classList.add("is-fusing");
+      window.setTimeout(() => diagram.classList.remove("is-fusing"), 520);
+    }
+
+    resultSlot.classList.remove("has-failed", "is-fusion-burst");
+    void resultSlot.offsetWidth;
+    resultSlot.classList.add("has-pokemon", "is-fusion-burst");
     resultArt.innerHTML = buildPokemonSpriteMarkup(pokemon);
     resultName.textContent = pokemon.name || "Pokémon fusionado";
     if (resultMessage) {
       resultMessage.textContent = message || "Resultado de la fusión.";
       resultMessage.style.color = "";
     }
+    window.setTimeout(() => resultSlot.classList.remove("is-fusion-burst"), 620);
   }
 
   renderFusionFailure(message = "algo fallo y los dos pokemon fallecieron") {
@@ -527,10 +566,80 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     const stage = state.stage || 2;
     const isTeamLocked = false;
 
+    const currentMoney = Number(state.my_data?.money);
+    let moneyDelta = 0;
+    if (Number.isFinite(currentMoney)) {
+      if (!sessionChanged && this._animTracker.playerMoney !== null && currentMoney !== this._animTracker.playerMoney) {
+        moneyDelta = currentMoney - this._animTracker.playerMoney;
+      }
+      this._animTracker.playerMoney = currentMoney;
+    }
+
     let html = "";
     if ([2, 6, 10].includes(stage)) {
-      // Subastas (Año 1, 2, 3)
-      html = renderAuctionView(state, sessionClient, isHost);
+      // Subastas (Año 1, 2, 3) — calcular flags de animación por diff de estado
+      const auction = state.current_auction || {};
+      const poke = auction.pokemon || {};
+      const lotKey = `${state.current_year ?? 0}:${stage}:${state.current_pool_phase_index ?? 0}:${state.current_phase_rounds_completed ?? 0}:${auction.base_price ?? 0}`;
+      const isNewLot = sessionChanged || this._animTracker.lotKey !== lotKey;
+      if (isNewLot) {
+        this._animTracker.lotKey = lotKey;
+        this._animTracker.bidAmount = Number(auction.current_bid || 0);
+        this._animTracker.bidder = auction.high_bidder || null;
+        this._animTracker.hints = {};
+      }
+
+      const revealPrice = Number(auction.reveal_price || 0);
+      const isWinnerPendingSecret = Boolean(auction.awaiting_secret_choice && auction.winner === sessionClient.currentUsername);
+      const canWinnerPreview = Boolean(isWinnerPendingSecret && poke.name && poke.image_url);
+      const isRevealed = Boolean(
+        auction.early_reveal === true ||
+        auction.pokemon_revealed === true ||
+        (revealPrice > 0 && (Number(auction.current_bid) || 0) >= revealPrice) ||
+        (!auction.awaiting_secret_choice && auction.finished && poke.name && poke.image_url) ||
+        canWinnerPreview
+      );
+
+      const revealKey = isRevealed ? `${lotKey}:${poke.name || "revealed"}` : null;
+      const animateReveal = Boolean(revealKey && this._animTracker.revealedLotKey !== revealKey);
+      if (revealKey) this._animTracker.revealedLotKey = revealKey;
+
+      const hasStats = Boolean(isRevealed && poke && typeof poke.stats === "object" && Object.values(poke.stats).some((v) => Number(v) > 0));
+      const statsKey = hasStats ? `${lotKey}:${poke.name || "stats"}` : null;
+      const animateStats = Boolean(statsKey && this._animTracker.statsLotKey !== statsKey);
+      if (statsKey) this._animTracker.statsLotKey = statsKey;
+
+      const currentBid = Number(auction.current_bid || 0);
+      const currentBidder = auction.high_bidder || null;
+      const animateBid = !isNewLot && currentBid > (this._animTracker.bidAmount ?? 0);
+      const animateBidder = !isNewLot && Boolean(currentBidder) && currentBidder !== this._animTracker.bidder;
+      this._animTracker.bidAmount = currentBid;
+      this._animTracker.bidder = currentBidder;
+
+      const soldKey = auction.finished ? `${lotKey}:sold` : null;
+      const animateSold = Boolean(soldKey && this._animTracker.soldLotKey !== soldKey);
+      if (soldKey) this._animTracker.soldLotKey = soldKey;
+
+      const hintsObj = auction.hints || {};
+      const unlockedHints = new Set();
+      ["primary_type", "secondary_type", "ability", "nature"].forEach((key) => {
+        const val = hintsObj[key];
+        const isUnlocked = Boolean(val && !String(val).includes("🔒"));
+        if (!isNewLot && isUnlocked && !this._animTracker.hints[key]) {
+          unlockedHints.add(key);
+        }
+        this._animTracker.hints[key] = isUnlocked;
+      });
+
+      html = renderAuctionView(state, sessionClient, isHost, {
+        animateStats,
+        animateReveal,
+        animateBid,
+        animateBidder,
+        animateSold,
+        unlockedHints,
+        moneyDelta,
+      });
     } else if ([3, 7, 11].includes(stage)) {
       // Eventos de Turno (Año 1, 2, 3)
       html = renderTurnEventsView(state, sessionClient, isHost);
@@ -547,13 +656,16 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
 
     const auctionStages = [2, 6, 10];
     const playerMoney = Number(state.my_data?.money);
+    const nonAuctionMoneyDeltaHtml = moneyDelta !== 0
+      ? `<span class="subasta-money-delta ${moneyDelta > 0 ? "subasta-money-delta--gain" : "subasta-money-delta--loss"}">${moneyDelta > 0 ? "+" : "-"}$${formatMoneyCompact(Math.abs(moneyDelta))}</span>`
+      : "";
     const balanceHtml = !auctionStages.includes(Number(stage))
       && state.my_data?.money !== null
       && state.my_data?.money !== undefined
       && Number.isFinite(playerMoney)
       ? `
         <div class="subasta-header subasta-player-balance">
-          <span class="badge badge-success">💰 Mi Saldo: $${formatMoneyCompact(playerMoney)}</span>
+          <span class="badge badge-success subasta-balance-badge">💰 Mi Saldo: $${formatMoneyCompact(playerMoney)}${nonAuctionMoneyDeltaHtml}</span>
         </div>
       `
       : "";
@@ -801,7 +913,12 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     const confirmTradeButton = document.getElementById("btn-confirm-trade");
     if (confirmTradeButton) {
       confirmTradeButton.addEventListener("click", () => {
-        sessionClient.send({ action: "subasta_trade_confirm" });
+        confirmTradeButton.disabled = true;
+        const tradeCard = confirmTradeButton.closest(".trade-banner, .card");
+        if (tradeCard) tradeCard.classList.add("subasta-trade-swapping");
+        window.setTimeout(() => {
+          sessionClient.send({ action: "subasta_trade_confirm" });
+        }, 240);
       });
     }
 

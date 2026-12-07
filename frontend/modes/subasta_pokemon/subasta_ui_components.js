@@ -610,7 +610,7 @@ export function readConfigForm(containerEl) {
   };
 }
 
-export function renderAuctionView(data, sessionClient, isHost) {
+export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
   const auction = data.current_auction || {};
   const myData = data.my_data || { money: 0 };
   const hints = auction.hints || {};
@@ -716,14 +716,15 @@ export function renderAuctionView(data, sessionClient, isHost) {
           <span class="auction-bst-total">BST ${bstTotal}</span>
         </div>
         <div class="auction-stats-rows">
-          ${statEntries.map((s) => {
+          ${statEntries.map((s, idx) => {
             const pct = Math.min(100, Math.round((s.val / 180) * 100));
+            const animClass = animFlags.animateStats ? " subasta-stat-animate" : "";
             return `
               <div class="auction-stat-row">
                 <span class="auction-stat-label">${s.label}</span>
                 <span class="auction-stat-val">${s.val}</span>
                 <div class="auction-stat-track">
-                  <div class="auction-stat-fill" style="width:${pct}%; background:${getStatBarColor(s.val)};"></div>
+                  <div class="auction-stat-fill${animClass}" style="width:${pct}%; --stat-pct:${pct}%; --stat-index:${idx}; background:${getStatBarColor(s.val)};"></div>
                 </div>
               </div>
             `;
@@ -740,18 +741,29 @@ export function renderAuctionView(data, sessionClient, isHost) {
       </div>
     `;
 
+  const unlockedHints = animFlags.unlockedHints instanceof Set ? animFlags.unlockedHints : new Set();
+  const moneyDelta = Number(animFlags.moneyDelta || 0);
+  const moneyDeltaHtml = moneyDelta !== 0
+    ? `<span class="subasta-money-delta ${moneyDelta > 0 ? "subasta-money-delta--gain" : "subasta-money-delta--loss"}">${moneyDelta > 0 ? "+" : "-"}$${formatMoneyCompact(Math.abs(moneyDelta))}</span>`
+    : "";
+  const isBuyoutWin = Boolean(isAuctionFinished && auction.buyout_triggered);
+  const soldStampHtml = isAuctionFinished
+    ? `<div class="subasta-sold-stamp ${isBuyoutWin ? "subasta-sold-stamp--buyout" : ""} ${animFlags.animateSold ? "is-stamping" : ""}">${isBuyoutWin ? "BUYOUT" : "VENDIDO"}</div>`
+    : "";
+
   let html = `
     <div class="subasta-header">
       <span class="badge badge-primary">${data.stage_name}</span>
       <span class="badge badge-gold">${tierDisplayName} · F${currentPhaseIdx}/${totalPhases} · R${Math.min(completedRounds + 1, totalRounds)}/${totalRounds} · ${myWon} míos</span>
-      <span class="badge badge-success">Saldo $${formatMoneyCompact(myData.money || 0)}</span>
+      <span class="badge badge-success subasta-balance-badge">Saldo $${formatMoneyCompact(myData.money || 0)}${moneyDeltaHtml}</span>
     </div>
 
     <div class="auction-grid">
       <!-- Tarjeta del Pokémon Subastado -->
       <div class="card auction-poke-card">
+        ${soldStampHtml}
         <h3 class="auction-pokemon-title ${canWinnerPreviewPokemon ? 'auction-pokemon-title--winner' : ''}">${isPokemonRevealed || canWinnerPreviewPokemon ? `${poke.is_shiny ? '✨ ' : ''}${poke.name}${poke.is_shiny ? ' ✨' : ''}` : "Pokémon Incógnito"}</h3>
-        <div class="poke-image-wrapper ${isPokemonRevealed || canWinnerPreviewPokemon ? 'poke-image-wrapper--revealed' : ''}">
+        <div class="poke-image-wrapper ${isPokemonRevealed || canWinnerPreviewPokemon ? 'poke-image-wrapper--revealed' : ''} ${(isPokemonRevealed || canWinnerPreviewPokemon) && animFlags.animateReveal ? 'subasta-poke-reveal' : ''}">
           ${isPokemonRevealed || canWinnerPreviewPokemon
             ? `<img src="${poke.image_url}" alt="${poke.name}" class="poke-thumb poke-thumb--revealed" />`
             : `<div class="poke-unknown-avatar">❓</div>`}
@@ -772,10 +784,10 @@ export function renderAuctionView(data, sessionClient, isHost) {
 
         <div class="hints-box hints-box--compact">
           <ul>
-            <li><span>Tipo 1</span><strong>${hintPrimaryType}</strong></li>
-            <li><span>Tipo 2</span><strong>${hintSecondaryType}</strong></li>
-            <li><span>Habilidad</span><strong>${hintAbility}</strong></li>
-            <li><span>Naturaleza</span><strong>${hintNature}</strong></li>
+            <li class="${unlockedHints.has("primary_type") ? "subasta-hint-unlock" : ""}"><span>Tipo 1</span><strong>${hintPrimaryType}</strong></li>
+            <li class="${unlockedHints.has("secondary_type") ? "subasta-hint-unlock" : ""}"><span>Tipo 2</span><strong>${hintSecondaryType}</strong></li>
+            <li class="${unlockedHints.has("ability") ? "subasta-hint-unlock" : ""}"><span>Habilidad</span><strong>${hintAbility}</strong></li>
+            <li class="${unlockedHints.has("nature") ? "subasta-hint-unlock" : ""}"><span>Naturaleza</span><strong>${hintNature}</strong></li>
           </ul>
         </div>
 
@@ -783,10 +795,10 @@ export function renderAuctionView(data, sessionClient, isHost) {
       </div>
 
       <!-- Panel de Puja y Estado -->
-      <div class="card auction-controls-card">
+      <div class="card auction-controls-card ${animFlags.animateBid ? "subasta-bid-flash" : ""}">
         <h3>Estado de la Puja</h3>
-        <p class="current-bid-display ${auction.high_bidder === sessionClient.currentUsername ? 'current-bid-display--win' : 'current-bid-display--lose'}">Puja Actual: <span>$${formatMoneyCompact(auction.current_bid || 0)}</span></p>
-        <p class="high-bidder-display">Mayor Pujador: <strong class="${auction.high_bidder === sessionClient.currentUsername ? 'high-bidder-display--win' : 'high-bidder-display--lose'}">${auction.high_bidder || "Ninguno"}</strong></p>
+        <p class="current-bid-display ${auction.high_bidder === sessionClient.currentUsername ? 'current-bid-display--win' : 'current-bid-display--lose'} ${animFlags.animateBid ? "subasta-bid-tick" : ""}">Puja Actual: <span>$${formatMoneyCompact(auction.current_bid || 0)}</span></p>
+        <p class="high-bidder-display">Mayor Pujador: <strong class="${auction.high_bidder === sessionClient.currentUsername ? 'high-bidder-display--win' : 'high-bidder-display--lose'} ${animFlags.animateBidder ? "subasta-bidder-slide" : ""}">${auction.high_bidder || "Ninguno"}</strong></p>
         ${auction.pokeradar_blocked ? `
           <p class="text-warning">📡 Pokeradar: bloqueado${pokeradarTypesReminder}</p>
         ` : pokeradarDiscount ? `

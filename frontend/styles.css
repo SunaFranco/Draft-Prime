@@ -7017,3 +7017,344 @@ button:hover,
     transition: none !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   SUBASTA POKÉMON — ANIMACIONES SUTILES SWISS GRID
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* 1. Barras de Stats Base (llenado escalonado) */
+.auction-stat-fill.subasta-stat-animate {
+  width: 0% !important;
+  animation: subastaStatFill 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--stat-index, 0) * 38ms + 40ms);
+}
+
+@keyframes subastaStatFill {
+  from { width: 0%; }
+  to { width: var(--stat-pct, 0%); }
+}
+
+/* 2. Revelación de Pokémon (Silueta -> Sprite + barrido diagonal) */
+.poke-image-wrapper--revealed.subasta-poke-reveal {
+  position: relative;
+  overflow: hidden;
+}
+
+.poke-image-wrapper--revealed.subasta-poke-reveal .poke-thumb--revealed {
+  animation: subastaSpriteReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.poke-image-wrapper--revealed.subasta-poke-reveal::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 62%
+  );
+  transform: translateX(-115%);
+  animation: subastaRevealSweep 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+  pointer-events: none;
+}
+
+@keyframes subastaSpriteReveal {
+  0% {
+    filter: brightness(0) contrast(1.4);
+    transform: scale(0.92);
+  }
+  42% {
+    filter: brightness(0) contrast(1.4);
+    transform: scale(0.95);
+  }
+  100% {
+    filter: brightness(1) contrast(1);
+    transform: scale(1);
+  }
+}
+
+@keyframes subastaRevealSweep {
+  0% {
+    transform: translateX(-115%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+
+/* 3. Pulso de Puja & Delta de Dinero */
+.current-bid-display.subasta-bid-tick span {
+  display: inline-block;
+  animation: subastaBidTick 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auction-controls-card.subasta-bid-flash {
+  animation: subastaBidBorderFlash 0.45s ease-out;
+}
+
+.high-bidder-display strong.subasta-bidder-slide {
+  display: inline-block;
+  animation: subastaBidderSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes subastaBidTick {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.09); color: var(--accent-gold); }
+  100% { transform: scale(1); }
+}
+
+@keyframes subastaBidBorderFlash {
+  0% { border-color: var(--accent-gold) !important; }
+  100% { border-color: var(--border-dim) !important; }
+}
+
+@keyframes subastaBidderSlide {
+  0% { opacity: 0; transform: translateX(-10px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+.subasta-balance-badge {
+  position: relative;
+  overflow: visible;
+}
+
+.subasta-money-delta {
+  position: absolute;
+  right: 0.4rem;
+  top: -0.25rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none;
+  z-index: 10;
+  animation: subastaMoneyDeltaFloat 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.subasta-money-delta--gain {
+  color: #22c55e;
+}
+
+.subasta-money-delta--loss {
+  color: #ef4444;
+}
+
+@keyframes subastaMoneyDeltaFloat {
+  0% { opacity: 0; transform: translateY(6px); }
+  22% { opacity: 1; transform: translateY(-2px); }
+  100% { opacity: 0; transform: translateY(-22px); }
+}
+
+/* 4. Sello minimalista VENDIDO / BUYOUT */
+.auction-poke-card {
+  position: relative;
+}
+
+.subasta-sold-stamp {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 0.22rem 0.65rem;
+  border: 2px solid #22c55e;
+  background: var(--bg-deep);
+  color: #22c55e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.subasta-sold-stamp--buyout {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.subasta-sold-stamp.is-stamping {
+  animation: subastaSoldSnap 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes subastaSoldSnap {
+  0% { opacity: 0; transform: scale(1.6) rotate(-11deg); }
+  70% { opacity: 1; transform: scale(0.95) rotate(-5deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-6deg); }
+}
+
+/* 5. Desbloqueo de Pistas 2x2 */
+.hints-box.hints-box--compact li.subasta-hint-unlock {
+  animation: subastaHintCellFlash 0.55s ease-out;
+}
+
+.hints-box.hints-box--compact li.subasta-hint-unlock > strong {
+  animation: subastaHintTextIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes subastaHintCellFlash {
+  0% { background: rgba(234, 179, 8, 0.2); }
+  100% { background: transparent; }
+}
+
+@keyframes subastaHintTextIn {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* 6. Fusión ADN */
+.fusion-diagram.is-fusing .fusion-input-slot[data-fusion-slot="one"] {
+  animation: subastaDnaConvergeLeft 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fusion-diagram.is-fusing .fusion-input-slot[data-fusion-slot="two"] {
+  animation: subastaDnaConvergeRight 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fusion-result-slot {
+  position: relative;
+  overflow: visible;
+}
+
+.fusion-result-slot.is-fusion-burst::after {
+  content: "";
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, rgba(56, 189, 248, 0.55) 45%, transparent 72%);
+  pointer-events: none;
+  animation: subastaDnaBurst 0.5s ease-out forwards;
+}
+
+.fusion-result-slot.is-fusion-burst .fusion-slot-art {
+  animation: subastaFusionPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+@keyframes subastaDnaConvergeLeft {
+  0% { transform: translateX(0) scale(1); opacity: 1; }
+  65% { transform: translateX(34px) scale(0.84); opacity: 0.4; }
+  100% { transform: translateX(0) scale(1); opacity: 1; }
+}
+
+@keyframes subastaDnaConvergeRight {
+  0% { transform: translateX(0) scale(1); opacity: 1; }
+  65% { transform: translateX(-34px) scale(0.84); opacity: 0.4; }
+  100% { transform: translateX(0) scale(1); opacity: 1; }
+}
+
+@keyframes subastaDnaBurst {
+  0% { opacity: 0; transform: scale(0.35); }
+  40% { opacity: 0.95; transform: scale(1.22); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+@keyframes subastaFusionPop {
+  0% { opacity: 0; transform: scale(0.76); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 7. Intercambio / Wonder Trade */
+.wonder-trade-result img {
+  animation: subastaTradeGlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.subasta-trade-swapping {
+  animation: subastaTradePulse 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes subastaTradeGlideIn {
+  0% { opacity: 0; transform: translateX(-28px) scale(0.92); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes subastaTradePulse {
+  0% { opacity: 1; transform: translateX(0); }
+  50% { opacity: 0.35; transform: translateX(20px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+/* 8. Coinflip 3D */
+.subasta-coin-scene {
+  perspective: 800px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 1rem auto;
+}
+
+.subasta-coin-3d {
+  width: 96px;
+  height: 96px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 1.25s cubic-bezier(0.18, 0.85, 0.25, 1);
+}
+
+.subasta-coin-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--bg-deep);
+  border: 2px solid var(--accent-gold);
+}
+
+.subasta-coin-face--front strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.subasta-coin-face--front span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.subasta-coin-face--back {
+  transform: rotateY(180deg);
+  border-color: var(--border-bright);
+}
+
+.subasta-coin-face--back strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.subasta-coin-face--back span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auction-stat-fill.subasta-stat-animate,
+  .poke-image-wrapper--revealed.subasta-poke-reveal .poke-thumb--revealed,
+  .poke-image-wrapper--revealed.subasta-poke-reveal::after,
+  .current-bid-display.subasta-bid-tick span,
+  .auction-controls-card.subasta-bid-flash,
+  .high-bidder-display strong.subasta-bidder-slide,
+  .subasta-money-delta,
+  .subasta-sold-stamp.is-stamping,
+  .hints-box.hints-box--compact li.subasta-hint-unlock,
+  .hints-box.hints-box--compact li.subasta-hint-unlock > strong,
+  .fusion-diagram.is-fusing .fusion-input-slot,
+  .fusion-result-slot.is-fusion-burst::after,
+  .fusion-result-slot.is-fusion-burst .fusion-slot-art,
+  .wonder-trade-result img,
+  .subasta-coin-3d {
+    animation: none !important;
+    transition: none !important;
+  }
+}
