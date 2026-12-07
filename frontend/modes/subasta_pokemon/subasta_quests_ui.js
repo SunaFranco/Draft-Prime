@@ -185,6 +185,11 @@ export function showGlobalQuestCompletionFeedback(completionEvent, currentUserna
 
   logEvent(`✦ ${completionEvent.message || `${completionEvent.winner} completó ${completionEvent.quest_name}.`}`);
 
+  const tiedPlayers = Array.isArray(completionEvent.tied_players) ? completionEvent.tied_players : [];
+  const tieBannerText = tiedPlayers.length > 1
+    ? `Empate entre ${tiedPlayers.join(", ")} — Arceus eligió a ${completionEvent.winner}.`
+    : "";
+
   if (!isWinner) {
     // Notificación sutil para los demás jugadores de la sala
     const toast = document.createElement("div");
@@ -193,6 +198,7 @@ export function showGlobalQuestCompletionFeedback(completionEvent, currentUserna
     toast.innerHTML = `
       <div class="global-quest-toast-kicker">✦ QUEST COMPLETADA</div>
       <p><strong>${escapeHtml(completionEvent.winner)}</strong> completó la misión secreta <strong>${escapeHtml(completionEvent.quest_name)}</strong> y convocó a <strong>${escapeHtml(completionEvent.pokemon?.name || "Arceus")}</strong>.</p>
+      ${tieBannerText ? `<p class="text-muted">${escapeHtml(tieBannerText)}</p>` : ""}
       <button type="button" class="btn btn-small btn-secondary global-quest-toast-close">Entendido</button>
     `;
     document.body.appendChild(toast);
@@ -218,6 +224,7 @@ export function showGlobalQuestCompletionFeedback(completionEvent, currentUserna
         <img src="${escapeHtml(arceusImg)}" alt="Arceus" class="arceus-descent-sprite" />
       </div>
       <p class="arceus-event-desc">
+        ${tieBannerText ? `<strong>${escapeHtml(tieBannerText)}</strong><br/>` : ""}
         <strong>Arceus</strong> descendió del cielo y se unió a tu equipo.
         Los 6 Unown (<strong>${letters.join("·")}</strong>) se transformaron en <strong>6 Tablas de Tipo</strong>:
       </p>

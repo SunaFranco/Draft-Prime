@@ -95,6 +95,30 @@ class TestGlobalQuests(unittest.TestCase):
         self.assertFalse(bob_payload["quests"][0]["completed_by_me"])
         self.assertEqual(len(bob_payload["recent_completions"]), 1)
 
+    def test_llamada_divina_tie_records_tied_players_and_message(self):
+        state = self._make_state()
+        rng = random.Random(7)
+        for user in ("alice", "bob"):
+            for _ in range(6):
+                quests_engine.roll_farming_unown_drop(state, user, rng=rng, drop_chance=1.0)
+
+        evt = quests_engine.try_complete_llamada_divina(
+            subasta_state=state,
+            username="bob",
+            plate_items=subasta_handler.PLATE_ITEMS,
+            add_item_fn=subasta_handler.add_item_to_inventory,
+            fetch_pokemon_fn=lambda name, lvl: {"name": name, "level": lvl, "types": ["Normal"]},
+            level_cap=40,
+            ensure_boxes_fn=subasta_handler.ensure_player_pokemon_boxes,
+            rng=rng,
+            tied_players=["alice", "bob"],
+        )
+        self.assertIsNotNone(evt)
+        self.assertEqual(evt["winner"], "bob")
+        self.assertEqual(evt["tied_players"], ["alice", "bob"])
+        self.assertIn("Empate en Llamada Divina entre alice y bob", evt["message"])
+        self.assertIn("Arceus eligió a bob", evt["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

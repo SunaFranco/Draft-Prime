@@ -105,6 +105,7 @@ def try_complete_llamada_divina(
     level_cap: int,
     ensure_boxes_fn: Optional[Callable[[dict], Any]] = None,
     rng: Optional[Any] = None,
+    tied_players: Optional[List[str]] = None,
 ) -> Optional[dict]:
     """
     Si `username` reunió las 6 letras de ARCEUS y nadie reclamó aún 'Llamada Divina',
@@ -160,11 +161,26 @@ def try_complete_llamada_divina(
     slot["reward_pokemon_name"] = arceus_data.get("name", "Arceus")
     slot["reward_pokemon_image"] = arceus_data.get("image_url", "")
 
+    tied_list = list(dict.fromkeys(tied_players or []))
+    is_tie = len(tied_list) > 1
+    if is_tie:
+        tied_names = " y ".join(tied_list) if len(tied_list) == 2 else ", ".join(tied_list[:-1]) + f" y {tied_list[-1]}"
+        completion_message = (
+            f"¡Empate en Llamada Divina entre {tied_names} — Arceus eligió a {username}! "
+            "Los 6 Unown se transformaron en 6 Tablas de Tipo y Arceus descendió del cielo para unirse a su equipo."
+        )
+    else:
+        completion_message = (
+            f"¡{username} reunió los 6 Unown (A·R·C·E·U·S) y completó Llamada Divina! "
+            "Los 6 Unown se transformaron en 6 Tablas de Tipo y Arceus descendió del cielo para unirse a su equipo."
+        )
+
     event_payload = {
         "event_id": str(uuid.uuid4()),
         "quest_key": quests_data.LLAMADA_DIVINA_KEY,
         "quest_name": quests_data.GLOBAL_QUESTS[quests_data.LLAMADA_DIVINA_KEY]["name"],
         "winner": username,
+        "tied_players": tied_list if is_tie else [],
         "year": current_year,
         "letters": list(quests_data.LLAMADA_DIVINA_LETTERS),
         "pokemon": {
@@ -176,10 +192,7 @@ def try_complete_llamada_divina(
             "level": level_cap,
         },
         "plates": granted_plates,
-        "message": (
-            f"¡{username} reunió los 6 Unown (A·R·C·E·U·S) y completó Llamada Divina! "
-            "Los 6 Unown se transformaron en 6 Tablas de Tipo y Arceus descendió del cielo para unirse a su equipo."
-        ),
+        "message": completion_message,
     }
     gq.setdefault("recent_completions", []).append(event_payload)
     return event_payload

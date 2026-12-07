@@ -344,7 +344,7 @@ button.btn-danger:hover, .btn-danger:hover {
   gap: 1rem;
   position: relative;
   min-height: 90px;
-  box-shadow: 4px 4px 0px #000;
+  box-shadow: none;
 }
 
 .player-slot.occupied {
@@ -354,7 +354,7 @@ button.btn-danger:hover, .btn-danger:hover {
 .player-slot.ready {
   border-color: var(--border-neon);
   background: #082f1b;
-  box-shadow: 4px 4px 0px #00ff66;
+  box-shadow: none;
 }
 
 .player-slot.me {
@@ -634,20 +634,20 @@ button.btn-danger:hover, .btn-danger:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 4px 4px 0px #000;
+  box-shadow: none;
 }
 
 .draft-card-only-img.is-marked,
 .draft-card-only-img.is-marked:hover {
   border-color: #ffd43b !important;
-  box-shadow: 4px 4px 0 #ffd43b !important;
+  box-shadow: none;
 }
 .draft-card-only-img:hover,
 .draft-card-only-img:active {
   transform: none;
   border-color: var(--border-bright);
   background: var(--bg-surface-card);
-  box-shadow: 4px 4px 0 #000;
+  box-shadow: none;
 }
 
 .btn-modal-mark-card {
@@ -735,7 +735,7 @@ button.btn-danger:hover, .btn-danger:hover {
   border: 2px solid var(--border-bright, #22c55e);
   border-radius: 8px;
   padding: 1rem;
-  box-shadow: 4px 4px 0px #000;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -792,7 +792,7 @@ button.btn-danger:hover, .btn-danger:hover {
   border: 2px solid var(--border-bright);
   background: var(--bg-surface);
   color: var(--text-main);
-  box-shadow: 3px 3px 0px #000;
+  box-shadow: none;
 }
 
 .badge-primary {
@@ -899,7 +899,7 @@ button.btn-danger:hover, .btn-danger:hover {
   justify-content: center;
   background: #000;
   border: 3px solid var(--border-neon);
-  box-shadow: 4px 4px 0px #00ff66;
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -931,7 +931,7 @@ button.btn-danger:hover, .btn-danger:hover {
   padding: 1rem;
   margin-top: 1rem;
   text-align: left;
-  box-shadow: 4px 4px 0px #000;
+  box-shadow: none;
 }
 
 .hints-box h4 {
@@ -999,7 +999,7 @@ button.btn-danger:hover, .btn-danger:hover {
   border-radius: 6px;
   padding: 0.85rem 1rem;
   margin-bottom: 0.75rem;
-  box-shadow: 3px 3px 0px rgba(0, 0, 0, 0.6);
+  box-shadow: none;
   text-align: left;
 }
 
@@ -1027,7 +1027,7 @@ button.btn-danger:hover, .btn-danger:hover {
   padding: 1.5rem;
   margin-top: 1rem;
   text-align: center;
-  box-shadow: 5px 5px 0px #00ff66;
+  box-shadow: none;
 }
 
 .trophy-selection-panel {
@@ -1080,7 +1080,7 @@ button.btn-danger:hover, .btn-danger:hover {
   padding: 1rem;
   border: 2.5px solid var(--border-bright);
   margin: 1rem 0;
-  box-shadow: 4px 4px 0px #000;
+  box-shadow: none;
 }
 
 .standings-table {
@@ -1108,7 +1108,7 @@ button.btn-danger:hover, .btn-danger:hover {
   border: 2.5px solid var(--accent-gold);
   padding: 1.25rem;
   margin-top: 1.5rem;
-  box-shadow: 4px 4px 0px #f59e0b;
+  box-shadow: none;
 }
 
 .debt-warning {
@@ -1216,11 +1216,11 @@ button.btn-danger:hover, .btn-danger:hover {
   cursor: pointer;
 }
 
-.pokemon-box-tab:hover, .pokemon-box-tab:active { transform: none; background: #111827; color: var(--text-main); box-shadow: 4px 4px 0 var(--border-bright); }
+.pokemon-box-tab:hover, .pokemon-box-tab:active { transform: none; background: #111827; color: var(--text-main); box-shadow: none; }
 
 .pokemon-box-tab.is-active {
   border-color: var(--border-neon);
-  box-shadow: 3px 3px 0 #10b981;
+  box-shadow: none;
 }
 
 .poke-inventory-item {
@@ -1228,7 +1228,7 @@ button.btn-danger:hover, .btn-danger:hover {
   --pokemon-accent-rgb: 16, 185, 129;
   background: #000;
   border: 2.5px solid var(--pokemon-accent);
-  box-shadow: 4px 4px 0px var(--pokemon-accent);
+  box-shadow: none;
 }
 
 .poke-inventory-item .poke-inventory-chevron,
@@ -1245,7 +1245,7 @@ button.btn-danger:hover, .btn-danger:hover {
 
 .poke-inventory-item .poke-inv-header .badge:not(.badge-green):not(.badge-shiny) {
   border-color: var(--pokemon-accent);
-  box-shadow: 2px 2px 0 rgba(var(--pokemon-accent-rgb), 0.45);
+  box-shadow: none;
 }
 
 .poke-inventory-item .badge-item {
@@ -1292,7 +1292,7 @@ button.btn-danger:hover, .btn-danger:hover {
 }
 
 .poke-inventory-item .btn:not(.pokemon-color-toggle):not(.pokemon-color-option) {
-  box-shadow: 3px 3px 0 var(--pokemon-accent);
+  box-shadow: none;
 }
 
 .poke-inventory-item .btn-secondary:not(.pokemon-color-toggle):not(.pokemon-color-option) {
@@ -1305,7 +1305,7 @@ button.btn-danger:hover, .btn-danger:hover {
 
 .poke-inventory-item .btn:hover:not(.pokemon-color-toggle):not(.pokemon-color-option) {
   background: var(--pokemon-accent);
-  box-shadow: 4px 4px 0 var(--pokemon-accent);
+  box-shadow: none;
 }
 
 .pokemon-level-color-row {
@@ -1328,14 +1328,14 @@ button.btn-danger:hover, .btn-danger:hover {
   padding: 0;
   border: 2px solid #f8fafc;
   background: var(--color-swatch, var(--pokemon-accent));
-  box-shadow: 2px 2px 0 #000;
+  box-shadow: none;
   cursor: pointer;
 }
 
 .pokemon-color-toggle {
   background: var(--pokemon-accent);
   border-color: var(--pokemon-accent);
-  box-shadow: 2px 2px 0 var(--pokemon-accent);
+  box-shadow: none;
 }
 
 .pokemon-color-toggle:hover,
@@ -1345,7 +1345,7 @@ button.btn-danger:hover, .btn-danger:hover {
 
 .pokemon-color-toggle:hover {
   background: var(--pokemon-accent);
-  box-shadow: 2px 2px 0 var(--pokemon-accent);
+  box-shadow: none;
 }
 
 .pokemon-color-option:hover {
@@ -1364,7 +1364,7 @@ button.btn-danger:hover, .btn-danger:hover {
   padding: 0.5rem;
   background: #050805;
   border: 1px solid var(--pokemon-accent);
-  box-shadow: 3px 3px 0 #000;
+  box-shadow: none;
 }
 
 .pokemon-color-option {
@@ -1492,7 +1492,7 @@ button.btn-danger:hover, .btn-danger:hover {
   background: var(--pokemon-accent);
   border-color: var(--pokemon-accent);
   color: #07110c;
-  box-shadow: 2px 2px 0 rgba(var(--pokemon-accent-rgb), 0.45);
+  box-shadow: none;
 }
 
 .moves-selector-box[data-mode="editing"] .move-link:not(.is-selected):hover {
@@ -1522,7 +1522,7 @@ button.btn-danger:hover, .btn-danger:hover {
   font-weight: 700;
   text-align: center;
   overflow-wrap: anywhere;
-  box-shadow: 2px 2px 0 rgba(var(--pokemon-accent-rgb), 0.45);
+  box-shadow: none;
 }
 
 .move-stats-sub {
@@ -1875,7 +1875,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   padding: 1.25rem !important;
   background: var(--bg-surface-card) !important;
   border: 2.5px solid var(--border-bright) !important;
-  box-shadow: 6px 6px 0 var(--border-neon) !important;
+  box-shadow: none;
   z-index: 100000 !important;
   margin: auto !important;
 }
@@ -1884,14 +1884,14 @@ button.fusion-creature-slot:hover:not(:disabled) {
   width: min(540px, 100%) !important;
   padding: 0.85rem !important;
   border-width: 1.5px !important;
-  box-shadow: 3px 3px 0 var(--border-neon) !important;
+  box-shadow: none;
 }
 
 .inventory-modal-overlay .shop-menu {
   width: min(540px, 100%) !important;
   padding: 0.85rem !important;
   border-width: 1.5px !important;
-  box-shadow: 3px 3px 0 var(--border-neon) !important;
+  box-shadow: none;
 }
 
 .backpack-menu-header {
@@ -2367,7 +2367,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
   .card {
     padding: 0.9rem;
-    box-shadow: 3px 3px 0 var(--border-neon);
+    box-shadow: none;
   }
 
   .draft-state {
@@ -2501,7 +2501,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .tm-compat-status {
   font-size: 0.72rem;
   padding: 0.15rem 0.35rem;
-  box-shadow: 2px 2px 0 #000;
+  box-shadow: none;
   white-space: nowrap;
 }
 
@@ -2524,7 +2524,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   text-align: center;
   background: var(--bg-surface-card);
   border: 3px solid var(--border-neon);
-  box-shadow: 8px 8px 0 #00ff66;
+  box-shadow: none;
 }
 
 .coinflip-modal .coinflip-coin {
@@ -2535,12 +2535,12 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .coinflip-modal--won {
   border-color: #22c55e;
-  box-shadow: 8px 8px 0 #22c55e;
+  box-shadow: none;
 }
 
 .coinflip-modal--lost {
   border-color: #ef4444;
-  box-shadow: 8px 8px 0 #ef4444;
+  box-shadow: none;
 }
 
 @keyframes coinflip-spin {
@@ -2572,7 +2572,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
   width: min(520px, 95vw);
   background: var(--bg-surface-card);
   border: 2px solid var(--border-neon);
-  box-shadow: 6px 6px 0 var(--border-neon);
+  box-shadow: none;
   border-radius: 8px;
   padding: 1.25rem;
   color: var(--text-main);
@@ -2817,7 +2817,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 .modal {
   background: var(--bg-surface-card);
   border: 3px solid var(--border-neon);
-  box-shadow: 8px 8px 0px #00ff66;
+  box-shadow: none;
   max-width: 650px;
   width: 100%;
   padding: 2rem;

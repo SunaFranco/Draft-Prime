@@ -536,11 +536,9 @@ def resolve_farming_phase(subasta_state: dict):
     farm_year = int(farming.get("year", subasta_state.get("current_year", 1)))
     level_cap = get_year_level_cap(farm_year)
     quests_engine.ensure_global_quests_state(subasta_state)
+    llamada_divina_candidates: List[str] = []
 
-    player_entries = list(players.items())
-    random.shuffle(player_entries)
-
-    for username, player in player_entries:
+    for username, player in players.items():
         user_assignments = assignments.get(username, {})
         user_pokemon = player.get("pokemon", [])
         user_results = []
@@ -619,19 +617,6 @@ def resolve_farming_phase(subasta_state: dict):
                                     metrics["farming_items_found"] = int(metrics.get("farming_items_found", 0)) + 1
 
                 unown_found = quests_engine.roll_farming_unown_drop(subasta_state, username)
-                quest_completed_key = None
-                if unown_found:
-                    completion_evt = quests_engine.try_complete_llamada_divina(
-                        subasta_state=subasta_state,
-                        username=username,
-                        plate_items=PLATE_ITEMS,
-                        add_item_fn=add_item_to_inventory,
-                        fetch_pokemon_fn=lambda name, lvl: poke_api.fetch_pokemon_data(name, level_cap=lvl),
-                        level_cap=level_cap,
-                        ensure_boxes_fn=ensure_player_pokemon_boxes,
-                    )
-                    if completion_evt:
-                        quest_completed_key = completion_evt["quest_key"]
 
                 user_results.append({
                     "pokemon_index": idx,
@@ -651,7 +636,7 @@ def resolve_farming_phase(subasta_state: dict):
                     "doubled": doubled,
                     "order_notes": order_notes,
                     "unown_found": unown_found,
-                    "quest_completed": quest_completed_key,
+                    "quest_completed": None,
                 })
 
             # Lujuria M3: Trío Apasionado (3 Pokémon a la misma zona y los 3 tienen éxito a la vez)
@@ -701,7 +686,33 @@ def resolve_farming_phase(subasta_state: dict):
                     "order_notes": ["💤 ¡Todo el equipo descansó!"],
                 })
 
+        # Verificar si este jugador alcanzó las 6 letras de Llamada Divina en esta fase
+        gq_slot = subasta_state.get("global_quests", {}).get("quests", {}).get("llamada_divina") or {}
+        if not gq_slot.get("completed_by"):
+            owned_letters = set(gq_slot.get("progress", {}).get(username) or [])
+            if len(owned_letters) >= 6:
+                llamada_divina_candidates.append(username)
+
         results[username] = user_results
+
+    # Resolver Llamada Divina al final para detectar empates reales entre jugadores
+    if llamada_divina_candidates:
+        quest_winner = random.choice(llamada_divina_candidates)
+        completion_evt = quests_engine.try_complete_llamada_divina(
+            subasta_state=subasta_state,
+            username=quest_winner,
+            plate_items=PLATE_ITEMS,
+            add_item_fn=add_item_to_inventory,
+            fetch_pokemon_fn=lambda name, lvl: poke_api.fetch_pokemon_data(name, level_cap=lvl),
+            level_cap=level_cap,
+            ensure_boxes_fn=ensure_player_pokemon_boxes,
+            tied_players=llamada_divina_candidates if len(llamada_divina_candidates) > 1 else None,
+        )
+        if completion_evt:
+            for row in reversed(results.get(quest_winner, [])):
+                if row.get("unown_found"):
+                    row["quest_completed"] = completion_evt["quest_key"]
+                    break
 
     farming["results"] = results
     farming["status"] = "revealing"
