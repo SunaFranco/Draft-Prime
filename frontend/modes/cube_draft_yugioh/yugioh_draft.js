@@ -128,6 +128,8 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     this.isShowingThematicReveal = false;
     this.pendingCompleteCollections = null;
     this.lastThematicProgress = null;
+    this.openedDraftPackIds = new Set();
+    this.activeCubeTitle = "Cube Draft";
   }
 
   resetState() {
@@ -146,6 +148,8 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     this.isShowingThematicReveal = false;
     this.pendingCompleteCollections = null;
     this.lastThematicProgress = null;
+    this.openedDraftPackIds = new Set();
+    this.activeCubeTitle = "Cube Draft";
   }
 
   renderConfigFields(containerEl, data, isHost) {
@@ -298,6 +302,9 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
 
     switch (event) {
       case "session_state":
+        if (data.mode_config?.cube_title) {
+          this.activeCubeTitle = data.mode_config.cube_title;
+        }
         if (data.draft_state) {
           const ds = data.draft_state;
           this.currentPickedCards = ds.collection || [];
@@ -335,14 +342,34 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
               this.currentDraftPackId = ds.current_pack.pack_id;
               this.currentDraftCards = ds.current_pack.cards || [];
               document.getElementById("draft-subtitle").textContent = `Ronda ${ds.round} / ${ds.total_rounds} — Paso ${ds.step}`;
-              document.getElementById("draft-state").textContent = `Elige 1 carta (${this.currentDraftCards.length} restantes)`;
-              this.renderPackCards(this.currentDraftCards, sessionClient);
+              if (ds.step === 1 && !this.openedDraftPackIds.has(ds.current_pack.pack_id)) {
+                this.renderSealedPackStage({
+                  title: this.activeCubeTitle || "Cube Draft",
+                  badge: `Ronda ${ds.round} / ${ds.total_rounds}`,
+                  subtitle: `${this.currentDraftCards.length} cartas · Nuevo sobre`,
+                  accentColor: "#f59e0b",
+                  coverImageUrl: "",
+                  variant: "draft",
+                  onOpened: () => {
+                    this.openedDraftPackIds.add(ds.current_pack.pack_id);
+                    document.getElementById("draft-state").textContent = `Elige 1 carta (${this.currentDraftCards.length} restantes)`;
+                    this.renderPackCards(this.currentDraftCards, sessionClient, true);
+                  },
+                });
+              } else {
+                document.getElementById("draft-state").textContent = `Elige 1 carta (${this.currentDraftCards.length} restantes)`;
+                this.renderPackCards(this.currentDraftCards, sessionClient, false);
+              }
             }
           }
         }
         return true;
 
       case "draft_started":
+        if (data.mode_config?.cube_title) {
+          this.activeCubeTitle = data.mode_config.cube_title;
+        }
+        this.openedDraftPackIds.clear();
         showScreen("draft");
         logEvent("🎲 ¡El draft ha comenzado!");
         document.getElementById("draft-subtitle").textContent = "Abriendo el primer sobre...";
@@ -354,9 +381,25 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
         this.currentDraftCards = data.cards || [];
         showScreen("draft");
         document.getElementById("draft-subtitle").textContent = `Ronda ${data.round} / ${data.total_rounds} — Paso ${data.step}`;
-        document.getElementById("draft-state").textContent = `Elige 1 carta (${data.remaining} restantes)`;
-        this.renderPackCards(this.currentDraftCards, sessionClient);
         this.renderPickedDrawer(sessionClient);
+        if (data.step === 1 && !this.openedDraftPackIds.has(data.pack_id)) {
+          this.renderSealedPackStage({
+            title: this.activeCubeTitle || "Cube Draft",
+            badge: `Ronda ${data.round} / ${data.total_rounds}`,
+            subtitle: `${this.currentDraftCards.length} cartas · Nuevo sobre`,
+            accentColor: "#f59e0b",
+            coverImageUrl: "",
+            variant: "draft",
+            onOpened: () => {
+              this.openedDraftPackIds.add(data.pack_id);
+              document.getElementById("draft-state").textContent = `Elige 1 carta (${data.remaining} restantes)`;
+              this.renderPackCards(this.currentDraftCards, sessionClient, true);
+            },
+          });
+        } else {
+          document.getElementById("draft-state").textContent = `Elige 1 carta (${data.remaining} restantes)`;
+          this.renderPackCards(this.currentDraftCards, sessionClient, false);
+        }
         return true;
 
       case "draft_pick_confirmed":
@@ -415,7 +458,31 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
         this.thematicPacksRemaining = data.packs_remaining ?? 0;
         logEvent(`🎁 Abriste ${data.pack?.name || "Sobre temático"} (+${(data.cards || []).length} cartas)`);
         this.renderPickedDrawer(sessionClient);
-        this.renderThematicPackReveal(data.pack, data.cards || [], sessionClient, isHost);
+        {
+          const catalogEntry = this.thematicPackCatalog.find(
+            (p) => p.id === data.pack?.id || p.slug === data.pack?.slug
+          );
+          const packInfo = {
+            ...(catalogEntry || {}),
+            ...(data.pack || {}),
+          };
+          const pulledCards = data.cards || [];
+          const subtitleEl = document.getElementById("draft-subtitle");
+          if (subtitleEl) subtitleEl.textContent = `Sobre Temático: ${packInfo.name || "Sobre"}`;
+
+          this.renderSealedPackStage({
+            title: packInfo.name || "Sobre Temático",
+            badge: "SOBRE TEMÁTICO",
+            subtitle: `${pulledCards.length} cartas · Hacé click para abrir`,
+            accentColor: packInfo.accent_color || "#f59e0b",
+            coverImageUrl: packInfo.cover_image_url || "",
+            coverCardName: packInfo.cover_card || "",
+            variant: "thematic",
+            onOpened: () => {
+              this.renderThematicPackReveal(packInfo, pulledCards, sessionClient, isHost, true);
+            },
+          });
+        }
         return true;
 
       case "draft_thematic_progress":
@@ -468,16 +535,102 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
   }
 
   /**
+   * Muestra un sobre sellado interactivo que, al clickearlo, ejecuta la animación
+   * de rasgado/apertura y luego despliega las cartas mediante `onOpened`.
+   */
+  renderSealedPackStage({
+    title,
+    badge,
+    subtitle,
+    accentColor = "#f59e0b",
+    coverImageUrl = "",
+    coverCardName = "",
+    variant = "draft",
+    onOpened,
+  }) {
+    const grid = document.getElementById("draft-grid");
+    const stateEl = document.getElementById("draft-state");
+    if (!grid) return;
+
+    if (stateEl) {
+      stateEl.textContent = "Hacé click en el sobre para abrirlo";
+    }
+
+    grid.innerHTML = "";
+    const stage = document.createElement("section");
+    stage.className = "pack-open-stage";
+    stage.style.setProperty("--pack-accent", accentColor);
+
+    const artHtml = coverImageUrl
+      ? `<img src="${coverImageUrl}" alt="${coverCardName || title}" class="booster-pack-art-img" />`
+      : `
+        <div class="booster-pack-emblem" aria-hidden="true">
+          <svg viewBox="0 0 80 80" width="64" height="64" fill="none">
+            <polygon points="40,6 70,23 70,57 40,74 10,57 10,23" stroke="currentColor" stroke-width="2.2" fill="rgba(245, 158, 11, 0.08)"/>
+            <polygon points="40,16 61,28 61,52 40,64 19,52 19,28" stroke="currentColor" stroke-width="1.4" fill="none" opacity="0.65"/>
+            <path d="M40 24L45.5 34.5L56 40L45.5 45.5L40 56L34.5 45.5L24 40L34.5 34.5L40 24Z" fill="currentColor"/>
+          </svg>
+        </div>
+      `;
+
+    stage.innerHTML = `
+      <button type="button" class="booster-pack booster-pack--${variant}" aria-label="Abrir sobre ${title}">
+        <span class="booster-pack-top-flap" aria-hidden="true">
+          <span class="booster-pack-crimp"></span>
+          <span class="booster-pack-tear-line"></span>
+        </span>
+        <span class="booster-pack-body">
+          <span class="booster-pack-foil-sheen" aria-hidden="true"></span>
+          <span class="booster-pack-badge">${badge || "BOOSTER PACK"}</span>
+          <span class="booster-pack-art-frame">
+            ${artHtml}
+          </span>
+          <span class="booster-pack-title">${title}</span>
+          <span class="booster-pack-meta">${subtitle || ""}</span>
+        </span>
+        <span class="booster-pack-bottom-crimp" aria-hidden="true"></span>
+        <span class="booster-pack-burst" aria-hidden="true"></span>
+      </button>
+      <p class="pack-open-prompt">Click para rasgar y abrir el sobre</p>
+    `;
+
+    const packBtn = stage.querySelector(".booster-pack");
+    const promptEl = stage.querySelector(".pack-open-prompt");
+    let opened = false;
+
+    packBtn.addEventListener("click", () => {
+      if (opened) return;
+      opened = true;
+      packBtn.classList.add("is-opening");
+      packBtn.disabled = true;
+      if (promptEl) promptEl.classList.add("is-hidden");
+      if (stateEl) stateEl.textContent = "Abriendo sobre...";
+
+      window.setTimeout(() => {
+        if (typeof onOpened === "function") {
+          onOpened();
+        }
+      }, 620);
+    });
+
+    grid.appendChild(stage);
+  }
+
+  /**
    * Renderiza las cartas del sobre activo mostrando únicamente la imagen entera como marco clickeable.
    */
-  renderPackCards(cards, sessionClient) {
+  renderPackCards(cards, sessionClient, animateEntrance = false) {
     const grid = document.getElementById("draft-grid");
     if (!grid) return;
     grid.innerHTML = "";
 
-    cards.forEach((card) => {
+    cards.forEach((card, index) => {
       const cardEl = document.createElement("div");
       cardEl.className = "draft-card-only-img";
+      if (animateEntrance) {
+        cardEl.classList.add("pack-card-deal-in");
+        cardEl.style.setProperty("--card-index", String(index));
+      }
       const cardKey = card.draft_card_key;
       if (cardKey && this.markedCardKeys.has(cardKey)) cardEl.classList.add("is-marked");
       cardEl.dataset.draftCardKey = cardKey || "";
@@ -581,7 +734,7 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
   /**
    * Muestra las cartas recién obtenidas de un sobre temático (ya añadidas a la colección).
    */
-  renderThematicPackReveal(pack, cards, sessionClient, isHost) {
+  renderThematicPackReveal(pack, cards, sessionClient, isHost, animateEntrance = false) {
     const grid = document.getElementById("draft-grid");
     const subtitle = document.getElementById("draft-subtitle");
     const stateEl = document.getElementById("draft-state");
@@ -601,9 +754,13 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
     const cardsGrid = document.createElement("div");
     cardsGrid.className = "thematic-reveal-grid";
 
-    cards.forEach((card) => {
+    cards.forEach((card, index) => {
       const cardEl = document.createElement("div");
       cardEl.className = "draft-card-only-img thematic-reveal-card";
+      if (animateEntrance) {
+        cardEl.classList.add("pack-card-deal-in");
+        cardEl.style.setProperty("--card-index", String(index));
+      }
       if (card.image_url) {
         cardEl.innerHTML = `<img src="${card.image_url}" alt="${card.name}" class="card-image-full" loading="lazy" />`;
       } else {
