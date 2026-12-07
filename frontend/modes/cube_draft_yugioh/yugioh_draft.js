@@ -206,6 +206,11 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
             <option value="3">3 sobres</option>
             <option value="4">4 sobres</option>
             <option value="5">5 sobres</option>
+            <option value="6">6 sobres</option>
+            <option value="7">7 sobres</option>
+            <option value="8">8 sobres</option>
+            <option value="9">9 sobres</option>
+            <option value="10">10 sobres</option>
           </select>
 
           <label for="cards-per-thematic-pack">Cartas por sobre temático</label>
@@ -216,6 +221,13 @@ export class YugiohDraftModeUI extends BaseGameModeUI {
             <option value="6">6</option>
             <option value="7">7</option>
             <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+            <option value="11">11</option>
+            <option value="12">12</option>
+            <option value="13">13</option>
+            <option value="14">14</option>
+            <option value="15">15</option>
           </select>
 
           <p id="thematic-packs-hint" class="thematic-config-hint"></p>

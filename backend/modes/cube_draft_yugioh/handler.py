@@ -234,14 +234,14 @@ class CubeDraftYugiohMode(BaseGameMode):
         resolved_cube = database.get_cube_by_id(cube_key) if cube_key else None
         if not cube_key or (not resolved_cube and not cube_key.startswith("custom_")):
             raise ValueError("Cube inválido.")
-        if pack_count < 1 or pack_count > 4:
-            raise ValueError("Cantidad de sobres inválida (1-4).")
-        if cards_per_pack < 3 or cards_per_pack > 9:
-            raise ValueError("Cantidad de cartas por sobre inválida (3-9).")
-        if thematic_packs_count < 0 or thematic_packs_count > 5:
-            raise ValueError("Cantidad de sobres temáticos inválida (0-5).")
-        if cards_per_thematic_pack < 3 or cards_per_thematic_pack > 8:
-            raise ValueError("Cantidad de cartas por sobre temático inválida (3-8).")
+        if pack_count < 1 or pack_count > 10:
+            raise ValueError("Cantidad de sobres inválida (1-10).")
+        if cards_per_pack < 3 or cards_per_pack > 15:
+            raise ValueError("Cantidad de cartas por sobre inválida (3-15).")
+        if thematic_packs_count < 0 or thematic_packs_count > 10:
+            raise ValueError("Cantidad de sobres temáticos inválida (0-10).")
+        if cards_per_thematic_pack < 3 or cards_per_thematic_pack > 15:
+            raise ValueError("Cantidad de cartas por sobre temático inválida (3-15).")
 
         cube_id = resolved_cube["id"] if resolved_cube else cube_key
         cube_title = resolved_cube["title"] if resolved_cube else cube_key

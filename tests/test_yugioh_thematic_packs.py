@@ -92,7 +92,7 @@ class TestYugiohThematicPacks(unittest.TestCase):
                     "cube_key": "edison-id",
                     "pack_count": 1,
                     "cards_per_pack": 3,
-                    "thematic_packs_count": 6,
+                    "thematic_packs_count": 11,
                     "cards_per_thematic_pack": 5,
                 })
 
