@@ -7075,8 +7075,8 @@ button:hover,
 /* 1. Barras de Stats Base (llenado escalonado) */
 .auction-stat-fill.subasta-stat-animate {
   transform-origin: left center;
-  animation: subastaStatFill 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--stat-index, 0) * 40ms + 40ms);
+  animation: subastaStatFill 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stat-index, 0) * 90ms + 140ms);
 }
 
 @keyframes subastaStatFill {
@@ -7091,7 +7091,7 @@ button:hover,
 }
 
 .poke-image-wrapper--revealed.subasta-poke-reveal .poke-thumb--revealed {
-  animation: subastaSpriteReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: subastaSpriteReveal 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .poke-image-wrapper--revealed.subasta-poke-reveal::after {
@@ -7105,7 +7105,7 @@ button:hover,
     transparent 62%
   );
   transform: translateX(-115%);
-  animation: subastaRevealSweep 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+  animation: subastaRevealSweep 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
   pointer-events: none;
 }
 
@@ -7114,7 +7114,7 @@ button:hover,
     filter: brightness(0) contrast(1.4);
     transform: scale(0.92);
   }
-  42% {
+  48% {
     filter: brightness(0) contrast(1.4);
     transform: scale(0.95);
   }
