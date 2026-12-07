@@ -529,6 +529,17 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
   }
 
   renderCurrentStageView(state, sessionClient, isHost) {
+    if (
+      this._isFarmingDragging
+      && [5, 9].includes(Number(state?.stage))
+      && Number(state?.stage) === Number(this.latestState?.stage)
+      && (state?.farming_phase?.status || "planning") === "planning"
+    ) {
+      this._pendingFarmingRender = { state, sessionClient, isHost };
+      return;
+    }
+    this._cleanupFarmingDrag?.();
+
     showScreen("draft");
     const draftContainer = document.getElementById("screen-draft");
     if (!draftContainer) return;
@@ -2191,11 +2202,24 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       saveAssignments();
     };
 
+    // Limpiar cualquier drag/fantasma previo antes de adjuntar listeners nuevos
+    this._cleanupFarmingDrag?.();
+
     // Selección por clic (compatible con táctil / mouse)
     let selectedPokeIdx = null;
+    let suppressClickUntil = 0;
     const pokeItems = document.querySelectorAll(".farming-poke-item");
     pokeItems.forEach((item) => {
-      item.addEventListener("click", () => {
+      item.setAttribute("draggable", "false");
+      item.querySelectorAll("img").forEach((img) => img.setAttribute("draggable", "false"));
+      item.addEventListener("dragstart", (e) => e.preventDefault());
+
+      item.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         const pokeIdx = Number(item.dataset.pokeIdx);
         if (selectedPokeIdx === pokeIdx) {
           selectedPokeIdx = null;
@@ -2209,7 +2233,12 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     });
 
     document.querySelectorAll(".farming-zone-slot, .farming-zone-card").forEach((target) => {
-      target.addEventListener("click", () => {
+      target.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (selectedPokeIdx === null) return;
         const zoneKey = target.dataset.zoneKey || target.closest(".farming-zone-card")?.dataset.zoneKey;
         if (zoneKey) {
@@ -2219,175 +2248,229 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       });
     });
 
-    // Drag & Drop con Pointer Events (en táctil requiere mantener presionado para no bloquear el scroll de la lista)
-    pokeItems.forEach((item) => {
-      let startX = 0;
-      let startY = 0;
-      let lastX = 0;
-      let lastY = 0;
-      let pointerId = null;
-      let activePointerType = "mouse";
-      let dragStarted = false;
-      let dragGhost = null;
-      let autoScrollRaf = null;
-      let autoScrollSpeed = 0;
-      let touchHoldTimer = null;
+    // Drag & Drop centralizado con listeners en window (evita fantasmas huérfanos y clicks sintéticos)
+    let activeDrag = null;
+    let autoScrollRaf = null;
+    let autoScrollSpeed = 0;
+    let touchHoldTimer = null;
 
-      const clearTouchHold = () => {
-        if (touchHoldTimer) {
-          clearTimeout(touchHoldTimer);
-          touchHoldTimer = null;
+    const clearTouchHold = () => {
+      if (touchHoldTimer) {
+        clearTimeout(touchHoldTimer);
+        touchHoldTimer = null;
+      }
+    };
+
+    const startAutoScroll = () => {
+      if (autoScrollRaf) return;
+      const step = () => {
+        if (!activeDrag || !activeDrag.dragStarted) {
+          autoScrollRaf = null;
+          autoScrollSpeed = 0;
+          return;
         }
-      };
-
-      const startAutoScroll = () => {
-        if (autoScrollRaf) return;
-        const step = () => {
-          if (autoScrollSpeed !== 0) {
-            window.scrollBy(0, autoScrollSpeed);
-          }
-          autoScrollRaf = requestAnimationFrame(step);
-        };
+        if (autoScrollSpeed !== 0) {
+          window.scrollBy(0, autoScrollSpeed);
+        }
         autoScrollRaf = requestAnimationFrame(step);
       };
+      autoScrollRaf = requestAnimationFrame(step);
+    };
 
-      const stopAutoScroll = () => {
-        if (autoScrollRaf) {
-          cancelAnimationFrame(autoScrollRaf);
-          autoScrollRaf = null;
+    const stopAutoScroll = () => {
+      if (autoScrollRaf) {
+        cancelAnimationFrame(autoScrollRaf);
+        autoScrollRaf = null;
+      }
+      autoScrollSpeed = 0;
+    };
+
+    const clearDropTargets = () => {
+      document.querySelectorAll(".farming-zone-card, .farming-zone-slot")
+        .forEach((t) => t.classList.remove("farming-drop-target"));
+    };
+
+    const removeAllGhosts = () => {
+      document.querySelectorAll(".farming-drag-ghost").forEach((el) => el.remove());
+    };
+
+    const flushPendingRender = () => {
+      const pending = this._pendingFarmingRender;
+      this._pendingFarmingRender = null;
+      if (pending) {
+        this.renderCurrentStageView(pending.state, pending.sessionClient, pending.isHost);
+      }
+    };
+
+    const teardownActiveDrag = () => {
+      clearTouchHold();
+      stopAutoScroll();
+      window.removeEventListener("pointermove", onWindowPointerMove);
+      window.removeEventListener("pointerup", onWindowPointerUp);
+      window.removeEventListener("pointercancel", onWindowPointerCancel);
+      window.removeEventListener("blur", onWindowBlur);
+      if (activeDrag?.item) {
+        activeDrag.item.classList.remove("is-dragging");
+      }
+      if (activeDrag?.dragGhost) {
+        activeDrag.dragGhost.remove();
+      }
+      removeAllGhosts();
+      clearDropTargets();
+      activeDrag = null;
+      this._isFarmingDragging = false;
+    };
+
+    this._cleanupFarmingDrag = () => {
+      teardownActiveDrag();
+      this._pendingFarmingRender = null;
+    };
+
+    const startDrag = () => {
+      if (!activeDrag || activeDrag.dragStarted) return;
+      if (!activeDrag.item.isConnected) {
+        teardownActiveDrag();
+        return;
+      }
+      activeDrag.dragStarted = true;
+      this._isFarmingDragging = true;
+      clearTouchHold();
+      removeAllGhosts();
+      activeDrag.item.classList.add("is-dragging");
+      const ghost = activeDrag.item.cloneNode(true);
+      ghost.classList.remove("is-dragging", "is-selected");
+      ghost.classList.add("farming-drag-ghost");
+      ghost.style.pointerEvents = "none";
+      ghost.style.transform = `translate3d(${activeDrag.lastX}px, ${activeDrag.lastY}px, 0) translate(-50%, -50%) scale(1.06)`;
+      document.body.appendChild(ghost);
+      activeDrag.dragGhost = ghost;
+      if (activeDrag.pointerType !== "mouse") {
+        navigator.vibrate?.(18);
+      }
+    };
+
+    const onWindowPointerMove = (e) => {
+      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      activeDrag.lastX = e.clientX;
+      activeDrag.lastY = e.clientY;
+      const dist = Math.hypot(e.clientX - activeDrag.startX, e.clientY - activeDrag.startY);
+
+      if (!activeDrag.dragStarted) {
+        if (activeDrag.pointerType === "mouse") {
+          if (dist > 6) startDrag();
+        } else if (dist > 10) {
+          // En móvil, deslizar antes de 220ms scrollea la lista normalmente
+          teardownActiveDrag();
+          return;
         }
-        autoScrollSpeed = 0;
-      };
+      }
 
-      const clearDropTargets = () => {
-        document.querySelectorAll(".farming-zone-card, .farming-zone-slot")
-          .forEach((t) => t.classList.remove("farming-drop-target"));
-      };
-
-      const startDrag = () => {
-        if (dragStarted) return;
-        dragStarted = true;
-        clearTouchHold();
-        item.classList.add("is-dragging");
-        dragGhost = item.cloneNode(true);
-        dragGhost.classList.add("farming-drag-ghost");
-        dragGhost.style.transform = `translate3d(${lastX}px, ${lastY}px, 0) translate(-50%, -50%) scale(1.08)`;
-        document.body.appendChild(dragGhost);
-        if (activePointerType !== "mouse") {
-          navigator.vibrate?.(18);
+      if (activeDrag && activeDrag.dragStarted && activeDrag.dragGhost) {
+        if (e.cancelable) e.preventDefault();
+        activeDrag.dragGhost.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1.06)`;
+        clearDropTargets();
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const zoneTarget = under?.closest("[data-zone-key]");
+        if (zoneTarget) {
+          zoneTarget.closest(".farming-zone-card")?.classList.add("farming-drop-target");
         }
-        if (pointerId !== null) item.setPointerCapture?.(pointerId);
-      };
 
+        const edgeThreshold = 100;
+        const vh = window.innerHeight;
+        const y = e.clientY;
+        if (y < edgeThreshold) {
+          const intensity = Math.min(1, Math.max(0, (edgeThreshold - y) / edgeThreshold));
+          autoScrollSpeed = -Math.round(6 + intensity * 18);
+          startAutoScroll();
+        } else if (y > vh - edgeThreshold) {
+          const intensity = Math.min(1, Math.max(0, (y - (vh - edgeThreshold)) / edgeThreshold));
+          autoScrollSpeed = Math.round(6 + intensity * 18);
+          startAutoScroll();
+        } else {
+          autoScrollSpeed = 0;
+        }
+      }
+    };
+
+    const onWindowPointerUp = (e) => {
+      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      const wasDragging = activeDrag.dragStarted;
+      const pokeIdx = Number(activeDrag.item.dataset.pokeIdx);
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+
+      teardownActiveDrag();
+
+      if (wasDragging) {
+        suppressClickUntil = Date.now() + 350;
+        selectedPokeIdx = null;
+        pokeItems.forEach((el) => el.classList.remove("is-selected"));
+        const under = document.elementFromPoint(clientX, clientY);
+        const zoneTarget = under?.closest("[data-zone-key]");
+        const zoneKey = zoneTarget?.dataset?.zoneKey || zoneTarget?.closest(".farming-zone-card")?.dataset?.zoneKey;
+        if (zoneKey && !Number.isNaN(pokeIdx)) {
+          this._pendingFarmingRender = null;
+          assignPokeToZone(pokeIdx, zoneKey);
+          return;
+        }
+      }
+      flushPendingRender();
+    };
+
+    const onWindowPointerCancel = (e) => {
+      if (!activeDrag || (e && e.pointerId !== activeDrag.pointerId)) return;
+      if (activeDrag.dragStarted) {
+        suppressClickUntil = Date.now() + 350;
+      }
+      teardownActiveDrag();
+      flushPendingRender();
+    };
+
+    const onWindowBlur = () => {
+      if (!activeDrag) return;
+      teardownActiveDrag();
+      flushPendingRender();
+    };
+
+    pokeItems.forEach((item) => {
       item.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
-        startX = e.clientX;
-        startY = e.clientY;
-        lastX = e.clientX;
-        lastY = e.clientY;
-        pointerId = e.pointerId;
-        activePointerType = e.pointerType || "mouse";
-        dragStarted = false;
-        clearTouchHold();
+        teardownActiveDrag();
+        activeDrag = {
+          item,
+          pointerId: e.pointerId,
+          pointerType: e.pointerType || "mouse",
+          startX: e.clientX,
+          startY: e.clientY,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          dragStarted: false,
+          dragGhost: null,
+        };
+        window.addEventListener("pointermove", onWindowPointerMove, { passive: false });
+        window.addEventListener("pointerup", onWindowPointerUp);
+        window.addEventListener("pointercancel", onWindowPointerCancel);
+        window.addEventListener("blur", onWindowBlur);
 
-        if (activePointerType === "mouse") {
-          item.setPointerCapture?.(pointerId);
-        } else {
-          // En móvil: esperar 220ms sin scrollear para activar arrastre; si desliza antes, scrollea la lista normalmente
+        if (activeDrag.pointerType !== "mouse") {
           touchHoldTimer = setTimeout(() => {
-            if (pointerId !== null && !dragStarted) {
+            if (activeDrag && !activeDrag.dragStarted) {
               startDrag();
             }
           }, 220);
         }
       });
 
-      item.addEventListener("pointermove", (e) => {
-        if (pointerId === null || e.pointerId !== pointerId) return;
-        lastX = e.clientX;
-        lastY = e.clientY;
-        const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
-
-        if (!dragStarted) {
-          if (activePointerType === "mouse") {
-            if (dist > 5) startDrag();
-          } else if (dist > 10) {
-            // El usuario está scrolleando la lista: cancelar el arrastre táctil
-            clearTouchHold();
-            pointerId = null;
-            return;
-          }
-        }
-
-        if (dragStarted && dragGhost) {
-          if (e.cancelable) e.preventDefault();
-          dragGhost.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1.08)`;
-          clearDropTargets();
-          const under = document.elementFromPoint(e.clientX, e.clientY);
-          const zoneTarget = under?.closest("[data-zone-key]");
-          if (zoneTarget) zoneTarget.closest(".farming-zone-card")?.classList.add("farming-drop-target");
-
-          // Auto-scroll al acercarse a los bordes superior/inferior (crucial en celulares)
-          const edgeThreshold = 100;
-          const vh = window.innerHeight;
-          const y = e.clientY;
-
-          if (y < edgeThreshold) {
-            const intensity = Math.min(1, Math.max(0, (edgeThreshold - y) / edgeThreshold));
-            autoScrollSpeed = -Math.round(6 + intensity * 18);
-            startAutoScroll();
-          } else if (y > vh - edgeThreshold) {
-            const intensity = Math.min(1, Math.max(0, (y - (vh - edgeThreshold)) / edgeThreshold));
-            autoScrollSpeed = Math.round(6 + intensity * 18);
-            startAutoScroll();
-          } else {
-            autoScrollSpeed = 0;
-          }
-        }
-      });
-
       item.addEventListener("touchmove", (e) => {
-        if (dragStarted && e.cancelable) {
+        if (activeDrag?.dragStarted && e.cancelable) {
           e.preventDefault();
         }
       }, { passive: false });
-
-      const endDrag = (e) => {
-        clearTouchHold();
-        stopAutoScroll();
-        if (pointerId === null || e.pointerId !== pointerId) return;
-        if (dragStarted) {
-          try {
-            if (pointerId !== null) item.releasePointerCapture?.(pointerId);
-          } catch (_) {}
-          const under = document.elementFromPoint(e.clientX, e.clientY);
-          const zoneTarget = under?.closest("[data-zone-key]");
-          const zoneKey = zoneTarget?.dataset?.zoneKey || zoneTarget?.closest(".farming-zone-card")?.dataset?.zoneKey;
-          if (zoneKey) {
-            const pokeIdx = Number(item.dataset.pokeIdx);
-            assignPokeToZone(pokeIdx, zoneKey);
-          }
-          if (dragGhost) {
-            dragGhost.remove();
-            dragGhost = null;
-          }
-          item.classList.remove("is-dragging");
-          clearDropTargets();
-        } else {
-          try {
-            if (pointerId !== null) item.releasePointerCapture?.(pointerId);
-          } catch (_) {}
-        }
-        pointerId = null;
-        dragStarted = false;
-      };
-
-      item.addEventListener("pointerup", endDrag);
-      item.addEventListener("pointercancel", endDrag);
     });
   }
 
   resetState() {
+    this._cleanupFarmingDrag?.();
     this.latestState = null;
     this._lastFusionResult = null;
     this._lastFusionFailureMessage = null;
