@@ -2943,6 +2943,8 @@ button.fusion-creature-slot:hover:not(:disabled) {
   gap: 0.45rem;
   max-height: 520px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding-right: 0.25rem;
 }
 
@@ -2955,8 +2957,9 @@ button.fusion-creature-slot:hover:not(:disabled) {
   border-radius: 4px;
   background: var(--bg-surface);
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
   transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
 
@@ -2978,6 +2981,7 @@ button.fusion-creature-slot:hover:not(:disabled) {
 
 .farming-poke-item.is-dragging {
   opacity: 0.25;
+  touch-action: none;
 }
 
 .farming-poke-sprite {

@@ -2159,15 +2159,26 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       });
     });
 
-    // Drag & Drop con Pointer Events reutilizando el estilo fluido de las cajas
+    // Drag & Drop con Pointer Events (en táctil requiere mantener presionado para no bloquear el scroll de la lista)
     pokeItems.forEach((item) => {
       let startX = 0;
       let startY = 0;
+      let lastX = 0;
+      let lastY = 0;
       let pointerId = null;
+      let activePointerType = "mouse";
       let dragStarted = false;
       let dragGhost = null;
       let autoScrollRaf = null;
       let autoScrollSpeed = 0;
+      let touchHoldTimer = null;
+
+      const clearTouchHold = () => {
+        if (touchHoldTimer) {
+          clearTimeout(touchHoldTimer);
+          touchHoldTimer = null;
+        }
+      };
 
       const startAutoScroll = () => {
         if (autoScrollRaf) return;
@@ -2196,11 +2207,15 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       const startDrag = () => {
         if (dragStarted) return;
         dragStarted = true;
+        clearTouchHold();
         item.classList.add("is-dragging");
         dragGhost = item.cloneNode(true);
         dragGhost.classList.add("farming-drag-ghost");
-        dragGhost.style.transform = `translate3d(${startX}px, ${startY}px, 0) translate(-50%, -50%) scale(1.08)`;
+        dragGhost.style.transform = `translate3d(${lastX}px, ${lastY}px, 0) translate(-50%, -50%) scale(1.08)`;
         document.body.appendChild(dragGhost);
+        if (activePointerType !== "mouse") {
+          navigator.vibrate?.(18);
+        }
         if (pointerId !== null) item.setPointerCapture?.(pointerId);
       };
 
@@ -2208,19 +2223,44 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         startX = e.clientX;
         startY = e.clientY;
+        lastX = e.clientX;
+        lastY = e.clientY;
         pointerId = e.pointerId;
+        activePointerType = e.pointerType || "mouse";
         dragStarted = false;
-        if (e.pointerType === "mouse") {
+        clearTouchHold();
+
+        if (activePointerType === "mouse") {
           item.setPointerCapture?.(pointerId);
+        } else {
+          // En móvil: esperar 220ms sin scrollear para activar arrastre; si desliza antes, scrollea la lista normalmente
+          touchHoldTimer = setTimeout(() => {
+            if (pointerId !== null && !dragStarted) {
+              startDrag();
+            }
+          }, 220);
         }
       });
 
       item.addEventListener("pointermove", (e) => {
         if (pointerId === null || e.pointerId !== pointerId) return;
+        lastX = e.clientX;
+        lastY = e.clientY;
         const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
-        if (!dragStarted && dist > 5) startDrag();
+
+        if (!dragStarted) {
+          if (activePointerType === "mouse") {
+            if (dist > 5) startDrag();
+          } else if (dist > 10) {
+            // El usuario está scrolleando la lista: cancelar el arrastre táctil
+            clearTouchHold();
+            pointerId = null;
+            return;
+          }
+        }
 
         if (dragStarted && dragGhost) {
+          if (e.cancelable) e.preventDefault();
           dragGhost.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1.08)`;
           clearDropTargets();
           const under = document.elementFromPoint(e.clientX, e.clientY);
@@ -2246,7 +2286,14 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         }
       });
 
+      item.addEventListener("touchmove", (e) => {
+        if (dragStarted && e.cancelable) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
       const endDrag = (e) => {
+        clearTouchHold();
         stopAutoScroll();
         if (pointerId === null || e.pointerId !== pointerId) return;
         if (dragStarted) {
