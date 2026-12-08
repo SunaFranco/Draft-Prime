@@ -295,6 +295,29 @@ class PVEBattleController {
     if (poke.substitute_hp > 0) extraNotes.push(`Sustituto: ${poke.substitute_hp} PS`);
     if (poke.volatiles?.focus_energy) extraNotes.push("Foco Energía (+2 Crít.)");
 
+    const revealedMovesHtml = side === "ai" ? (() => {
+      const pokeKey = String(poke.id || poke.species || "");
+      const revMoves = this.aiRevealedMoves?.get(pokeKey) || [];
+      const chips = revMoves.length
+        ? revMoves.map((mvName) => {
+            const mv = getMoveTextEs(mvName);
+            const typeBadge = mv.typeEs
+              ? `<span class="move-type-badge" style="background:${mv.typeColor};">${mv.typeEs}</span>`
+              : "";
+            const catBadge = mv.categoryEs
+              ? `<span class="move-cat-badge" style="background:${mv.categoryColor};">${mv.categoryEs}</span>`
+              : "";
+            return `<span class="si-ab-chip" style="display:inline-flex;align-items:center;gap:4px;">${typeBadge}${catBadge}<span>${mv.es}</span></span>`;
+          }).join(" ")
+        : '<span style="color:#94a3b8;font-size:0.75rem;">Ningún ataque revelado aún.</span>';
+      return `
+        <div class="si-meta-box" style="grid-column: 1 / -1;">
+          <span class="si-meta-label">Ataques revelados (${revMoves.length}/4)</span>
+          <div class="si-meta-val" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${chips}</div>
+        </div>
+      `;
+    })() : "";
+
     this.dom.statsInspectorCard.innerHTML = `
       <div class="si-header">
         <img class="si-sprite" src="${this.getSpriteUrl(poke, side === "player")}" alt="${poke.species}">
@@ -323,6 +346,7 @@ class PVEBattleController {
           <span class="si-meta-label">Objeto</span>
           <span class="si-meta-val">${itEs}</span>
         </div>
+        ${revealedMovesHtml}
       </div>
       <div class="si-stats-list">${rowsHtml}</div>
       <div class="si-footer-notes">
@@ -598,16 +622,6 @@ class PVEBattleController {
       this.dom.teamIconsAi.innerHTML = aiTeam.map(p => {
         const isFainted = p.is_fainted || p.current_hp <= 0;
         const isActive = p.id === activeId && !isFainted;
-        const isRevealed = Boolean(p.revealed || p.id === activeId || isFainted);
-
-        if (!isRevealed) {
-          return `
-            <div class="team-mini-slot" title="Pokémon rival sin revelar">
-              <img class="team-mini-img pokeball-unrevealed" src="${pokeballUrl}" alt="Sin revelar">
-            </div>
-          `;
-        }
-
         const spriteUrl = this.getSpriteUrl(p, false);
         const pct = Math.max(0, Math.min(100, Math.round((p.current_hp / Math.max(1, p.max_hp)) * 100)));
         const title = `${p.species} (Lv. ${p.level || 50}) — ${isFainted ? 'Debilitado' : pct + '% HP'}`;
@@ -980,6 +994,17 @@ class PVEBattleController {
     }
 
     for (const ev of events) {
+      if (ev.type === "MOVE" && ev.side === "ai" && ev.move) {
+        if (!this.aiRevealedMoves) this.aiRevealedMoves = new Map();
+        const pokeKey = String(this.state?.ai_active?.id || ev.pokemon || "");
+        if (pokeKey) {
+          const list = this.aiRevealedMoves.get(pokeKey) || [];
+          if (!list.includes(ev.move)) {
+            list.push(ev.move);
+            this.aiRevealedMoves.set(pokeKey, list);
+          }
+        }
+      }
       if (ev.text) {
         this.setDialog(ev.text);
         this.appendBattleLog(ev);

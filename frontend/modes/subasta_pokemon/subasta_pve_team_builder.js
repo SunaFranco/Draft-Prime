@@ -613,7 +613,10 @@ function _openTeamBuilderModal({
                 const typeBadge = info.typeEs
                   ? `<span class="move-type-badge" style="background:${info.typeColor};">${escapeHtml(info.typeEs)}</span>`
                   : "";
-                return `<span class="pve-move-chip is-equipped" title="${escapeHtml(info.desc || mv)}">${typeBadge}<span>${escapeHtml(info.es)}</span>${info.statsLabel ? ` <small>${escapeHtml(info.statsLabel)}</small>` : ""}</span>`;
+                const catBadge = info.categoryEs
+                  ? `<span class="move-cat-badge" style="background:${info.categoryColor};">${escapeHtml(info.categoryEs)}</span>`
+                  : "";
+                return `<span class="pve-move-chip is-equipped" title="${escapeHtml(info.desc || mv)}">${typeBadge}${catBadge}<span>${escapeHtml(info.es)}</span>${info.statsLabel ? ` <small>${escapeHtml(info.statsLabel)}</small>` : ""}</span>`;
               }).join("")
             : `<span class="pve-muted-msg">Por defecto</span>`}
         </div>
@@ -625,11 +628,14 @@ function _openTeamBuilderModal({
                 const typeBadge = info.typeEs
                   ? `<span class="move-type-badge" style="background:${info.typeColor};">${escapeHtml(info.typeEs)}</span>`
                   : "";
+                const catBadge = info.categoryEs
+                  ? `<span class="move-cat-badge" style="background:${info.categoryColor};">${escapeHtml(info.categoryEs)}</span>`
+                  : "";
                 return `
                   <button type="button" class="pve-move-option ${isSel ? "is-selected" : ""}" data-toggle-move="${escapeHtml(mv)}" title="${escapeHtml(info.desc || mv)}">
                     <div class="pve-move-opt-top">
                       <span class="pve-move-opt-name">${escapeHtml(info.es)}</span>
-                      ${typeBadge}
+                      ${typeBadge}${catBadge}
                     </div>
                     ${info.statsLabel ? `<span class="pve-move-opt-meta">${escapeHtml(info.statsLabel)}</span>` : ""}
                   </button>

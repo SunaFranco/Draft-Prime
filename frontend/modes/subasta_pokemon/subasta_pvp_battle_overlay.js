@@ -650,6 +650,28 @@ export class PvpBattleOverlayController {
       ? "Stats base de especie"
       : "Base (Real en combate)";
 
+    const revealedMovesSectionHtml = isSanitized ? (() => {
+      const revMoves = Array.isArray(poke.revealed_moves) ? poke.revealed_moves : [];
+      const chipsHtml = revMoves.length
+        ? revMoves.map((mvName) => {
+            const mv = getMoveTextEs(mvName);
+            const typeBadge = mv.typeEs
+              ? `<span class="move-type-badge" style="background:${mv.typeColor};">${escapeHtml(mv.typeEs)}</span>`
+              : "";
+            const catBadge = mv.categoryEs
+              ? `<span class="move-cat-badge" style="background:${mv.categoryColor};">${escapeHtml(mv.categoryEs)}</span>`
+              : "";
+            return `<span class="si-ab-chip" style="display:inline-flex;align-items:center;gap:4px;">${typeBadge}${catBadge}<span>${escapeHtml(mv.es)}</span></span>`;
+          }).join(" ")
+        : '<span style="color:#94a3b8;font-size:0.75rem;">Ningún ataque revelado aún.</span>';
+      return `
+        <div class="si-meta-box" style="grid-column: 1 / -1; margin-top: 6px;">
+          <span class="si-meta-label">Ataques revelados (${revMoves.length}/4)</span>
+          <div class="si-meta-val" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">${chipsHtml}</div>
+        </div>
+      `;
+    })() : "";
+
     this.dom.statsInspectorCard.innerHTML = `
       <div class="si-header">
         <img class="si-sprite" src="${escapeHtml(this._getSpriteUrl(poke))}" alt="${escapeHtml(poke.species)}">
@@ -670,6 +692,7 @@ export class PvpBattleOverlayController {
         `}
         <div class="si-meta-box" ${isSanitized ? 'style="grid-column: 1 / -1;"' : ""}><span class="si-meta-label">${abilityBoxLabel}</span><div class="si-meta-val">${abilityBoxValHtml}</div></div>
         <div class="si-meta-box" style="grid-column: 1 / -1;"><span class="si-meta-label">Objeto</span><span class="si-meta-val">${escapeHtml(itEs)}</span></div>
+        ${revealedMovesSectionHtml}
       </div>
       ${statsSectionHtml}
       <div class="si-footer-notes"><span>${footerLeft}</span><span>Suelta para cerrar</span></div>
@@ -900,9 +923,8 @@ export class PvpBattleOverlayController {
       }).join("");
     };
 
-    const isSpec = this.viewerRole === "spectator";
-    renderRow(this.dom.teamIconsPlayer, this.state.player_active, this.state.player_bench, isSpec);
-    renderRow(this.dom.teamIconsAi, this.state.ai_active, this.state.ai_bench, true);
+    renderRow(this.dom.teamIconsPlayer, this.state.player_active, this.state.player_bench, false);
+    renderRow(this.dom.teamIconsAi, this.state.ai_active, this.state.ai_bench, false);
   }
 
   _renderMoves(payload) {

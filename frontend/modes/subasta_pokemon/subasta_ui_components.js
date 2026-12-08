@@ -1790,7 +1790,10 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                         const typeBadge = mvInfo.typeEs
                           ? `<span class="move-type-badge" style="background:${mvInfo.typeColor};">${escapeHtml(mvInfo.typeEs)}</span>`
                           : "";
-                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}">${typeBadge}<strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</span>`;
+                        const catBadge = mvInfo.categoryEs
+                          ? `<span class="move-cat-badge" style="background:${mvInfo.categoryColor};">${escapeHtml(mvInfo.categoryEs)}</span>`
+                          : "";
+                        return `<span class="move-pill" title="${escapeHtml(mvInfo.desc || mvInfo.en)}">${typeBadge}${catBadge}<strong>${escapeHtml(mvInfo.es)}</strong>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</span>`;
                       }).join("")
                     : '<span class="text-muted">Sin movimientos seleccionados</span>'}
                 </div>
@@ -1813,13 +1816,59 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
                       const typeBadge = mvInfo.typeEs
                         ? `<span class="move-type-badge" style="background:${mvInfo.typeColor};">${escapeHtml(mvInfo.typeEs)}</span>`
                         : "";
+                      const catBadge = mvInfo.categoryEs
+                        ? `<span class="move-cat-badge" style="background:${mvInfo.categoryColor};">${escapeHtml(mvInfo.categoryEs)}</span>`
+                        : "";
                       return `
-                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><span class="move-link-head"><strong>${escapeHtml(mvInfo.es)}</strong>${typeBadge}</span>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</a>
+                        <a href="${moveUrl}" target="_blank" rel="noopener noreferrer" class="move-link${isSelected ? " is-selected" : ""}" data-poke-idx="${pokeIdx}" data-move-name="${escapeHtml(m.name)}" data-initially-selected="${isInitiallySelected ? "true" : "false"}" title="${escapeHtml(mvInfo.desc || m.name)}"><span class="move-link-head"><strong>${escapeHtml(mvInfo.es)}</strong>${typeBadge}${catBadge}</span>${mvInfo.statsLabel ? `<span class="move-stats-sub">${escapeHtml(mvInfo.statsLabel)}</span>` : ""}</a>
                       `;
                     }).join("")}
                   </div>
                 </div>
               </div>
+              ${(() => {
+                const rawBoxStats = (poke && typeof poke.base_stats === "object" && poke.base_stats)
+                  ? poke.base_stats
+                  : (poke && typeof poke.stats === "object" && poke.stats ? poke.stats : null);
+                if (!rawBoxStats) return "";
+                const boxStatDefs = [
+                  { label: "HP", keys: ["hp"] },
+                  { label: "ATK", keys: ["attack", "atk"] },
+                  { label: "DEF", keys: ["defense", "def", "def_"] },
+                  { label: "SPA", keys: ["special-attack", "spa"] },
+                  { label: "SPD", keys: ["special-defense", "spd"] },
+                  { label: "SPE", keys: ["speed", "spe"] },
+                ];
+                const entries = boxStatDefs.map((def) => {
+                  const v = def.keys.reduce((acc, k) => (acc !== null ? acc : (rawBoxStats[k] !== undefined ? Number(rawBoxStats[k]) : null)), null);
+                  return { label: def.label, val: Number.isFinite(v) ? v : 0 };
+                });
+                if (!entries.some((s) => s.val > 0)) return "";
+                const bst = entries.reduce((sum, s) => sum + s.val, 0);
+                const barColor = (v) => (v >= 115 ? "#22c55e" : v >= 85 ? "#84cc16" : v >= 60 ? "#eab308" : "#ef4444");
+                return `
+                  <div class="auction-base-stats" style="margin-top:0.55rem;">
+                    <div class="auction-stats-head">
+                      <span>STATS BASE</span>
+                      <span class="auction-bst-total">BST ${bst}</span>
+                    </div>
+                    <div class="auction-stats-rows">
+                      ${entries.map((s) => {
+                        const pct = Math.min(100, Math.round((s.val / 180) * 100));
+                        return `
+                          <div class="auction-stat-row">
+                            <span class="auction-stat-label">${s.label}</span>
+                            <span class="auction-stat-val">${s.val}</span>
+                            <div class="auction-stat-track">
+                              <div class="auction-stat-fill" style="width:${pct}%; background:${barColor(s.val)};"></div>
+                            </div>
+                          </div>
+                        `;
+                      }).join("")}
+                    </div>
+                  </div>
+                `;
+              })()}
               </div>
             </div>
           `;

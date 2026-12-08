@@ -21,6 +21,7 @@ from backend.engine.pkmn_ai_engine import (
     build_team_preview_for_viewer,
     project_battle_for_viewer,
 )
+from backend.engine.pkmn_ai_engine.core.pvp_projector import update_revealed_meta_from_events
 from backend.modes.subasta_pokemon import orders_engine, pvp_tournament
 from backend.modes.subasta_pokemon.handler import SubastaPokemonMode
 
@@ -121,14 +122,23 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         self.assertEqual(st_p1["ai_active"]["base_stats"]["spa"], 100)
         self.assertEqual(len(st_p1["ai_active"]["possible_abilities"]), 2)
         self.assertTrue(st_p1["ai_active"]["possible_abilities"][1]["is_hidden"])
-        # Banca no revelada NO filtra base_stats ni possible_abilities
-        self.assertIsNone(st_p1["ai_bench"][0]["base_stats"])
-        self.assertEqual(st_p1["ai_bench"][0]["possible_abilities"], [])
+        # Banca muestra la especie pública (ya visible desde Team Preview), pero mantiene ocultos moves/stats/item/ability
+        self.assertEqual(st_p1["ai_bench"][0]["species"], "Garchomp")
+        self.assertEqual(st_p1["ai_bench"][0]["moves"], [])
+        self.assertEqual(st_p1["ai_bench"][0]["stats"], {})
+        self.assertIsNone(st_p1["ai_bench"][0]["ability"])
+        self.assertIsNone(st_p1["ai_bench"][0]["item"])
         self.assertEqual(st_p1["ai_active"]["current_hp"], 50)
         self.assertEqual(st_p1["ai_active"]["max_hp"], 100)
-        self.assertEqual(st_p1["ai_bench"][0]["species"], "???")
         self.assertNotIn("damage", proj_p1["events"][0])
         self.assertEqual(proj_p1["events"][0]["remaining_hp"], 50)
+
+        # 1b. Ataques revelados en combate aparecen en revealed_moves sin filtrar moveset oculto
+        move_events = [{"type": "MOVE", "side": "ai", "pokemon": "Venusaur", "move": "Giga Drain"}]
+        meta_after_move = update_revealed_meta_from_events({"p1": {}, "p2": {}}, snap, move_events)
+        proj_p1_after = project_battle_for_viewer(snap, "p1", "Ash", "Gary", revealed_meta=meta_after_move, events=[])
+        self.assertEqual(proj_p1_after["state"]["ai_active"]["revealed_moves"], ["Giga Drain"])
+        self.assertEqual(proj_p1_after["state"]["ai_active"]["moves"], [])
 
         # 2. Vista P2: lados invertidos (Venusaur abajo con datos completos, Charizard arriba sanitizado)
         proj_p2 = project_battle_for_viewer(snap, "p2", "Ash", "Gary", revealed_meta={"p1": {}, "p2": {}}, events=events)
@@ -139,7 +149,8 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         self.assertEqual(st_p2["ai_active"]["species"], "Charizard")
         self.assertEqual(st_p2["ai_active"]["moves"], [])
         self.assertEqual(st_p2["ai_active"]["stats"], {})
-        self.assertEqual(st_p2["ai_bench"][0]["species"], "???")
+        self.assertEqual(st_p2["ai_bench"][0]["species"], "Blastoise")
+        self.assertEqual(st_p2["ai_bench"][0]["moves"], [])
         # Evento SWITCH de P1 (Ash) debe llegar como side="ai" y sanitizado para Gary
         sw_ev_p2 = proj_p2["events"][1]
         self.assertEqual(sw_ev_p2["side"], "ai")
@@ -147,7 +158,7 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         self.assertEqual(sw_ev_p2["pokemon_state"]["stats"], {})
         self.assertIn("Ash", sw_ev_p2["text"])
 
-        # 3. Vista Espectador: AMBOS lados sanitizados (sin moves, stats, items, habilidades ni banca oculta)
+        # 3. Vista Espectador: AMBOS lados sanitizados (especies visibles, sin moves/stats/items/habilidades ocultas)
         proj_sp = project_battle_for_viewer(snap, "spectator", "Ash", "Gary", revealed_meta={"p1": {}, "p2": {}}, events=events)
         st_sp = proj_sp["state"]
         self.assertEqual(st_sp["player_active"]["moves"], [])
@@ -155,8 +166,10 @@ class TestPvpProjectorAndDoubleSwitch(unittest.TestCase):
         self.assertIsNone(st_sp["player_active"]["item"])
         self.assertEqual(st_sp["ai_active"]["moves"], [])
         self.assertEqual(st_sp["ai_active"]["stats"], {})
-        self.assertEqual(st_sp["player_bench"][0]["species"], "???")
-        self.assertEqual(st_sp["ai_bench"][0]["species"], "???")
+        self.assertEqual(st_sp["player_bench"][0]["species"], "Blastoise")
+        self.assertEqual(st_sp["ai_bench"][0]["species"], "Garchomp")
+        self.assertEqual(st_sp["player_bench"][0]["moves"], [])
+        self.assertEqual(st_sp["ai_bench"][0]["moves"], [])
         self.assertEqual(proj_sp["events"][1]["pokemon_state"]["moves"], [])
 
     def test_double_faint_switch_both_sides(self):

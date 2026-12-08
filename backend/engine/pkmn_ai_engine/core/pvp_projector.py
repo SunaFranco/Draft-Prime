@@ -16,15 +16,27 @@ def _hp_to_percent_int(current_hp: int, max_hp: int) -> int:
     return max(1, min(100, pct))
 
 
-def _register_reveal(revealed_meta: dict, side_key: str, poke_id: str, ability: bool = False, item: bool = False) -> None:
+def _register_reveal(
+    revealed_meta: dict,
+    side_key: str,
+    poke_id: str,
+    ability: bool = False,
+    item: bool = False,
+    move_name: Optional[str] = None,
+) -> None:
     if not poke_id:
         return
     side_map = revealed_meta.setdefault(side_key, {})
-    entry = side_map.setdefault(str(poke_id), {"ability": False, "item": False})
+    entry = side_map.setdefault(str(poke_id), {"ability": False, "item": False, "moves": []})
+    entry.setdefault("moves", [])
     if ability:
         entry["ability"] = True
     if item:
         entry["item"] = True
+    if move_name:
+        clean_move = str(move_name).strip()
+        if clean_move and clean_move not in entry["moves"]:
+            entry["moves"].append(clean_move)
 
 
 def _find_poke_id_by_species(snapshot_dict: dict, side: str, species: str) -> Optional[str]:
@@ -71,7 +83,9 @@ def update_revealed_meta_from_events(
                 _register_reveal(meta, side_key, pid, ability=True, item=True)
             vols = p.get("volatiles") or {}
             if vols.get("choice_lock"):
-                _register_reveal(meta, side_key, pid, item=True)
+                _register_reveal(meta, side_key, pid, item=True, move_name=vols.get("choice_lock"))
+            if vols.get("encore_move"):
+                _register_reveal(meta, side_key, pid, move_name=vols.get("encore_move"))
 
     for ev in events or []:
         ev_type = ev.get("type")
@@ -84,7 +98,11 @@ def update_revealed_meta_from_events(
         if not poke_id:
             continue
 
-        if ev_type == "ABILITY":
+        if ev_type == "MOVE":
+            mv = ev.get("move") or ev.get("move_name") or ""
+            if mv:
+                _register_reveal(meta, side_key, poke_id, move_name=mv)
+        elif ev_type == "ABILITY":
             _register_reveal(meta, side_key, poke_id, ability=True)
         elif ev_type == "ITEM":
             _register_reveal(meta, side_key, poke_id, item=True)
@@ -114,17 +132,22 @@ def sanitize_pokemon_for_public(
     is_revealed = bool(is_active or poke.get("revealed") or is_fainted)
     slot_idx = int(poke.get("slot_index", 0))
 
+    rev_entry = revealed_entry or {}
+    revealed_moves = list(rev_entry.get("moves") or [])
+
     if not is_revealed:
+        # El Team Preview ya muestra las 6 especies rivales, así que exponemos identidad pública
+        # (especie, tipos, nivel, sprite) manteniendo ocultos stats, naturaleza, ítem, habilidad y moveset.
         return {
-            "id": f"hidden-{slot_idx}",
-            "species": "???",
-            "types": [],
+            "id": poke.get("id") or f"hidden-{slot_idx}",
+            "species": poke.get("species") or "???",
+            "types": list(poke.get("types") or []),
             "level": int(poke.get("level", 50)),
             "current_hp": 100,
             "max_hp": 100,
             "hp_percent": 1.0,
             "stats": {},
-            "base_stats": None,
+            "base_stats": copy.deepcopy(poke.get("base_stats")),
             "nature": None,
             "boosts": {"atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0, "accuracy": 0, "evasion": 0},
             "status": None,
@@ -136,20 +159,20 @@ def sanitize_pokemon_for_public(
             "ability": None,
             "ability_es": "",
             "ability_desc": "",
-            "possible_abilities": [],
+            "possible_abilities": copy.deepcopy(poke.get("possible_abilities") or []),
             "moves": [],
+            "revealed_moves": revealed_moves,
             "is_fainted": False,
             "is_mega": False,
             "can_mega": False,
             "mega_stone": None,
-            "image_url": None,
-            "revealed": False,
+            "image_url": poke.get("image_url"),
+            "revealed": True,
             "slot_index": slot_idx,
             "is_sanitized": True,
         }
 
     hp_pct_int = _hp_to_percent_int(int(poke.get("current_hp", 0)), int(poke.get("max_hp", 100)))
-    rev_entry = revealed_entry or {}
     show_ability = bool(rev_entry.get("ability") or poke.get("is_mega"))
     show_item = bool(rev_entry.get("item") or poke.get("is_mega"))
 
@@ -180,6 +203,7 @@ def sanitize_pokemon_for_public(
         "ability_desc": poke.get("ability_desc", "") if show_ability else "",
         "possible_abilities": copy.deepcopy(poke.get("possible_abilities") or []),
         "moves": [],
+        "revealed_moves": revealed_moves,
         "is_fainted": is_fainted,
         "is_mega": bool(poke.get("is_mega", False)),
         "can_mega": False,
