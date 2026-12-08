@@ -650,6 +650,12 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
       ? Math.ceil((auction.current_bid || 0) * 1.15)
       : (auction.current_bid || 0);
   const effectiveWinningBid = getEffectiveAuctionCost(auction.current_bid || 0);
+  const myBalance = Number(myData.money || 0);
+  const nextBidEffectiveCost = getEffectiveAuctionCost(nextBidValue);
+  const buyoutRawPrice = auction.my_buyout_price ?? auction.buyout_price ?? 5000;
+  const buyoutEffectiveCost = getEffectiveAuctionCost(buyoutRawPrice);
+  const canAffordNextBid = myBalance >= nextBidEffectiveCost;
+  const canAffordBuyout = myBalance >= buyoutEffectiveCost;
   const secretCost = Math.ceil(effectiveWinningBid * 0.1);
   const revealHoldUntil = Number(auction.reveal_hold_until || 0) * 1000;
   const revealCountdownMs = revealHoldUntil > 0 ? Math.max(0, revealHoldUntil - Date.now()) : 0;
@@ -847,14 +853,15 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
               </div>
             ` : `
               <div class="bid-input-group">
-                <input type="number" id="custom-bid-amount" value="${nextBidValue}" step="${minimumBidIncrement}" min="${nextBidValue}" />
-                <button id="btn-bid-custom" class="btn btn-success" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>Pujar</button>
+                <input type="number" id="custom-bid-amount" value="${nextBidValue}" step="${minimumBidIncrement}" min="${nextBidValue}" max="${Math.max(nextBidValue, myBalance)}" ${!canAffordNextBid ? "disabled" : ""} />
+                <button id="btn-bid-custom" class="btn btn-success" ${isFolded || auction.pokeradar_blocked || noTouchBlocked || !canAffordNextBid ? "disabled" : ""}>Pujar</button>
               </div>
+              ${!canAffordNextBid && !isFolded && !noTouchBlocked ? `<p class="text-warning" style="font-size:0.82rem;margin-top:0.35rem;">Saldo insuficiente para pujar (necesitas $${formatMoneyCompact(nextBidEffectiveCost)}).</p>` : ""}
             `}
 
             ${!isHighBidder ? `
               <div class="btn-group">
-                <button id="btn-buyout" class="btn btn-warning" title="${escapeHtml([auction.my_buyout_note, pokeradarDiscount ? "con Pokeradar" : "", aDeudaActive ? "con A Deuda" : ""].filter(Boolean).join(" · "))}" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>Compra Directa · $${formatMoneyCompact(getEffectiveAuctionCost(auction.my_buyout_price ?? auction.buyout_price ?? 5000))}</button>
+                <button id="btn-buyout" class="btn btn-warning" title="${escapeHtml([auction.my_buyout_note, pokeradarDiscount ? "con Pokeradar" : "", aDeudaActive ? "con A Deuda" : "", !canAffordBuyout ? "Saldo insuficiente" : ""].filter(Boolean).join(" · "))}" ${isFolded || auction.pokeradar_blocked || noTouchBlocked || !canAffordBuyout ? "disabled" : ""}>Compra Directa · $${formatMoneyCompact(buyoutEffectiveCost)}</button>
                 ${auction.has_master_ball ? `<button id="btn-buyout-master-ball" class="btn btn-primary" ${isFolded || auction.pokeradar_blocked || noTouchBlocked ? "disabled" : ""}>Master Ball (Gratis)</button>` : ""}
                 <button id="btn-fold" class="btn btn-danger" ${!canFold ? "disabled" : ""}>${isFolded ? "Retirado" : "Retirarse"}</button>
               </div>
@@ -1104,7 +1111,6 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
   const isFinalStage = Number(data.stage) === 12;
   const myData = data.my_data || {};
   const myUsername = sessionClient?.currentUsername || "";
-  const isInDebt = Number(myData.money || 0) < 0;
   const allPokemon = myData.pokemon || [];
   const pokemonForSale = allPokemon;
 
@@ -1295,12 +1301,6 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
 
       ${isHost ? `
         <div class="admin-match-box" style="margin-top: 18px;">
-          ${data.negative_players?.length ? `
-            <div class="solvency-status">
-              <strong>Saldo negativo:</strong> ${escapeHtml(data.negative_players.join(", "))}
-            </div>
-          ` : ""}
-
           <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
             <button type="button" id="btn-finalize-event" class="btn ${allMatchesCompleted ? "btn-success" : "btn-primary"}">
               ${isFinalStage ? "🏁 Finalizar torneo" : "⏭️ Avanzar de Fase"}
@@ -1467,14 +1467,15 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
     ],
     2: [
       { name: "DNA Splicers", price: 50000, description: "Fusiona dos Pokémon durante la preparación de Showdown." },
-      { name: "Ruleta Plates", price: 20000, isRoulette: true, description: "Gana una Plate aleatoria entre las 17 Plates de tipo." },
+      { name: "Ruleta de Utilidad", price: 60000, isRoulette: true, description: "Gana un objeto táctico competitivo aleatorio (Heavy-Duty Boots, Rocky Helmet, Eviolite, Focus Sash, Assault Vest, Flame Orb, Black Sludge o Weakness Policy)." },
+      { name: "Ruleta MT Táctica", price: 50000, isRoulette: true, description: "Gana una MT táctica aleatoria (Will-O-Wisp, Thunder Wave, Stealth Rock, Volt Switch, Scald, Calm Mind, Swords Dance, Dragon Dance, Roost o Substitute)." },
+      { name: "Ruleta Mentas", price: 30000, isRoulette: true, description: "Gana una de las 25 Mentas de naturaleza, todas con la misma probabilidad." },
       { name: "Capsula Habilidad", price: 150000 },
       { name: "Cambia Formas", price: 75000 },
       { name: "Flame Orb", price: 50000 },
       { name: "Sitrus Berry", price: 50000 },
       { name: "MT Toxic", price: 100000 },
       { name: "MT Protect", price: 20000 },
-      { name: "Ruleta Piedras", price: 20000, isRoulette: true, description: "Gana una piedra evolutiva aleatoria entre las 10 disponibles." },
     ],
     3: [
       { name: "DNA Splicers", price: 50000, description: "Fusiona dos Pokémon durante la preparación de Showdown." },
@@ -1890,8 +1891,56 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
           <div class="backpack-panel">
             <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="fusion-menu" aria-expanded="false">Fusión</button>
           </div>
+          <div class="backpack-panel">
+            <button type="button" class="btn btn-secondary inventory-menu-toggle" data-menu-target="recycler-menu" aria-expanded="false">♻️ Reciclador</button>
+          </div>
         ` : ""}
       </div>
+
+      ${fusionStage ? `
+        <div class="inventory-modal-overlay" data-modal="recycler-menu" aria-hidden="true">
+          <div class="backpack-menu shop-menu" data-menu="recycler-menu">
+            <div class="backpack-menu-header">
+              <h4>♻️ Reciclador de Objetos (3 → 1)</h4>
+              <button type="button" class="btn-close-menu" aria-label="Cerrar">✕</button>
+            </div>
+            <p class="text-muted" style="font-size:0.82rem;margin-bottom:0.65rem;">
+              <strong>Recetas exactas (3 iguales):</strong> Mentas → Menta a elección · Tablas → Tabla a elección · MTs → MT OP · Piedras → OmniPiedra · Bayas → Sitrus Berry · Objetos de Combate → Tier S.<br/>
+              <strong>Mezcla libre (3 distintos):</strong> 40% Objeto Competitivo · 25–30% MT · 20% Utilidad · 10–15% Jackpot.
+            </p>
+            <div id="recycler-result-box" class="hidden" style="margin-bottom:0.75rem;padding:0.6rem 0.75rem;border:1px solid var(--border-neon, #22c55e);background:rgba(34,197,94,0.1);border-radius:4px;"></div>
+            <div id="recycler-slots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-bottom:0.65rem;">
+              <button type="button" class="btn btn-secondary recycler-slot" data-slot-idx="0" style="min-height:46px;font-size:0.8rem;">Slot 1</button>
+              <button type="button" class="btn btn-secondary recycler-slot" data-slot-idx="1" style="min-height:46px;font-size:0.8rem;">Slot 2</button>
+              <button type="button" class="btn btn-secondary recycler-slot" data-slot-idx="2" style="min-height:46px;font-size:0.8rem;">Slot 3</button>
+            </div>
+            <div id="recycler-recipe-banner" style="font-size:0.82rem;margin-bottom:0.6rem;color:#cbd5e1;">
+              Selecciona 3 objetos de tu mochila para reciclar.
+            </div>
+            <div id="recycler-choice-wrap" class="hidden" style="margin-bottom:0.65rem;">
+              <label for="recycler-choice-select" id="recycler-choice-label" style="display:block;font-size:0.82rem;margin-bottom:0.25rem;">Elige tu recompensa:</label>
+              <select id="recycler-choice-select" style="width:100%;"></select>
+            </div>
+            <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem;">
+              <button type="button" id="btn-do-recycle" class="btn btn-primary" disabled style="flex:1;">♻️ Reciclar 3 ítems</button>
+              <button type="button" id="btn-clear-recycle" class="btn btn-secondary">Limpiar</button>
+            </div>
+            <div id="recycler-bag-list" style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:0.35rem;">
+              ${bagEntries.filter(([name]) => name !== "Master Ball").length
+                ? bagEntries.filter(([name]) => name !== "Master Ball").map(([itemName, qty]) => {
+                    const labelEs = getItemTextEs(itemName).es || itemName;
+                    return `
+                      <div class="shop-item-row" style="display:flex;align-items:center;justify-content:space-between;padding:0.35rem 0.5rem;gap:0.5rem;">
+                        <span style="font-size:0.84rem;">${escapeHtml(labelEs)} <strong class="recycler-avail-qty" data-item-name="${escapeHtml(itemName)}">(x${qty})</strong></span>
+                        <button type="button" class="btn btn-small btn-secondary btn-recycler-add" data-item-name="${escapeHtml(itemName)}" data-max-qty="${qty}">+ Añadir</button>
+                      </div>
+                    `;
+                  }).join("")
+                : '<p class="text-muted">No tienes objetos reciclables en tu mochila.</p>'}
+            </div>
+          </div>
+        </div>
+      ` : ""}
 
       ${fusionStage ? `
         <div class="inventory-modal-overlay" data-modal="fusion-menu" aria-hidden="true">
@@ -2117,6 +2166,24 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
 }
 
 export const BOX_ODDS_DATA = {
+  "Ruleta de Utilidad": {
+    title: "Ruleta de Utilidad",
+    price: "$60K",
+    note: "Al comprarla, obtienes uno de estos 8 objetos tácticos con la misma probabilidad (12.5% c/u):",
+    items: [
+      "Heavy-Duty Boots", "Rocky Helmet", "Eviolite", "Focus Sash",
+      "Assault Vest", "Flame Orb", "Black Sludge", "Weakness Policy",
+    ].map((name) => ({ name, pct: "12.5%", img: buildItemSpriteUrl(name) })),
+  },
+  "Ruleta MT Táctica": {
+    title: "Ruleta MT Táctica",
+    price: "$50K",
+    note: "Al comprarla, obtienes una de estas 10 MTs tácticas con la misma probabilidad (10% c/u):",
+    items: [
+      "MT Will-O-Wisp", "MT Thunder Wave", "MT Stealth Rock", "MT Volt Switch", "MT Scald",
+      "MT Calm Mind", "MT Swords Dance", "MT Dragon Dance", "MT Roost", "MT Substitute",
+    ].map((name) => ({ name, pct: "10%", img: buildItemSpriteUrl(name) })),
+  },
   "Ruleta Mentas": {
     title: "Ruleta Mentas",
     price: "$30K",

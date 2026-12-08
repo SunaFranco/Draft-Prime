@@ -3,7 +3,7 @@
  */
 
 import { BaseGameModeUI } from "../base_mode.js";
-import { showScreen } from "../../js/core/ui.js";
+import { showScreen, logEvent } from "../../js/core/ui.js";
 import { getMoveTextEs, getAbilityTextEs, getItemTextEs } from "../../js/showdown_text_es.js";
 import { openPveTeamBuilderModal, openPvpTeamBuilderModal } from "./subasta_pve_team_builder.js";
 import { PvpBattleOverlayController } from "./subasta_pvp_battle_overlay.js";
@@ -436,6 +436,11 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         this._lastFusionResult = data.pokemon;
         this.renderFusionResult(data.pokemon, `¡Fusión completada! ${names} se fusionaron.`);
       }
+      return true;
+    }
+    if (event === "subasta_recycle_result") {
+      this._lastRecycleResult = data;
+      logEvent(`♻️ Reciclador (${data.recipe_label || "Mezcla"}): obtuviste ${data.reward_item}.`);
       return true;
     }
     if (event === "subasta_mystery_box_result") {
@@ -1500,6 +1505,8 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       });
     });
 
+    this.attachRecyclerEventListeners(state, sessionClient);
+
     document.querySelectorAll(".inventory-menu-toggle").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2469,8 +2476,162 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     });
   }
 
+  attachRecyclerEventListeners(state, sessionClient) {
+    const recyclerModal = document.querySelector('.inventory-modal-overlay[data-modal="recycler-menu"]');
+    if (!recyclerModal) return;
+
+    const STONES = new Set([
+      "Fire Stone", "Water Stone", "Thunder Stone", "Leaf Stone", "Moon Stone",
+      "Sun Stone", "Shiny Stone", "Dusk Stone", "Dawn Stone", "Ice Stone",
+    ]);
+    const PLATES = [
+      "Fist Plate", "Sky Plate", "Flame Plate", "Splash Plate", "Zap Plate",
+      "Meadow Plate", "Icicle Plate", "Toxic Plate", "Earth Plate", "Mind Plate",
+      "Insect Plate", "Stone Plate", "Spooky Plate", "Draco Plate", "Dread Plate",
+      "Iron Plate", "Pixie Plate",
+    ];
+    const SPECIALS = new Set([
+      "DNA Splicers", "Capsula Habilidad", "Cambia Formas", "Cable Link", "OmniPiedra",
+    ]);
+    const MINTS = Object.keys(NATURE_EFFECTS).map((n) => `${n} Mint`);
+
+    const classifyFamily = (name) => {
+      const s = String(name || "").trim();
+      if (s.endsWith(" Mint")) return "mint";
+      if (s.startsWith("MT ")) return "tm";
+      if (STONES.has(s)) return "stone";
+      if (s.endsWith(" Plate") || PLATES.includes(s)) return "plate";
+      if (s.endsWith(" Berry")) return "berry";
+      if (SPECIALS.has(s)) return "special";
+      return "held_item";
+    };
+
+    const detectRecipe = (items) => {
+      if (items.length !== 3) return null;
+      const fams = items.map(classifyFamily);
+      if (new Set(fams).size !== 1) return { isExact: false, label: `🎲 Mezcla Libre (Año ${state.current_year || 1})` };
+      const fam = fams[0];
+      if (fam === "mint") return { isExact: true, choiceKind: "mint", label: "✨ Receta Exacta: 3× Mentas → Eliges la Menta exacta" };
+      if (fam === "plate") return { isExact: true, choiceKind: "plate", label: "✨ Receta Exacta: 3× Tablas → Eliges la Tabla exacta" };
+      if (fam === "tm") return { isExact: true, label: "✨ Receta Exacta: 3× MTs → 1× MT OP aleatoria" };
+      if (fam === "stone") return { isExact: true, label: "✨ Receta Exacta: 3× Piedras → 1× OmniPiedra" };
+      if (fam === "berry") return { isExact: true, label: "✨ Receta Exacta: 3× Bayas → 1× Sitrus Berry" };
+      if (fam === "held_item") return { isExact: true, label: "✨ Receta Exacta: 3× Objetos de Combate → 1× Objeto Tier S aleatorio" };
+      return { isExact: false, label: `🎲 Mezcla Libre (Año ${state.current_year || 1})` };
+    };
+
+    const selected = [];
+    const slotBtns = recyclerModal.querySelectorAll(".recycler-slot");
+    const bannerEl = recyclerModal.querySelector("#recycler-recipe-banner");
+    const choiceWrap = recyclerModal.querySelector("#recycler-choice-wrap");
+    const choiceLabel = recyclerModal.querySelector("#recycler-choice-label");
+    const choiceSelect = recyclerModal.querySelector("#recycler-choice-select");
+    const btnDoRecycle = recyclerModal.querySelector("#btn-do-recycle");
+    const btnClear = recyclerModal.querySelector("#btn-clear-recycle");
+    const resultBox = recyclerModal.querySelector("#recycler-result-box");
+
+    if (resultBox && this._lastRecycleResult) {
+      const r = this._lastRecycleResult;
+      const rewardEs = getItemTextEs(r.reward_item).es || r.reward_item;
+      resultBox.innerHTML = `<strong>${r.is_exact ? "✨" : "🎲"} ${r.tier_label || "Reciclaje"}:</strong> obtuviste <strong>1× ${rewardEs}</strong>.`;
+      resultBox.classList.remove("hidden");
+    }
+
+    const syncUi = () => {
+      const countsUsed = {};
+      selected.forEach((n) => { countsUsed[n] = (countsUsed[n] || 0) + 1; });
+
+      slotBtns.forEach((btn, idx) => {
+        const name = selected[idx];
+        if (name) {
+          btn.textContent = `${getItemTextEs(name).es || name} ✕`;
+          btn.classList.add("btn-primary");
+          btn.classList.remove("btn-secondary");
+        } else {
+          btn.textContent = `Slot ${idx + 1}`;
+          btn.classList.remove("btn-primary");
+          btn.classList.add("btn-secondary");
+        }
+      });
+
+      recyclerModal.querySelectorAll(".btn-recycler-add").forEach((addBtn) => {
+        const name = addBtn.dataset.itemName;
+        const maxQty = Number(addBtn.dataset.maxQty || 0);
+        const remaining = maxQty - (countsUsed[name] || 0);
+        addBtn.disabled = selected.length >= 3 || remaining <= 0;
+        const qtySpan = recyclerModal.querySelector(`.recycler-avail-qty[data-item-name="${CSS.escape(name)}"]`);
+        if (qtySpan) qtySpan.textContent = `(x${Math.max(0, remaining)})`;
+      });
+
+      const recipe = detectRecipe(selected);
+      if (!recipe) {
+        if (bannerEl) bannerEl.textContent = `Selecciona ${3 - selected.length} objeto(s) más de tu mochila.`;
+        choiceWrap?.classList.add("hidden");
+        if (btnDoRecycle) btnDoRecycle.disabled = true;
+      } else {
+        if (bannerEl) bannerEl.innerHTML = `<strong>${recipe.label}</strong>`;
+        if (recipe.choiceKind && choiceWrap && choiceSelect) {
+          const opts = recipe.choiceKind === "mint" ? MINTS : PLATES;
+          if (choiceLabel) {
+            choiceLabel.textContent = recipe.choiceKind === "mint" ? "Elige la Menta deseada:" : "Elige la Tabla elemental deseada:";
+          }
+          choiceSelect.innerHTML = opts.map((o) => `<option value="${o}">${getItemTextEs(o).es || o}</option>`).join("");
+          choiceWrap.classList.remove("hidden");
+        } else {
+          choiceWrap?.classList.add("hidden");
+        }
+        if (btnDoRecycle) btnDoRecycle.disabled = false;
+      }
+    };
+
+    recyclerModal.querySelectorAll(".btn-recycler-add").forEach((addBtn) => {
+      addBtn.addEventListener("click", () => {
+        if (selected.length >= 3) return;
+        const name = addBtn.dataset.itemName;
+        const maxQty = Number(addBtn.dataset.maxQty || 0);
+        const used = selected.filter((x) => x === name).length;
+        if (used >= maxQty) return;
+        selected.push(name);
+        syncUi();
+      });
+    });
+
+    slotBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.slotIdx);
+        if (idx >= 0 && idx < selected.length) {
+          selected.splice(idx, 1);
+          syncUi();
+        }
+      });
+    });
+
+    if (btnClear) {
+      btnClear.addEventListener("click", () => {
+        selected.length = 0;
+        syncUi();
+      });
+    }
+
+    if (btnDoRecycle) {
+      btnDoRecycle.addEventListener("click", () => {
+        if (selected.length !== 3) return;
+        const recipe = detectRecipe(selected);
+        const payload = { action: "subasta_recycle_items", items: [...selected] };
+        if (recipe?.choiceKind && choiceSelect?.value) {
+          payload.choice_item = choiceSelect.value;
+        }
+        btnDoRecycle.disabled = true;
+        sessionClient.send(payload);
+      });
+    }
+
+    syncUi();
+  }
+
   resetState() {
     this._cleanupFarmingDrag?.();
+    this._lastRecycleResult = null;
     this.latestState = null;
     this._lastFusionResult = null;
     this._lastFusionFailureMessage = null;

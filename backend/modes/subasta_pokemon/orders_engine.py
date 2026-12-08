@@ -462,9 +462,10 @@ def on_auction_lot_won(
             duel_triggered = True
 
         if duel_triggered:
-            subasta_state["players"][runner_up]["money"] -= 50000
-            subasta_state["players"][winner]["money"] += 50000
-            msg = f"💥 Duelo a Muerte: {runner_up} perdió el duelo ante {winner} y pagó $50K."
+            paid = min(50000, max(0, int(subasta_state["players"][runner_up].get("money", 0))))
+            subasta_state["players"][runner_up]["money"] -= paid
+            subasta_state["players"][winner]["money"] += paid
+            msg = f"💥 Duelo a Muerte: {runner_up} perdió el duelo ante {winner} y pagó ${paid // 1000}K."
             logs.append(msg)
             add_order_notification(subasta_state, winner, msg, "reward")
             add_order_notification(subasta_state, runner_up, msg, "warning")
@@ -702,9 +703,10 @@ def apply_order_exclusive_event(
             metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + stolen
             return True, f"🎭 ¡Hurto Envidioso exitoso! Robaste ${stolen // 1000}K a {target_user}."
         else:
-            player["money"] -= 35000
-            rival_player["money"] += 35000
-            return True, f"🎭 ¡Te descubrieron! {target_user} no tenía más dinero que tú: pagaste $35K."
+            paid = min(35000, max(0, int(player.get("money", 0))))
+            player["money"] -= paid
+            rival_player["money"] += paid
+            return True, f"🎭 ¡Te descubrieron! {target_user} no tenía más dinero que tú: pagaste ${paid // 1000}K."
 
     if ev_type == "order_complejo_inferioridad":
         p_order["no_counterbid_rival_year"] = next_year
@@ -1043,9 +1045,7 @@ def on_year_transition(
                 paid_cash = max(0, player.get("money", 0))
                 player["money"] -= paid_cash
                 rem = debt - paid_cash
-                rem_after, seized = _seize_items_for_debt(player, rem, shop_prices)
-                if rem_after > 0:
-                    player["money"] -= rem_after
+                _rem_after, seized = _seize_items_for_debt(player, rem, shop_prices)
                 seized_str = ", ".join(seized) if seized else "sin objetos"
                 add_order_notification(
                     subasta_state,
@@ -1070,12 +1070,13 @@ def on_year_transition(
                         "reward",
                     )
                 else:
-                    player["money"] -= 40000
-                    players[rival]["money"] += 40000
+                    paid = min(40000, max(0, int(player.get("money", 0))))
+                    player["money"] -= paid
+                    players[rival]["money"] += paid
                     add_order_notification(
                         subasta_state,
                         username,
-                        f"👑 Perdiste el Desafío de Sangre Azul contra {rival}: -$40K.",
+                        f"👑 Perdiste el Desafío de Sangre Azul contra {rival}: -${paid // 1000}K.",
                         "warning",
                     )
 

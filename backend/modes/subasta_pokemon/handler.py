@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, List, Any, Optional
 from backend.modes.base import BaseGameMode
-from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, quests_engine, pvp_tournament
+from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, quests_engine, pvp_tournament, recycler
 from backend.database import save_game_session, save_full_session, get_game_session, get_fusion_pokemon_from_db, get_items_by_zone_from_db
 from backend.services.session_manager import can_control_room, get_connected_player_order
 
@@ -160,6 +160,33 @@ def calculate_auction_cost(
     return math.ceil(cost * 1.25) if debt_active else cost
 
 
+def get_player_effective_auction_cost(
+    player: dict,
+    bid_amount: int,
+    auction: Optional[dict] = None,
+    current_year: int = 1,
+) -> int:
+    """Calcula el coste efectivo que pagaría `player` por una puja o compra directa sin revelar pistas ocultas."""
+    debt_active = bool(player.get("a_deuda_active"))
+    radar_types = player.get("pokeradar_types") or []
+    radar_active = player.get("pokeradar_year") == int(current_year) and bool(radar_types)
+    pokeradar_discount = False
+    pokeradar_penalty = False
+    if radar_active and isinstance(auction, dict):
+        reveal_known = bool(auction.get("pokemon_revealed") or auction.get("finished"))
+        if reveal_known:
+            poke_types = (auction.get("pokemon") or {}).get("types") or []
+            matches = bool(set(radar_types).intersection(poke_types))
+            pokeradar_discount = matches
+            pokeradar_penalty = not matches
+    return calculate_auction_cost(
+        int(bid_amount),
+        pokeradar_discount,
+        debt_active,
+        pokeradar_penalty=pokeradar_penalty,
+    )
+
+
 def get_player_ev_cap_for_year(
     player: Optional[dict],
     year: int,
@@ -289,6 +316,8 @@ ITEM_SHOP_PRICES = {
     "Assault Vest": 100000,
     "Focus Sash": 100000,
     "Ruleta Mentas": 30000,
+    "Ruleta de Utilidad": 60000,
+    "Ruleta MT Táctica": 50000,
     "Ruleta Choice": 150000,
     "Ruleta MT OP": 100000,
     "OmniPiedra": 100000,
@@ -420,10 +449,36 @@ OVERPOWERED_TM_ITEMS = [
     "MT Knock Off",
 ]
 
+UTILITY_ROULETTE_ITEMS = [
+    "Heavy-Duty Boots",
+    "Rocky Helmet",
+    "Eviolite",
+    "Focus Sash",
+    "Assault Vest",
+    "Flame Orb",
+    "Black Sludge",
+    "Weakness Policy",
+]
+
+TACTICAL_TM_ROULETTE_ITEMS = [
+    "MT Will-O-Wisp",
+    "MT Thunder Wave",
+    "MT Stealth Rock",
+    "MT Volt Switch",
+    "MT Scald",
+    "MT Calm Mind",
+    "MT Swords Dance",
+    "MT Dragon Dance",
+    "MT Roost",
+    "MT Substitute",
+]
+
 YEAR_SHOP_ROULETTES = {
     "Ruleta Plates": PLATE_ITEMS,
     "Ruleta Piedras": EVOLUTION_STONE_ITEMS,
     "Ruleta Mentas": MINT_ITEMS,
+    "Ruleta de Utilidad": UTILITY_ROULETTE_ITEMS,
+    "Ruleta MT Táctica": TACTICAL_TM_ROULETTE_ITEMS,
     "Ruleta Choice": CHOICE_ITEM_REWARDS,
     "Ruleta MT OP": OVERPOWERED_TM_ITEMS,
 }
@@ -447,14 +502,15 @@ YEAR_SHOP_ITEMS = {
     ],
     2: [
         "DNA Splicers",
-        "Ruleta Plates",
+        "Ruleta de Utilidad",
+        "Ruleta MT Táctica",
+        "Ruleta Mentas",
         "Capsula Habilidad",
         "Cambia Formas",
         "Flame Orb",
         "Sitrus Berry",
         "MT Toxic",
         "MT Protect",
-        "Ruleta Piedras",
     ],
     3: [
         "DNA Splicers",
@@ -1068,19 +1124,39 @@ async def init_subasta_round(session: dict):
                     p_order["no_counterbid_rival_year"] = None
 
     blocked_union = set(no_touch_players).union(huelga_blocked_players)
+    insufficient_funds_players = []
+    for u in subasta_state["player_order"]:
+        p_info = subasta_state["players"].get(u) or {}
+        min_open_cost = calculate_auction_cost(base_price, False, bool(p_info.get("a_deuda_active")))
+        if int(p_info.get("money", 0)) < min_open_cost:
+            insufficient_funds_players.append(u)
+
+    all_blocked = blocked_union.union(insufficient_funds_players)
     eligible_players = [
         username for username in subasta_state["player_order"]
-        if username not in blocked_union
+        if username not in all_blocked
     ]
     if not eligible_players:
-        # Si todos están bloqueados por Huelga/Se Mira, permitir el lote a todos para evitar bucle infinito
+        # Si nadie puede pujar por Huelga/Se Mira, probar liberando Huelga; si nadie tiene fondos, cerrar el lote sin deuda
         huelga_blocked_players = []
         eligible_players = [
             username for username in subasta_state["player_order"]
-            if username not in no_touch_players
+            if username not in set(no_touch_players).union(insufficient_funds_players)
         ]
         if not eligible_players:
-            await init_subasta_round(session)
+            # Ningún jugador tiene fondos suficientes para el precio base: avanzar fase sin forzar saldo negativo
+            subasta_state["current_auction"] = {
+                "pokemon": poke_data,
+                "base_price": base_price,
+                "current_bid": 0,
+                "high_bidder": None,
+                "assigned_player": None,
+                "folded_players": list(subasta_state["player_order"]),
+                "finished": True,
+                "winner": None,
+                "awaiting_secret_choice": False,
+                "no_affordable_bidders": True,
+            }
             return
 
     order = subasta_state["player_order"]
@@ -1143,7 +1219,7 @@ async def init_subasta_round(session: dict):
             player.pop("informant_auction_year", None)
             player.pop("informant_auction_rounds_remaining", None)
 
-    initial_folded = list(dict.fromkeys(no_touch_players + huelga_blocked_players))
+    initial_folded = list(dict.fromkeys(no_touch_players + huelga_blocked_players + insufficient_funds_players))
 
     subasta_state["current_auction"] = {
         "pokemon": poke_data,
@@ -2400,6 +2476,17 @@ class SubastaPokemonMode(BaseGameMode):
             if bid_amount < minimum_valid_bid:
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": f"La puja debe superar los {format_money_k(auction['current_bid'])} en incrementos de {format_money_k(bid_increment)}."}})
                 return True
+
+            cur_year_bid = int(subasta_state.get("current_year", 1))
+            effective_bid_cost = get_player_effective_auction_cost(player, bid_amount, auction, cur_year_bid)
+            if int(player.get("money", 0)) < effective_bid_cost:
+                await manager.send_personal(websocket, {
+                    "event": "error",
+                    "data": {
+                        "message": f"No tienes suficiente dinero para esa puja (coste: {format_money_k(effective_bid_cost)}, tu saldo: {format_money_k(int(player.get('money', 0)))})."
+                    },
+                })
+                return True
             orders_engine.on_auction_lot_bid_placed(subasta_state, username, auction, bid_amount)
             auction["current_bid"] = bid_amount
             auction["high_bidder"] = username
@@ -2493,6 +2580,16 @@ class SubastaPokemonMode(BaseGameMode):
                 buyout_price, _ = orders_engine.calculate_player_buyout_price(
                     subasta_state, username, int(auction["buyout_price"])
                 )
+                cur_year_bo = int(subasta_state.get("current_year", 1))
+                effective_buyout_cost = get_player_effective_auction_cost(player, buyout_price, auction, cur_year_bo)
+                if int(player.get("money", 0)) < effective_buyout_cost:
+                    await manager.send_personal(websocket, {
+                        "event": "error",
+                        "data": {
+                            "message": f"No tienes suficiente dinero para la compra directa (coste: {format_money_k(effective_buyout_cost)}, tu saldo: {format_money_k(int(player.get('money', 0)))})."
+                        },
+                    })
+                    return True
 
             prev_bidder = auction.get("high_bidder")
             if prev_bidder and prev_bidder != username:
@@ -2565,7 +2662,7 @@ class SubastaPokemonMode(BaseGameMode):
                 auction["pokemon"]["is_hidden"] = False
                 auction["publicly_revealed"] = True
 
-            player["money"] -= cost
+            player["money"] = max(0, int(player.get("money", 0)) - cost)
             instant_purchase_price = int(auction.get("buyout_price", cost))
             won_pokemon["instant_purchase_price"] = (
                 calculate_auction_cost(
@@ -4090,6 +4187,51 @@ class SubastaPokemonMode(BaseGameMode):
                 "data": {"pokemon": result, "sacrificed": sacrificed_names, "failed": False},
             })
             await self._broadcast_subasta_state(session, manager)
+            return True
+
+        elif action == "subasta_recycle_items":
+            stage = subasta_state.get("current_stage")
+            if stage not in (4, 8, 12):
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "El Reciclador solo está disponible en las fases de preparación (Etapas 4, 8 y 12)."}})
+                return True
+
+            player = subasta_state["players"].get(username)
+            if not player:
+                return True
+
+            raw_items = message.get("items")
+            choice_item = message.get("choice_item")
+            if not isinstance(raw_items, list) or len(raw_items) != 3:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": "Debes elegir exactamente 3 objetos para reciclar."}})
+                return True
+
+            selected_items = [str(i or "").strip() for i in raw_items]
+            inventory = normalize_item_inventory(player.get("items", {}))
+            needed_counts: Dict[str, int] = {}
+            for item_name in selected_items:
+                needed_counts[item_name] = needed_counts.get(item_name, 0) + 1
+            for item_name, qty_needed in needed_counts.items():
+                if inventory.get(item_name, 0) < qty_needed:
+                    await manager.send_personal(websocket, {"event": "error", "data": {"message": f"No tienes suficientes copias de {item_name}."}})
+                    return True
+
+            current_year = int(subasta_state.get("current_year", 1) or 1)
+            ok, res = recycler.resolve_recycle(selected_items, year=current_year, choice_item=choice_item)
+            if not ok:
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": res.get("error", "No se pudo reciclar.")}})
+                return True
+
+            for item_name in selected_items:
+                remove_item_from_inventory(player, item_name, 1)
+            reward_item = res["reward_item"]
+            add_item_to_inventory(player, reward_item, 1)
+
+            save_game_session(session_id, self.key, subasta_state)
+            await manager.send_personal(websocket, {
+                "event": "subasta_recycle_result",
+                "data": res,
+            })
+            await self._send_subasta_state_to_user(session, manager, username)
             return True
 
         elif action == "subasta_shop_buy":
