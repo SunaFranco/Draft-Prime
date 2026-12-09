@@ -1235,43 +1235,26 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
         </div>
       </div>
 
-      ${isInDebt ? `
-        <div class="debt-warning" role="alert">
-          <strong>Saldo negativo: no puedes confirmar tu equipo todavía.</strong>
-          <p>Vende Pokémon a la máquina por el 25% de su precio de compra inmediata para recuperar saldo.</p>
+      <section class="pvp-lineup-section">
+        <div class="pvp-lineup-header">
+          <h3>${isMyTeamLocked ? "✅ Equipo Confirmado" : "🥊 Tu Equipo (máx. 6)"}</h3>
         </div>
-        <div class="pokemon-sale-list">
-          ${pokemonForSale.map((pokemon, index) => `
-            <div class="pokemon-sale-row">
-              <span>${escapeHtml(pokemon.name || `Pokémon ${index + 1}`)}</span>
-              <button class="btn btn-small btn-warning btn-sell-pokemon" data-pokemon-index="${index}">
-                Vender · $${formatMoneyCompact(pokemon.sell_value || 0)}
-              </button>
-            </div>
-          `).join("") || '<p class="text-muted">No tienes Pokémon para vender.</p>'}
-        </div>
-      ` : `
-        <section class="pvp-lineup-section">
-          <div class="pvp-lineup-header">
-            <h3>${isMyTeamLocked ? "✅ Equipo Confirmado" : "🥊 Tu Equipo (máx. 6)"}</h3>
+        <div class="pvp-lineup-grid">${teamPreviewSlots}</div>
+        ${!isMyTeamLocked ? `
+          <div class="btn-group" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
+            <button type="button" id="btn-open-pvp-team-builder" class="btn btn-secondary" ${allPokemon.length === 0 ? "disabled" : ""}>
+              🧩 Editar Equipo
+            </button>
+            <button type="button" id="btn-lock-pvp-team" class="btn btn-primary" ${draftIndices.length < requiredCount || requiredCount === 0 ? "disabled" : ""}>
+              🔒 Confirmar Equipo
+            </button>
           </div>
-          <div class="pvp-lineup-grid">${teamPreviewSlots}</div>
-          ${!isMyTeamLocked ? `
-            <div class="btn-group" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
-              <button type="button" id="btn-open-pvp-team-builder" class="btn btn-secondary" ${allPokemon.length === 0 ? "disabled" : ""}>
-                🧩 Editar Equipo
-              </button>
-              <button type="button" id="btn-lock-pvp-team" class="btn btn-primary" ${draftIndices.length < requiredCount || requiredCount === 0 ? "disabled" : ""}>
-                🔒 Confirmar Equipo
-              </button>
-            </div>
-          ` : `
-            <p class="pvp-locked-note">Elegirás tu líder antes de cada duelo.</p>
-          `}
-        </section>
-      `}
+        ` : `
+          <p class="pvp-locked-note">Elegirás tu líder antes de cada duelo.</p>
+        `}
+      </section>
 
-      ${!isMyTeamLocked && !isInDebt ? `
+      ${!isMyTeamLocked ? `
         <details class="pve-practice-details" style="margin-top: 14px;">
           <summary style="cursor: pointer; font-weight: 700; color: var(--text-main);">🤖 Practicar vs IA</summary>
           <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: var(--bg-deep); border: 1px solid var(--border-dim); display: flex; flex-direction: column; gap: 8px;">
