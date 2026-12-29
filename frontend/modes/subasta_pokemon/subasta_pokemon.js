@@ -1240,6 +1240,11 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     [btnForceNext].forEach((btn) => {
       if (btn) {
         btn.addEventListener("click", () => {
+          if ([2, 6, 10].includes(Number(state.stage))) {
+            if (!confirm("¿Terminar la subasta actual y pasar directamente a los Eventos del año?")) {
+              return;
+            }
+          }
           sessionClient.send({ action: "subasta_next_stage" });
         });
       }

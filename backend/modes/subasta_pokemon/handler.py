@@ -1065,13 +1065,52 @@ def setup_year_auction_phases(subasta_state: dict, year: int) -> bool:
     return True
 
 
-async def init_subasta_round(session: dict):
-    """Inicializa una nueva ronda de subasta para un Pokémon."""
+def get_tier_base_price(tier: str) -> int:
+    if tier == "mega":
+        return 80000
+    if tier == "legendary":
+        return 100000
+    return 50000
+
+
+def has_affordable_auction_bidder(subasta_state: dict, tier: Optional[str] = None) -> bool:
+    """Retorna True si al menos un jugador puede pagar el precio base de la sub-fase."""
+    active_tier = tier or subasta_state.get("current_phase_tier", "normal")
+    base_price = get_tier_base_price(active_tier)
+    players = subasta_state.get("players", {})
+    player_order = subasta_state.get("player_order", list(players.keys()))
+    for u in player_order:
+        p_info = players.get(u) or {}
+        min_open_cost = calculate_auction_cost(base_price, False, bool(p_info.get("a_deuda_active")))
+        if int(p_info.get("money", 0)) >= min_open_cost:
+            return True
+    return False
+
+
+async def init_subasta_round(session: dict) -> bool:
+    """Inicializa una nueva ronda de subasta para un Pokémon. Retorna False si nadie puede pagar el precio base."""
     subasta_state = session["subasta"]
     current_year = subasta_state["current_year"]
     level_cap = get_year_level_cap(current_year)
 
     tier = subasta_state.get("current_phase_tier", "normal")
+    base_price = get_tier_base_price(tier)
+
+    if not has_affordable_auction_bidder(subasta_state, tier):
+        subasta_state["current_auction"] = {
+            "pokemon": {},
+            "base_price": base_price,
+            "current_bid": 0,
+            "high_bidder": None,
+            "assigned_player": None,
+            "folded_players": list(subasta_state.get("player_order", [])),
+            "finished": True,
+            "winner": None,
+            "awaiting_secret_choice": False,
+            "no_affordable_bidders": True,
+            "phase_tier": tier,
+        }
+        return False
 
     def record_missing_pokemon(entry: dict) -> None:
         subasta_state.setdefault("removed_pokemon", []).append(entry)
@@ -1091,13 +1130,6 @@ async def init_subasta_round(session: dict):
     poke_data["is_shiny"] = random.random() < 0.01
     if poke_data["is_shiny"] and poke_data.get("shiny_image_url"):
         poke_data["image_url"] = poke_data["shiny_image_url"]
-
-    # Determinar precio inicial base en múltiplos de 5k
-    base_price = 50000
-    if tier == "mega":
-        base_price = 80000
-    elif tier == "legendary":
-        base_price = 100000
 
     current_year = int(current_year)
     no_touch_players = []
@@ -1138,8 +1170,12 @@ async def init_subasta_round(session: dict):
 
     blocked_union = set(no_touch_players).union(huelga_blocked_players)
     insufficient_funds_players = []
+    master_ball_players = set()
     for u in subasta_state["player_order"]:
         p_info = subasta_state["players"].get(u) or {}
+        inv = normalize_item_inventory(p_info.get("items", {}))
+        if inv.get(orders_data.MASTER_BALL_ITEM, 0) > 0:
+            master_ball_players.add(u)
         min_open_cost = calculate_auction_cost(base_price, False, bool(p_info.get("a_deuda_active")))
         if int(p_info.get("money", 0)) < min_open_cost:
             insufficient_funds_players.append(u)
@@ -1150,14 +1186,20 @@ async def init_subasta_round(session: dict):
         if username not in all_blocked
     ]
     if not eligible_players:
-        # Si nadie puede pujar por Huelga/Se Mira, probar liberando Huelga; si nadie tiene fondos, cerrar el lote sin deuda
+        # Si nadie puede pujar por Huelga/Se Mira, probar liberando Huelga y luego Se Mira
         huelga_blocked_players = []
         eligible_players = [
             username for username in subasta_state["player_order"]
             if username not in set(no_touch_players).union(insufficient_funds_players)
         ]
         if not eligible_players:
-            # Ningún jugador tiene fondos suficientes para el precio base: avanzar fase sin forzar saldo negativo
+            no_touch_players = []
+            eligible_players = [
+                username for username in subasta_state["player_order"]
+                if username not in set(insufficient_funds_players)
+            ]
+        if not eligible_players:
+            # Ningún jugador tiene fondos suficientes para el precio base: cerrar sin forzar saldo negativo
             subasta_state["current_auction"] = {
                 "pokemon": poke_data,
                 "base_price": base_price,
@@ -1169,8 +1211,9 @@ async def init_subasta_round(session: dict):
                 "winner": None,
                 "awaiting_secret_choice": False,
                 "no_affordable_bidders": True,
+                "phase_tier": tier,
             }
-            return
+            return False
 
     order = subasta_state["player_order"]
     turn_idx = subasta_state["auction_turn_index"] % len(order)
@@ -1232,7 +1275,9 @@ async def init_subasta_round(session: dict):
             player.pop("informant_auction_year", None)
             player.pop("informant_auction_rounds_remaining", None)
 
-    initial_folded = list(dict.fromkeys(no_touch_players + huelga_blocked_players + insufficient_funds_players))
+    fold_for_funds = [u for u in insufficient_funds_players if u not in master_ball_players]
+    initial_folded = list(dict.fromkeys(no_touch_players + huelga_blocked_players + fold_for_funds))
+    active_participants = [u for u in order if u not in initial_folded]
 
     subasta_state["current_auction"] = {
         "pokemon": poke_data,
@@ -1251,8 +1296,8 @@ async def init_subasta_round(session: dict):
         "secret_fee": subasta_state.get("secret_fee", 500),
         "hints": hints,
         "finished": False,
-        "winner": assigned_host_player if len(eligible_players) == 1 else None,
-        "awaiting_secret_choice": len(eligible_players) == 1,
+        "winner": assigned_host_player if len(active_participants) == 1 else None,
+        "awaiting_secret_choice": len(active_participants) == 1,
         "reveal_hold_until": None,
         "publicly_revealed": False,
         "pokemon_revealed": base_price >= reveal_price,
@@ -1267,6 +1312,7 @@ async def init_subasta_round(session: dict):
         "was_buyout": False,
         "used_master_ball": False,
     }
+    return True
 
 
 def evolve_single_pokemon(poke: dict, max_lvl: int, target_name: Optional[str] = None) -> bool:
@@ -1446,10 +1492,47 @@ class SubastaPokemonMode(BaseGameMode):
         completed_rounds = int(subasta_state.get("current_phase_rounds_completed", 0) or 0)
         return total_rounds <= 0 or completed_rounds >= total_rounds
 
+    async def _ensure_playable_auction_or_advance_to_events(self, session: dict):
+        """Inicia una ronda jugable o salta sub-fases impagables hasta pasar a Eventos sin bloqueo."""
+        subasta_state = session["subasta"]
+        all_players = list(subasta_state.get("players", {}).keys())
+        current_phases = subasta_state.get("current_year_phases", [])
+
+        while True:
+            if has_affordable_auction_bidder(subasta_state):
+                started = await init_subasta_round(session)
+                auction = subasta_state.get("current_auction") or {}
+                if started is not False and not auction.get("no_affordable_bidders"):
+                    subasta_state.pop("auction_closed_notice", None)
+                    return
+
+            # Ningún jugador puede cubrir el precio base de esta sub-fase: cerrarla y probar la siguiente
+            orders_engine.on_auction_phase_completed(subasta_state)
+            next_idx = int(subasta_state.get("current_pool_phase_index", 0)) + 1
+            if next_idx < len(current_phases):
+                subasta_state["current_pool_phase_index"] = next_idx
+                next_phase = current_phases[next_idx]
+                subasta_state["current_phase_tier"] = next_phase["tier"]
+                subasta_state["current_phase_quota"] = max(1, int(next_phase.get("count", 1)))
+                subasta_state["current_phase_total_rounds"] = subasta_state["current_phase_quota"] * len(all_players)
+                subasta_state["current_phase_rounds_completed"] = 0
+                subasta_state["phase_pokemon_won"] = {u: 0 for u in all_players}
+                subasta_state["current_auction"] = {}
+                continue
+
+            # Sin sub-fases pagables restantes en este año: pasar directo a Eventos
+            current_year = int(subasta_state.get("current_year", 1))
+            subasta_state["current_auction"] = {}
+            subasta_state["auction_closed_notice"] = (
+                f"Subasta del Año {current_year} cerrada automáticamente: ningún jugador tiene fondos suficientes para el precio base."
+            )
+            event_stage = 3 + (current_year - 1) * 4
+            self._start_year_events(subasta_state, event_stage)
+            subasta_state["phase_pokemon_won"] = {u: 0 for u in all_players}
+            return
+
     async def _advance_auction_flow(self, session: dict):
         subasta_state = session["subasta"]
-        quota = subasta_state.get("current_phase_quota", 1)
-        phase_won = subasta_state.setdefault("phase_pokemon_won", {})
         all_players = list(subasta_state["players"].keys())
 
         phase_done = self._phase_is_completed(subasta_state)
@@ -1469,17 +1552,18 @@ class SubastaPokemonMode(BaseGameMode):
                 subasta_state["current_phase_rounds_completed"] = 0
                 subasta_state["phase_pokemon_won"] = {u: 0 for u in all_players}
                 subasta_state["current_auction"] = {}
-                await init_subasta_round(session)
+                await self._ensure_playable_auction_or_advance_to_events(session)
             else:
                 # Todas las sub-fases del año concluyeron: dejar la subasta y entrar a eventos.
                 subasta_state["current_auction"] = {}
+                subasta_state.pop("auction_closed_notice", None)
                 event_stage = 3 + (int(subasta_state.get("current_year", 1)) - 1) * 4
                 self._start_year_events(subasta_state, event_stage)
                 subasta_state["phase_pokemon_won"] = {u: 0 for u in all_players}
         else:
-            # La fase continúa hasta completar su número fijo de rondas.
+            # La fase continúa hasta completar su número fijo de rondas o hasta quedarse sin pujadores con fondos.
             subasta_state["current_auction"] = {}
-            await init_subasta_round(session)
+            await self._ensure_playable_auction_or_advance_to_events(session)
 
     async def _advance_after_reveal_delay(self, session: dict, session_id: str, manager: Any):
         await asyncio.sleep(self.reveal_hold_seconds)
@@ -1827,6 +1911,7 @@ class SubastaPokemonMode(BaseGameMode):
             "current_year_phases": current_year_phases,
             "phase_pokemon_won": phase_pokemon_won,
             "my_phase_pokemon_won": phase_pokemon_won.get(username, 0),
+            "auction_closed_notice": subasta_state.get("auction_closed_notice"),
             **solvency,
         }
 
@@ -2021,7 +2106,7 @@ class SubastaPokemonMode(BaseGameMode):
             self.start_game(session)
             session["started"] = True
             if session["subasta"].get("current_phase_quota", 0) > 0:
-                await init_subasta_round(session)
+                await self._ensure_playable_auction_or_advance_to_events(session)
             await asyncio.to_thread(save_game_session, session["id"], self.key, session["subasta"])
 
             await manager.broadcast(session_id, {
@@ -3340,6 +3425,12 @@ class SubastaPokemonMode(BaseGameMode):
 
             cur = subasta_state["current_stage"]
             if cur < 13:
+                if cur in (2, 6, 10):
+                    orders_engine.on_auction_phase_completed(subasta_state)
+                    subasta_state["current_auction"] = {}
+                    subasta_state["phase_pokemon_won"] = {u: 0 for u in subasta_state.get("players", {})}
+                    subasta_state.pop("auction_closed_notice", None)
+
                 next_stage = cur + 1
                 subasta_state["current_stage"] = next_stage
                 if next_stage not in (4, 8, 12, 13):
@@ -3355,7 +3446,7 @@ class SubastaPokemonMode(BaseGameMode):
                     has_phases = setup_year_auction_phases(subasta_state, 2)
                     if has_phases:
                         subasta_state["current_stage"] = 6  # Salta a Subasta Año 2
-                        await init_subasta_round(session)
+                        await self._ensure_playable_auction_or_advance_to_events(session)
                     else:
                         self._start_year_events(subasta_state, 7)
 
@@ -3369,7 +3460,7 @@ class SubastaPokemonMode(BaseGameMode):
                     has_phases = setup_year_auction_phases(subasta_state, 3)
                     if has_phases:
                         subasta_state["current_stage"] = 10  # Salta a Subasta Año 3
-                        await init_subasta_round(session)
+                        await self._ensure_playable_auction_or_advance_to_events(session)
                     else:
                         self._start_year_events(subasta_state, 11)
 
@@ -4857,7 +4948,7 @@ class SubastaPokemonMode(BaseGameMode):
             has_phases = setup_year_auction_phases(subasta_state, 2)
             if has_phases:
                 subasta_state["current_stage"] = 6
-                await init_subasta_round(session)
+                await self._ensure_playable_auction_or_advance_to_events(session)
             else:
                 self._start_year_events(subasta_state, 7)
         elif current_stage == 9:
@@ -4873,7 +4964,7 @@ class SubastaPokemonMode(BaseGameMode):
             has_phases = setup_year_auction_phases(subasta_state, 3)
             if has_phases:
                 subasta_state["current_stage"] = 10
-                await init_subasta_round(session)
+                await self._ensure_playable_auction_or_advance_to_events(session)
             else:
                 self._start_year_events(subasta_state, 11)
 

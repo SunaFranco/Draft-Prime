@@ -830,8 +830,13 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
 
         ${isAuctionFinished && !isWinnerPendingSecret ? `
           <div class="secret-choice-modal">
-            <h4>🏁 Subasta terminada</h4>
-            <p>Esperando confirmación de <strong>${auction.winner || "Ninguno"}</strong>.</p>
+            ${auction.no_affordable_bidders ? `
+              <h4>🏁 Subasta sin fondos disponibles</h4>
+              <p>Ningún jugador tiene saldo suficiente para cubrir el precio base de esta fase.</p>
+            ` : `
+              <h4>🏁 Subasta terminada</h4>
+              <p>Esperando confirmación de <strong>${auction.winner || "Ninguno"}</strong>.</p>
+            `}
           </div>
         ` : isWinnerPendingSecret ? `
           <div class="secret-choice-modal">
@@ -868,6 +873,11 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
             ` : ""}
           </div>
         `}
+        ${isHost ? `
+          <div class="host-stage-bar" style="margin-top:0.75rem;">
+            <button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Terminar Subasta y pasar a Eventos</button>
+          </div>
+        ` : ""}
       </div>
     </div>
   `;
@@ -881,12 +891,15 @@ export function renderTurnEventsView(data, sessionClient, isHost) {
   const isResolved = myData.resolved_turn;
 
   // V2.0: Si el jugador tiene 3 opciones de evento pendientes de elegir, mostrar pantalla de selección 1-de-3
+  const closedBanner = data.auction_closed_notice
+    ? `<div class="alert-banner text-warning" style="margin-bottom:0.75rem;padding:0.65rem 0.9rem;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);">🏁 ${escapeHtml(data.auction_closed_notice)}</div>`
+    : "";
   if (!isResolved && Array.isArray(data.current_turn_event_choices) && data.current_turn_event_choices.length > 0) {
     const choicesHtml = renderTurnEventChoicesView(data, sessionClient);
     const hostBar = isHost
       ? `<div class="host-stage-bar"><button id="btn-force-next-stage" class="btn btn-secondary btn-small">⏩ Avanzar Etapa</button></div>`
       : "";
-    return choicesHtml + hostBar;
+    return closedBanner + choicesHtml + hostBar;
   }
 
   const isAwaitingResultConfirmation = turnEvent.awaiting_confirmation === true;
