@@ -405,7 +405,7 @@ class PokemonState:
             return True
         if "Flying" in self.types:
             return False
-        if (self.ability or "").lower() == "levitate":
+        if (self.ability or "").lower() in ("levitate", "eelevate", "impulso anguila"):
             return False
         if (self.item or "").lower() == "air balloon":
             return False

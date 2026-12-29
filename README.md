@@ -14,17 +14,17 @@ Originalmente concebida como un prototipo de draft, la plataforma evolucionó ha
 
 ## 🌟 Modos de Juego
 
-### 1. 🔥 Subasta Pokémon (Pokémon Auction Campaign & Draft)
+### 1. 🔥 Subasta Pokémon (Pokémon Auction Campaign & Draft — V2.0)
 Una campaña completa de gestión, draft y batallas dividida en **3 Años cronológicos** y **13 etapas progresivas**:
-- **Subastas en Tiempo Real:** Bids dinámicos mediante WebSockets con cronómetro, presupuestos y control de sala.
-- **Eventos de Turno:** Decisiones estratégicas aleatorias entre rondas con recompensas, riesgos y eventos de mercado.
-- **Fase de Farmeo & Exploración:** Zonas interactivas con encuentros salvajes, búsqueda en basureros (*scavenge*), compra/venta de objetos y Máquinas Técnicas (MTs).
-- **Mecánicas Avanzadas:** Evoluciones automáticas según el año de campaña (Nivel 40 y Nivel 100) y soporte para especies Fusión.
-- **Exportación Showdown:** Generación instantánea del equipo en formato estándar compatible con [Pokémon Showdown](https://pokemonshowdown.com).
-- **⚔️ Arena de Combate PvE:** 
-  - Batallas 6v6 directas en el navegador contra entrenadores legendarios de la franquicia (Líder Brock, Campeona Cynthia, Entrenador Red, etc.).
-  - Motor de combate propio en Python (`pkmn_ai_engine`) que simula el daño oficial de la franquicia, efectividad de tipos, estados alterados, Megaevoluciones, IA con lógica de predicción de cambios (*switch logic*) y registro de combate en español.
-  - Interfaz gráfica responsiva (`pve_battle.html`) optimizada para móviles y escritorio.
+- **Sistema de Órdenes y Misiones Secretas:** Draft secreto inicial de 1 de las 7 Órdenes (Soberbia, Avaricia, Envidia, Ira, Lujuria, Gula y Pereza) con pasivas permanentes, misiones con doble recompensa (Mascota inmediata + Legendario Nv. 100 en Año 3) y eventos exclusivos garantizados.
+- **Subastas en Tiempo Real:** Pujas dinámicas mediante WebSockets, pistas progresivas, Compra Directa (Buyout), presupuestos y control de sala.
+- **Eventos de Turno (Elección 1 de 3):** Cartas positivas, neutrales y negativas con decisiones estratégicas y eventos exclusivos de Orden.
+- **Fase de Farmeo por Zonas:** 6 zonas elementales (`Minas`, `Bosques`, `Ciudad`, `Templo`, `Casino`, `Montañas Nevadas`) con sistema de afinidad (40% / 75% / 100%) y pasivas de Orden.
+- **Fusión Pokémon (`DNA Splicers`):** 1 gratis por año en tienda; combina 2 Pokémon cruzando tipos con probabilidades escaladas según sacrificios legendarios (5% / 15% / 25%).
+- **Reciclador de Objetos (3 → 1):** Recetas exactas por familia (Mentas, Tablas, MTs OP, OmniPiedra, Sitrus Berry, Tier S) y mezcla libre escalada por año.
+- **Quests Globales Secretas:** Misiones ocultas compartidas por toda la sala donde solo el primero obtiene la recompensa: *Llamada Divina* (Arceus + 6 Tablas vía Farmeo) y *Proyecto Génesis* (Genesect + 4 Módulos vía Reciclaje).
+- **Tiendas por Año & Exportación Showdown:** Ruletas progresivas por año (`Ruleta Inicial`, `Ruleta de Utilidad`, `Ruleta MT Táctica`, `Ruleta Mentas`, `Ruleta Choice`, `Ruleta MT OP`) y generación instantánea del equipo para [Pokémon Showdown](https://pokemonshowdown.com).
+- **⚔️ Motor de Combate Integrado (`pkmn_ai_engine`):** Simulador 6v6 en Python con cálculo de daño oficial, estados alterados, hazards, habilidades, Megaevoluciones y texto de combate en español. *(Ver guía completa en [DRAFT_PRIME_V2_GUIA_JUGADORES.pdf](DRAFT_PRIME_V2_GUIA_JUGADORES.pdf)).*
 
 ### 2. 🃏 Yu-Gi-Oh! Cube Draft
 Experiencia clásica y dinámica de draft por sobres de cartas Yu-Gi-Oh!:

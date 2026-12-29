@@ -291,17 +291,18 @@ def _compute_move_effectiveness(
     ignores_def_ability = atk_ability in _MOLD_BREAKER_ABILITIES
 
     # Inmunidades por habilidad o suelo (Ground)
+    _levitate_abilities = ("levitate", "eelevate", "impulso anguila")
     if move_t == "Ground" and not defender.is_grounded():
-        # Si la única razón de no tocar suelo es Levitate y el atacante tiene Mold Breaker, sí golpea
+        # Si la única razón de no tocar suelo es Levitate/Eelevate y el atacante tiene Mold Breaker, sí golpea
         only_levitate = (
             "Flying" not in defender.types
             and (defender.item or "").lower() != "air balloon"
-            and def_ability == "levitate"
+            and def_ability in _levitate_abilities
         )
         if not (ignores_def_ability and only_levitate):
             return 0.0, True
     if not ignores_def_ability:
-        if move_t == "Ground" and def_ability in ("levitate", "earth eater"):
+        if move_t == "Ground" and def_ability in (*_levitate_abilities, "earth eater"):
             return 0.0, True
         if move_t == "Fire" and def_ability in ("flash fire", "well-baked body"):
             return 0.0, True

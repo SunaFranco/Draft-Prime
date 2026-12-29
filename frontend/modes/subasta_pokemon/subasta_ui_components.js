@@ -1254,7 +1254,7 @@ export function renderExportView(data, sessionClient, isHost, selectedPvpIndices
         `}
       </section>
 
-      ${!isMyTeamLocked ? `
+      ${false && !isMyTeamLocked ? `
         <details class="pve-practice-details" style="margin-top: 14px;">
           <summary style="cursor: pointer; font-weight: 700; color: var(--text-main);">🤖 Practicar vs IA</summary>
           <div class="pve-challenge-box" style="margin-top: 10px; padding: 12px; background: var(--bg-deep); border: 1px solid var(--border-dim); display: flex; flex-direction: column; gap: 8px;">
@@ -1436,13 +1436,13 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
       { name: "DNA Splicers", price: 50000, description: "Fusiona dos Pokémon durante la preparación de Showdown." },
       { name: "Caja Misteriosa I", price: 100000, isBox: true, description: "Oran Berry 75%, MT Earthquake 5%, MT Flamethrower 5%, MT Shadow Ball 5%, Cápsula Hab. 5%, Porygon + Objeto Mejora 3%, Pokémon Shiny 1%, $500K 1%" },
       { name: "Regalo del Primo jeque", price: 250000, isBox: true, description: "Galvantula 25%, Scolipede 25%, Sawk 25%, Gardevoir 25% (con Naturaleza y Habilidad aleatorias)" },
+      { name: "Ruleta Inicial", price: 40000, isRoulette: true, description: "Gana un objeto inicial variado aleatorio (Muscle Band, Wise Glasses, Expert Belt, Air Balloon, Scope Lens, Wide Lens, Lum Berry o Sitrus Berry)." },
       { name: "Eviolite", price: 100000 },
       { name: "Sitrus Berry", price: 50000 },
       { name: "MT Fire Punch", price: 30000 },
       { name: "MT Thunder Punch", price: 30000 },
       { name: "MT Ice Punch", price: 30000 },
       { name: "Capsula Habilidad", price: 150000 },
-      { name: "Cambia Formas", price: 75000 },
       { name: "Silk Scarf", price: 50000 },
       { name: "Water Stone", price: 100000 },
       { name: "Fire Stone", price: 100000 },
@@ -1575,8 +1575,11 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
               const entry = activeBoxPokemon[slotPosition];
               if (!entry) return `<div class="pokemon-box-slot is-empty" data-slot-position="${slotPosition}" aria-label="Espacio vacío"></div>`;
               const { poke, pokeIdx } = entry;
-              const slotColorId = POKEMON_CARD_COLORS[pokemonCardColors[pokeIdx]]
-                ? pokemonCardColors[pokeIdx]
+              const slotColorKey = poke.uid
+                ? String(poke.uid)
+                : `${poke.name || "poke"}:${poke.nature || ""}:${poke.ability || ""}:${poke.acquisition_year || ""}`;
+              const slotColorId = POKEMON_CARD_COLORS[pokemonCardColors[slotColorKey]]
+                ? pokemonCardColors[slotColorKey]
                 : "green";
               const slotColor = POKEMON_CARD_COLORS[slotColorId];
               return `
@@ -1604,8 +1607,11 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
           const itemName = poke.item || poke.held_item || 'Sin ítem';
           const abilityName = poke.ability || 'Desconocida';
           const natureName = formatNature(poke.nature);
-          const pokemonCardColorId = POKEMON_CARD_COLORS[pokemonCardColors[pokeIdx]]
-            ? pokemonCardColors[pokeIdx]
+          const pokemonColorKey = poke.uid
+            ? String(poke.uid)
+            : `${poke.name || "poke"}:${poke.nature || ""}:${poke.ability || ""}:${poke.acquisition_year || ""}`;
+          const pokemonCardColorId = POKEMON_CARD_COLORS[pokemonCardColors[pokemonColorKey]]
+            ? pokemonCardColors[pokemonColorKey]
             : "green";
           const pokemonCardColor = POKEMON_CARD_COLORS[pokemonCardColorId];
           const pokemonColorOptions = Object.entries(POKEMON_CARD_COLORS).map(([colorId, color]) => `
@@ -1696,7 +1702,7 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
             <div
               class="poke-inventory-item pokemon-info-card"
               data-poke-idx="${pokeIdx}"
-              data-pokemon-color-key="${pokeIdx}"
+              data-pokemon-color-key="${escapeHtml(pokemonColorKey)}"
               data-color-id="${pokemonCardColorId}"
               ${pokeIdx === visibleSelectedPokemonIndex ? "" : "hidden"}
               style="--pokemon-accent: ${pokemonCardColor.hex}; --pokemon-accent-rgb: ${pokemonCardColor.rgb}"
@@ -2149,6 +2155,15 @@ export function renderMyPokemonInventory(data, sessionClient, isHost, activeBoxI
 }
 
 export const BOX_ODDS_DATA = {
+  "Ruleta Inicial": {
+    title: "Ruleta Inicial",
+    price: "$40K",
+    note: "Al comprarla, obtienes uno de estos 8 objetos iniciales variados con la misma probabilidad (12.5% c/u):",
+    items: [
+      "Muscle Band", "Wise Glasses", "Expert Belt", "Air Balloon",
+      "Scope Lens", "Wide Lens", "Lum Berry", "Sitrus Berry",
+    ].map((name) => ({ name, rate: "12.5%", tier: "common", image: buildItemSpriteUrl(name) })),
+  },
   "Ruleta de Utilidad": {
     title: "Ruleta de Utilidad",
     price: "$60K",

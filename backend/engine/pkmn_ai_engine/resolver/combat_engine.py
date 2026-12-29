@@ -989,6 +989,10 @@ class CombatEngine:
                     })
                     self._check_and_emit_faint(side, actor, events)
 
+                # Habilidades que suben stats al debilitar un objetivo (Eelevate / Impulso Anguila, Beast Boost, Moxie, etc.)
+                if fainted_now and not actor.is_fainted and actor.current_hp > 0:
+                    self._apply_on_ko_ability(side, actor, events)
+
         if num_hits > 1 and hit_count_actual > 0:
             events.append({
                 "type": "MESSAGE",
@@ -2372,6 +2376,30 @@ class CombatEngine:
             # Distribución oficial de Showdown: 35% 2 golpes, 35% 3 golpes, 15% 4 golpes, 15% 5 golpes
             return random.choices([2, 3, 4, 5], weights=[35, 35, 15, 15], k=1)[0]
         return random.randint(min_h, max_h)
+
+    def _apply_on_ko_ability(
+        self,
+        side: str,
+        actor: PokemonState,
+        events: List[Dict[str, Any]],
+    ) -> None:
+        """Aplica habilidades que suben estadísticas cuando el usuario debilita a otro Pokémon."""
+        ability = (actor.ability or "").lower()
+        if ability in ("eelevate", "impulso anguila", "beast boost"):
+            # Orden oficial de desempate Showdown: atk > def > spa > spd > spe
+            stat_pairs = [
+                ("atk", actor.stats.atk),
+                ("def", actor.stats.def_),
+                ("spa", actor.stats.spa),
+                ("spd", actor.stats.spd),
+                ("spe", actor.stats.spe),
+            ]
+            best_stat = max(stat_pairs, key=lambda pair: pair[1])[0]
+            self._apply_stat_boosts(side, actor, {best_stat: 1}, events)
+        elif ability in ("moxie", "chilling neigh"):
+            self._apply_stat_boosts(side, actor, {"atk": 1}, events)
+        elif ability in ("grim neigh", "soul-heart"):
+            self._apply_stat_boosts(side, actor, {"spa": 1}, events)
 
     def _apply_stat_boosts(
         self,

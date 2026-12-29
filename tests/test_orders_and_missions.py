@@ -265,8 +265,8 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
 
         resolve_farming_phase(subasta)
 
-        # Pereza gana 3 * $25K ($75K) + Bono Pereza Total Año 1 ($50K) = +$125K
-        self.assertEqual(subasta["players"]["Ash"]["money"], 1125000)
+        # Pereza gana 3 * $15K ($45K) + Bono Pereza Total Año 1 ($40K) = +$85K
+        self.assertEqual(subasta["players"]["Ash"]["money"], 1085000)
 
         # Como completó la misión "pereza_total" en Año 1:
         # 1. Recibe INMEDIATAMENTE a la Mascota (Slaking)
@@ -325,6 +325,7 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
 
         # 1. Envidia Negativo (Complejo de Inferioridad): Ash no puede contrapujar a Gary (Rival Marcado)
         subasta["orders_system"]["players"]["Ash"]["no_counterbid_rival_year"] = 1
+        subasta["current_auction"]["no_counterbid_rival_players"] = ["Ash"]
         err = orders_engine.validate_order_bid_rules(subasta, "Ash", subasta["current_auction"], 55000)
         self.assertIsNotNone(err)
         self.assertIn("Complejo de Inferioridad", err)
@@ -398,7 +399,7 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
         first_item = pending["reward_name"]
         self.assertEqual(subasta["players"]["Ash"]["items"].get(first_item, 0), 1)
 
-        # Ejecutar Re-roll Glotón -> devuelve 1er ítem y da otro distinto gratis
+        # Ejecutar Re-roll Glotón (uso 1/2 en Año 3) -> devuelve 1er ítem y da otro distinto gratis
         await mode.handle_action(
             session, "Ash", "subasta_reroll_roulette", {}, "ws_ash", manager
         )
@@ -407,6 +408,25 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
         remaining_items = [k for k, v in subasta["players"]["Ash"]["items"].items() if v > 0]
         self.assertEqual(len(remaining_items), 1)
         self.assertNotEqual(remaining_items[0], first_item)
+        self.assertEqual(orders_engine.get_gula_rerolls_remaining(subasta, "Ash"), 1)
+
+        # Segundo Re-roll Glotón (uso 2/2 en Año 3)
+        with patch("backend.modes.subasta_pokemon.handler.random.random", return_value=0.99):
+            await mode.handle_action(
+                session, "Ash", "subasta_shop_buy", {"item_name": "Ruleta Choice"}, "ws_ash", manager
+            )
+        self.assertIsNotNone(subasta["orders_system"]["players"]["Ash"]["pending_roulette_reroll"])
+        await mode.handle_action(
+            session, "Ash", "subasta_reroll_roulette", {}, "ws_ash", manager
+        )
+        self.assertEqual(orders_engine.get_gula_rerolls_remaining(subasta, "Ash"), 0)
+
+        # Tercera compra en el mismo año -> ya NO habilita Re-roll Glotón
+        with patch("backend.modes.subasta_pokemon.handler.random.random", return_value=0.99):
+            await mode.handle_action(
+                session, "Ash", "subasta_shop_buy", {"item_name": "Ruleta Choice"}, "ws_ash", manager
+            )
+        self.assertIsNone(subasta["orders_system"]["players"]["Ash"]["pending_roulette_reroll"])
 
     def test_avaricia_usury_debt_embargo_and_interest(self):
         _, session = self._build_session(("Ash", "Gary"))
@@ -456,6 +476,41 @@ class TestOrdersAndMissionsV2(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(data["pool"]), 4)
         self.assertEqual(data["reward"]["name"], "Master Ball")
         self.assertEqual(subasta["players"]["Ash"]["items"].get("Master Ball"), 1)
+
+    @patch("backend.modes.subasta_pokemon.handler.save_game_session")
+    async def test_pereza_free_ticket_consumed_on_paid_dna_splicer_and_year3_exclusive_filter(self, mock_save):
+        mode, session = self._build_session(("Ash", "Gary"))
+        manager = DummyManager()
+        subasta = session["subasta"]
+        self._assign_order(subasta, "Ash", "pereza", "pereza_total")
+        self._assign_order(subasta, "Gary", "gula", "gula_ludopatia")
+
+        # Ash ya reclamó el DNA Splicers gratis del Año 1 y tiene 1 cupón gratis de Pereza
+        subasta["current_stage"] = 4
+        subasta["current_year"] = 1
+        subasta["players"]["Ash"]["free_dna_splicers_claimed_years"] = [1]
+        subasta["orders_system"]["players"]["Ash"]["free_shop_item_tickets"] = 1
+
+        await mode.handle_action(
+            session, "Ash", "subasta_shop_buy", {"item_name": "DNA Splicers"}, "ws_ash", manager
+        )
+        # El cupón DEBE haberse consumido (no quedar infinito)
+        self.assertEqual(subasta["orders_system"]["players"]["Ash"]["free_shop_item_tickets"], 0)
+        self.assertEqual(subasta["players"]["Ash"]["items"].get("DNA Splicers"), 1)
+
+        # Gula puede comprar Ruleta Inicial en Año 1 con descuento (-15% de 40K = 34K)
+        with patch("backend.modes.subasta_pokemon.handler.random.random", return_value=0.99):
+            await mode.handle_action(
+                session, "Gary", "subasta_shop_buy", {"item_name": "Ruleta Inicial"}, "ws_gary", manager
+            )
+        self.assertEqual(subasta["players"]["Gary"]["money"], 1000000 - 34000)
+        self.assertEqual(subasta["orders_system"]["players"]["Gary"]["metrics"]["roulettes_spun"], 1)
+
+        # Eventos exclusivos que dependen de próximo año no se ofrecen en Año 3
+        self.assertIsNone(orders_data.get_order_exclusive_event("avaricia", "neutral", year=3))
+        self.assertIsNone(orders_data.get_order_exclusive_event("pereza", "neutral", year=3))
+        self.assertIsNotNone(orders_data.get_order_exclusive_event("avaricia", "negative", year=3))
+        self.assertIsNotNone(orders_data.get_order_exclusive_event("gula", "positive", year=3))
 
 
 if __name__ == "__main__":

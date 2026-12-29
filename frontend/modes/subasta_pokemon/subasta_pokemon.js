@@ -441,6 +441,9 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     if (event === "subasta_recycle_result") {
       this._lastRecycleResult = data;
       logEvent(`♻️ Reciclador (${data.recipe_label || "Mezcla"}): obtuviste ${data.reward_item}.`);
+      if (data.genesect_drive_found) {
+        logEvent(`🧬 ¡Hallazgo secreto en el Reciclador! Rescataste un módulo perdido: ${data.genesect_drive_found}.`);
+      }
       return true;
     }
     if (event === "subasta_mystery_box_result") {
@@ -1866,9 +1869,12 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
         if (
           itemName.startsWith("Caja Misteriosa")
           || itemName.startsWith("Regalo del Primo")
+          || itemName === "Ruleta Inicial"
           || itemName === "Ruleta Plates"
           || itemName === "Ruleta Piedras"
           || itemName === "Ruleta Mentas"
+          || itemName === "Ruleta de Utilidad"
+          || itemName === "Ruleta MT Táctica"
           || itemName === "Ruleta Choice"
           || itemName === "Ruleta MT OP"
         ) {

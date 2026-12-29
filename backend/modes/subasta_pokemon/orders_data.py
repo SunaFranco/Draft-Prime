@@ -20,22 +20,24 @@ ALL_18_POKEMON_TYPES = {
 }
 
 PEREZA_TOTAL_BONUS_BY_YEAR = {
-    1: 50000,
-    2: 100000,
-    3: 150000,
+    1: 40000,
+    2: 80000,
+    3: 120000,
 }
 
-PEREZA_REST_REWARD_PER_POKE = 25000
+PEREZA_REST_REWARD_PER_POKE = 15000
+PEREZA_REST_MAX_POKES = 8
 PEREZA_SKIP_EVENT_REWARD = 25000
 
-AVARICIA_BASE_INTEREST_RATE = 0.07
-AVARICIA_GOLD_RUSH_INTEREST_RATE = 0.15
+AVARICIA_BASE_INTEREST_RATE = 0.10
+AVARICIA_GOLD_RUSH_INTEREST_RATE = 0.20
 
 ENVIA_RIVAL_SHOP_DISCOUNT = 0.20
 LUJURIA_SPLICER_DISCOUNT = 0.50
 GULA_ROULETTE_DISCOUNT = 0.15
 GULA_FREE_SPIN_CHANCE = 0.20
 GULA_DOUBLE_LOOT_CHANCE = 0.30
+GULA_REROLLS_PER_YEAR = 2
 
 IRA_OFFENSIVE_ITEMS = ["Choice Band", "Life Orb", "Choice Specs"]
 
@@ -98,7 +100,7 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         "requires_marked_rival": False,
         "passive_title": "El Ojo del Banquero",
         "passive_description": (
-            "Ganas 7% de interés sobre tu dinero sobrante al cambiar de Año y puedes ver el saldo "
+            "Ganas 10% de interés sobre tu dinero sobrante al cambiar de Año y puedes ver el saldo "
             "exacto de dinero de todos los rivales en todo momento."
         ),
         "farming_passive_title": "Golpe en el Casino",
@@ -109,8 +111,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
             {
                 "id": "avaricia_derrochador",
                 "name": "Derrochador",
-                "description": "Gastar un acumulado de al menos $500K en compras de la Tienda durante la campaña.",
-                "target": 500000,
+                "description": "Gastar un acumulado de al menos $350K en compras de la Tienda durante la campaña.",
+                "target": 350000,
                 "metric": "shop_spent_total",
             },
             {
@@ -153,8 +155,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
             {
                 "id": "envidia_hurto_maestro",
                 "name": "Hurto Maestro",
-                "description": "Robar con éxito dinero u objetos a rivales en al menos 2 ocasiones (vía eventos o interacciones).",
-                "target": 2,
+                "description": "Robar o copiar con éxito dinero u objetos a rivales al menos 1 vez (vía eventos o interacciones).",
+                "target": 1,
                 "metric": "successful_steals",
             },
             {
@@ -205,15 +207,15 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
             {
                 "id": "ira_remontada",
                 "name": "Remontada Furiosa",
-                "description": "Cerrar el Año 2 habiendo escalado al menos 1 puesto en la clasificación respecto al cierre del Año 1.",
+                "description": "Cerrar el Año 2 habiendo escalado al menos 1 puesto respecto al Año 1 (o manteniendo el 1° lugar).",
                 "target": 1,
                 "metric": "rank_climbed_year2",
             },
             {
                 "id": "ira_dominio_marcial",
                 "name": "Dominio Marcial",
-                "description": "Ganar al menos 2 combates registrados (PvE o PvP) durante la campaña.",
-                "target": 2,
+                "description": "Ganar al menos 3 combates PvP registrados durante la campaña.",
+                "target": 3,
                 "metric": "combats_won",
             },
         ],
@@ -249,8 +251,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
             {
                 "id": "lujuria_variedad",
                 "name": "Variedad Seductora",
-                "description": "Llegar a tener al menos 12 tipos elementales distintos representados en tu Caja de Pokémon.",
-                "target": 12,
+                "description": "Llegar a tener al menos 14 tipos elementales distintos representados en tu Caja de Pokémon.",
+                "target": 14,
                 "metric": "unique_types_in_box",
             },
             {
@@ -276,7 +278,7 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         "passive_title": "Apetito Voraz",
         "passive_description": (
             "15% de descuento en Ruletas, 20% de probabilidad de tirada gratis y Re-roll Glotón: "
-            "puedes devorar un premio de ruleta que no te guste y volver a girar gratis 1 vez."
+            "puedes devorar un premio de ruleta que no te guste y volver a girar gratis (máx. 2 veces por Año)."
         ),
         "farming_passive_title": "Doble Ración",
         "farming_passive_description": (
@@ -324,8 +326,8 @@ ORDERS_CATALOG: Dict[str, Dict[str, Any]] = {
         ),
         "farming_passive_title": "Siesta Remunerada",
         "farming_passive_description": (
-            "Recibes $25K por cada Pokémon que no envíes a farmear. Si descansa todo tu equipo (Pereza Total), "
-            "ganas un bono escalable (+$50K A1, +$100K A2, +$150K A3)."
+            "Recibes $15K por cada Pokémon que no envíes a farmear (máx. 8 Pokémon). Si descansa todo tu equipo (Pereza Total), "
+            "ganas un bono escalable (+$40K A1, +$80K A2, +$120K A3)."
         ),
         "missions": [
             {
@@ -360,6 +362,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_soberbia_pos",
             "order_key": "soberbia",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "positive",
             "title": "👑 Visión del Monarca",
             "description": "Te revela con antelación el primer Pokémon de la subasta del próximo año (stats, habilidad y naturaleza) y recibes +$75K.",
@@ -369,6 +372,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_soberbia_neu",
             "order_key": "soberbia",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "neutral",
             "title": "👑 Desafío de Sangre Azul",
             "description": "Elige un rival: si al inicio del próximo año tienes más dinero que él, ganas +$75K; si él tiene más que tú, le pagas $40K.",
@@ -378,6 +382,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_soberbia_neg",
             "order_key": "soberbia",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "negative",
             "title": "👑 Orgullo Cegador",
             "description": "En las primeras 3 rondas de subasta del próximo año no podrás ver quiénes pujan ni el historial (solo la puja actual y si vas ganando).",
@@ -391,13 +396,14 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "positive",
             "title": "💰 Fiebre del Oro",
-            "description": "Encuentras un lingote dorado: recibes +$80K al instante y tu interés bancario al cambiar de año sube del 7% al 15%.",
+            "description": "Encuentras un lingote dorado: recibes +$80K al instante y tu interés bancario al cambiar de año sube del 10% al 20%.",
             "type": "order_fiebre_oro",
         },
         "neutral": {
             "id": "ev_avaricia_neu",
             "order_key": "avaricia",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "neutral",
             "title": "💰 Préstamo Usurero",
             "description": "Recibes +$200K inmediatos. Al inicio del próximo año deberás devolver $250K (si no te alcanza, te embargan ítems al azar tasados al 50% de su valor).",
@@ -409,7 +415,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "is_order_exclusive": True,
             "category": "negative",
             "title": "💰 Auditoría Fiscal",
-            "description": "Hacienda revisa tus cuentas: pierdes el 15% de tu saldo actual (mínimo $30K) y la tienda te aplica un recargo del 10% el próximo año.",
+            "description": "Hacienda revisa tus cuentas: pierdes el 15% de tu saldo actual (mínimo $30K) y la tienda te aplica un recargo del 10% el próximo año (o este año en Año 3).",
             "type": "order_auditoria_fiscal",
         },
     },
@@ -436,6 +442,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_envidia_neg",
             "order_key": "envidia",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "negative",
             "title": "🎭 Complejo de Inferioridad",
             "description": "Durante las primeras 4 rondas de subasta del próximo año tienes estrictamente prohibido contrapujar a tu Rival Marcado si él lidera un lote.",
@@ -447,6 +454,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_ira_pos",
             "order_key": "ira",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "positive",
             "title": "💥 Puño Furia",
             "description": "Tu próximo Pokémon ganado en subasta recibe automáticamente un objeto ofensivo de combate Tier S (Choice Band, Life Orb o Choice Specs).",
@@ -456,6 +464,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_ira_neu",
             "order_key": "ira",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "neutral",
             "title": "💥 Duelo a Muerte",
             "description": "En la próxima subasta donde compitas contra otro jugador, el perdedor del lote (quien pujó justo antes del ganador) pagará $50K al vencedor.",
@@ -465,6 +474,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_ira_neg",
             "order_key": "ira",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "negative",
             "title": "💥 Furia Descontrolada",
             "description": "En la primera subasta donde pujes el próximo año, tu incremento mínimo pasa a $20K y no puedes retirarte hasta alcanzar el reveal price o ganar.",
@@ -494,6 +504,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_lujuria_neg",
             "order_key": "lujuria",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "negative",
             "title": "💋 Fascinación Tóxica",
             "description": "En la próxima subasta, si ganas un Pokémon que no comparta tipo elemental con ninguno de tu caja, pagas una multa de $35K.",
@@ -543,6 +554,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_pereza_neu",
             "order_key": "pereza",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "neutral",
             "title": "💤 Huelga de Brazos Caídos",
             "description": "Puedes elegir quedarte dormido y no participar en la primera mitad de la subasta del próximo año a cambio de +$100K limpios al instante.",
@@ -552,6 +564,7 @@ ORDER_EXCLUSIVE_EVENTS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "id": "ev_pereza_neg",
             "order_key": "pereza",
             "is_order_exclusive": True,
+            "requires_next_year": True,
             "category": "negative",
             "title": "💤 Apatía Extrema",
             "description": "En la subasta del próximo año, tras pujar no puedes volver a pujar hasta que todos los demás jugadores activos hayan pujado al menos una vez.",
@@ -578,12 +591,20 @@ def get_order_mission(order_key: Optional[str], mission_id: Optional[str]) -> Op
     return None
 
 
-def get_order_exclusive_event(order_key: Optional[str], category: str) -> Optional[Dict[str, Any]]:
+def get_order_exclusive_event(
+    order_key: Optional[str],
+    category: str,
+    year: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
     order_events = ORDER_EXCLUSIVE_EVENTS.get(str(order_key or "").strip().lower())
     if not order_events:
         return None
     ev = order_events.get(category)
-    return copy.deepcopy(ev) if ev else None
+    if not ev:
+        return None
+    if year is not None and int(year) >= 3 and ev.get("requires_next_year"):
+        return None
+    return copy.deepcopy(ev)
 
 
 def generate_order_draft_offers(player_usernames: List[str], offers_per_player: int = 3) -> Dict[str, List[str]]:
@@ -665,6 +686,7 @@ def create_empty_player_order_state(draft_offers: List[str]) -> Dict[str, Any]:
         "chimera_pvp_played_years": [],
         "year1_rank": None,
         "pending_roulette_reroll": None,
+        "gula_rerolls_used_by_year": {},
     }
 
 

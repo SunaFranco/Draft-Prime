@@ -31,6 +31,22 @@ function buildUnownSpriteUrl(letter) {
   return `https://play.pokemonshowdown.com/sprites/gen5/unown-${lower}.png`;
 }
 
+const DRIVE_LABELS = {
+  "Burn Drive": { short: "🔥", es: "PiroROM" },
+  "Chill Drive": { short: "❄️", es: "CrioROM" },
+  "Douse Drive": { short: "💧", es: "HidroROM" },
+  "Shock Drive": { short: "⚡", es: "FulgoROM" },
+};
+
+function getDriveShort(driveName) {
+  return DRIVE_LABELS[driveName]?.short || "◆";
+}
+
+function getDriveLabelEs(driveName) {
+  const info = getItemTextEs(driveName);
+  return info?.es || DRIVE_LABELS[driveName]?.es || driveName;
+}
+
 export function renderGlobalQuestsHud(state) {
   const gq = state?.global_quests;
   if (!gq || !gq.has_visible_quests || !Array.isArray(gq.quests) || !gq.quests.length) {
@@ -51,6 +67,23 @@ export function renderGlobalQuestsHud(state) {
         <div class="quest-hud-item">
           <span class="quest-hud-name">✦ ${escapeHtml(quest.name)}</span>
           <span class="quest-hud-runes">${runesHtml}</span>
+          ${statusHtml}
+        </div>
+      `;
+    }
+    if (quest.key === "proyecto_genesis") {
+      const ownedSet = new Set(quest.owned_drives || []);
+      const drivesHtml = (quest.drives || []).map((drive) => {
+        const hasIt = ownedSet.has(drive) || quest.completed_by_me;
+        return `<span class="quest-rune-chip${hasIt ? " is-found" : ""}" title="${escapeHtml(getDriveLabelEs(drive))}">${getDriveShort(drive)}</span>`;
+      }).join("");
+      const statusHtml = quest.completed_by
+        ? `<span class="quest-hud-status is-done">${quest.completed_by_me ? "Completada ✓" : `Lograda por ${escapeHtml(quest.completed_by)}`}</span>`
+        : `<span class="quest-hud-status">${quest.progress_count}/${quest.target_count}</span>`;
+      return `
+        <div class="quest-hud-item">
+          <span class="quest-hud-name">🧬 ${escapeHtml(quest.name)}</span>
+          <span class="quest-hud-runes">${drivesHtml}</span>
           ${statusHtml}
         </div>
       `;
@@ -102,7 +135,22 @@ export function renderGlobalQuestsModal(state) {
           }).join("")}
         </div>
       `
-      : "";
+      : quest.key === "proyecto_genesis"
+        ? `
+          <div class="quest-unown-grid">
+            ${(quest.drives || []).map((drive) => {
+              const ownedDrives = new Set(quest.owned_drives || []);
+              const hasIt = ownedDrives.has(drive) || quest.completed_by_me;
+              return `
+                <div class="quest-unown-slot${hasIt ? " is-found" : ""}">
+                  <img src="${buildPlateSpriteUrl(drive)}" alt="${escapeHtml(getDriveLabelEs(drive))}" class="quest-unown-sprite" loading="lazy" onerror="this.style.display='none'" />
+                  <span class="quest-unown-letter">${escapeHtml(getDriveLabelEs(drive))}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `
+        : "";
 
     const platesHtml = quest.completed_by_me && Array.isArray(quest.plates_granted) && quest.plates_granted.length
       ? `
@@ -205,6 +253,42 @@ export function showGlobalQuestCompletionFeedback(completionEvent, currentUserna
     const removeToast = () => toast.remove();
     toast.querySelector(".global-quest-toast-close")?.addEventListener("click", removeToast);
     window.setTimeout(removeToast, 9000);
+    return;
+  }
+
+  const isGenesis = completionEvent.quest_key === "proyecto_genesis";
+  if (isGenesis) {
+    const genesectImg = completionEvent.pokemon?.image_url || "https://play.pokemonshowdown.com/sprites/gen5/genesect.png";
+    const drives = Array.isArray(completionEvent.drives) ? completionEvent.drives : [];
+    const overlay = document.createElement("div");
+    overlay.className = "event-roulette-overlay arceus-event-overlay";
+    overlay.innerHTML = `
+      <div class="event-roulette-modal arceus-event-modal">
+        <div class="arceus-light-pillar" aria-hidden="true"></div>
+        <div class="event-roulette-kicker">🧬 QUEST SECRETA COMPLETADA</div>
+        <h2>Proyecto Génesis</h2>
+        <div class="arceus-descent-stage">
+          <img src="${escapeHtml(genesectImg)}" alt="Genesect" class="arceus-descent-sprite" />
+        </div>
+        <p class="arceus-event-desc">
+          <strong>Genesect</strong> fue reconstruido y se unió a tu equipo junto con los <strong>4 Módulos elementales</strong>:
+        </p>
+        <div class="arceus-plates-grid">
+          ${drives.map((driveName, idx) => `
+            <div class="arceus-plate-card" style="--plate-idx:${idx}">
+              <span class="arceus-plate-rune">${getDriveShort(driveName)}</span>
+              <img src="${buildPlateSpriteUrl(driveName)}" alt="" class="arceus-plate-icon" onerror="this.style.display='none'" />
+              <span>${escapeHtml(getDriveLabelEs(driveName))}</span>
+            </div>
+          `).join("")}
+        </div>
+        <button type="button" class="btn btn-primary btn-large" id="btn-accept-arceus-quest">Activar a Genesect</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector("#btn-accept-arceus-quest")?.addEventListener("click", () => {
+      overlay.remove();
+    });
     return;
   }
 

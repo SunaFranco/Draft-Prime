@@ -119,6 +119,60 @@ class TestGlobalQuests(unittest.TestCase):
         self.assertIn("Empate en Llamada Divina entre alice y bob", evt["message"])
         self.assertIn("Arceus eligió a bob", evt["message"])
 
+    def test_proyecto_genesis_hidden_no_duplicates_and_first_winner_only(self):
+        state = self._make_state()
+        rng = random.Random(99)
+
+        # Oculta para ambos al inicio
+        self.assertFalse(quests_engine.build_client_quests_payload(state, "alice")["has_visible_quests"])
+        self.assertFalse(quests_engine.build_client_quests_payload(state, "bob")["has_visible_quests"])
+
+        # Alice rescata los 4 Módulos sin duplicados
+        found = []
+        for _ in range(4):
+            drive = quests_engine.roll_recycle_genesect_drive(state, "alice", rng=rng, drop_chance=1.0)
+            self.assertIsNotNone(drive)
+            found.append(drive)
+        self.assertEqual(set(found), set(quests_data.PROYECTO_GENESIS_DRIVES))
+
+        # Bob aún no descubre la quest antes de completarse
+        self.assertFalse(quests_engine.build_client_quests_payload(state, "bob")["has_visible_quests"])
+
+        evt = quests_engine.try_complete_proyecto_genesis(
+            subasta_state=state,
+            username="alice",
+            add_item_fn=subasta_handler.add_item_to_inventory,
+            fetch_pokemon_fn=lambda name, lvl: {
+                "name": name,
+                "level": lvl,
+                "types": ["Bug", "Steel"],
+                "ability": "Download",
+                "nature": "Hasty",
+                "image_url": "https://play.pokemonshowdown.com/sprites/gen5/genesect.png",
+            },
+            level_cap=40,
+            ensure_boxes_fn=subasta_handler.ensure_player_pokemon_boxes,
+        )
+        self.assertIsNotNone(evt)
+        self.assertEqual(evt["quest_key"], quests_data.PROYECTO_GENESIS_KEY)
+        self.assertEqual(evt["winner"], "alice")
+        self.assertEqual(set(evt["drives"]), set(quests_data.PROYECTO_GENESIS_DRIVES))
+
+        # Genesect está en el equipo de Alice y los 4 Módulos en su inventario
+        self.assertEqual(len(state["players"]["alice"]["pokemon"]), 1)
+        self.assertEqual(state["players"]["alice"]["pokemon"][0]["name"], "Genesect")
+        self.assertEqual(state["players"]["alice"]["pokemon"][0]["level"], 40)
+        for drive in quests_data.PROYECTO_GENESIS_DRIVES:
+            self.assertEqual(state["players"]["alice"]["items"].get(drive), 1)
+
+        # Bob ya no puede dropear Módulos pero ahora ve la quest como completada por Alice
+        self.assertIsNone(quests_engine.roll_recycle_genesect_drive(state, "bob", rng=rng, drop_chance=1.0))
+        bob_payload = quests_engine.build_client_quests_payload(state, "bob")
+        self.assertTrue(bob_payload["has_visible_quests"])
+        genesis_q = next(q for q in bob_payload["quests"] if q["key"] == quests_data.PROYECTO_GENESIS_KEY)
+        self.assertEqual(genesis_q["completed_by"], "alice")
+        self.assertFalse(genesis_q["completed_by_me"])
+
 
 if __name__ == "__main__":
     unittest.main()

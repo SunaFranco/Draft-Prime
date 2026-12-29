@@ -73,6 +73,17 @@ def get_player_order_key(subasta_state: dict, username: str) -> Optional[str]:
     return p_order.get("order_key")
 
 
+def get_gula_rerolls_remaining(subasta_state: dict, username: str) -> int:
+    """Devuelve cuántos Re-rolls Glotones le quedan a Gula en el año actual."""
+    p_order = get_player_order_state(subasta_state, username)
+    if not p_order or not p_order.get("confirmed") or p_order.get("order_key") != "gula":
+        return 0
+    current_year = str(int(subasta_state.get("current_year", 1)))
+    used_map = p_order.get("gula_rerolls_used_by_year") or {}
+    used = int(used_map.get(current_year, used_map.get(int(current_year), 0)) or 0)
+    return max(0, orders_data.GULA_REROLLS_PER_YEAR - used)
+
+
 def all_orders_confirmed(subasta_state: dict) -> bool:
     orders_sys = subasta_state.get("orders_system")
     if not isinstance(orders_sys, dict) or not orders_sys.get("enabled"):
@@ -642,7 +653,7 @@ def apply_order_exclusive_event(
         player["money"] = player.get("money", 0) + 80000
         metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 80000
         p_order["interest_rate_override"] = orders_data.AVARICIA_GOLD_RUSH_INTEREST_RATE
-        return True, "💰 Fiebre del Oro: +$80K recibidos y tu interés bancario sube al 15% para el próximo cambio de año."
+        return True, "💰 Fiebre del Oro: +$80K recibidos y tu interés bancario sube al 20% para el próximo cambio de año."
 
     if ev_type == "order_prestamo_usurero":
         accept = payload.get("accept", True)
@@ -656,9 +667,10 @@ def apply_order_exclusive_event(
     if ev_type == "order_auditoria_fiscal":
         loss = max(30000, int(round(max(0, player.get("money", 0)) * 0.15)))
         player["money"] = player.get("money", 0) - loss
-        p_order["shop_tax_multiplier_year"] = next_year
+        tax_target_year = current_year if current_year >= 3 else next_year
+        p_order["shop_tax_multiplier_year"] = tax_target_year
         p_order["shop_tax_multiplier"] = 1.10
-        return True, f"💰 Auditoría Fiscal: perdiste ${loss // 1000}K y tendrás +10% de recargo en la tienda del Año {next_year}."
+        return True, f"💰 Auditoría Fiscal: perdiste ${loss // 1000}K y tendrás +10% de recargo en la tienda del Año {tax_target_year}."
 
     # --- ENVIDIA ---
     if ev_type == "order_disfraz_imitador":
@@ -1080,13 +1092,13 @@ def on_year_transition(
                         "warning",
                     )
 
-        # 5. Ira M2: Remontada Furiosa (guardar puesto Año 1; evaluar subida al cerrar Año 2)
+        # 5. Ira M2: Remontada Furiosa (guardar puesto Año 1; evaluar subida o mantener 1° al cerrar Año 2)
         rank_now, _ = get_player_standing_position(subasta_state, username)
         if old_year == 1 and new_year == 2:
             p_order["year1_rank"] = rank_now
         elif old_year == 2 and new_year == 3:
             y1_rank = p_order.get("year1_rank")
-            if y1_rank is not None and rank_now < int(y1_rank):
+            if y1_rank is not None and (rank_now < int(y1_rank) or (int(y1_rank) == 1 and rank_now == 1)):
                 metrics["rank_climbed_year2"] = 1
 
         # 6. Lujuria M1: Quimera Viviente (sobrevivió todos los PvP de 1 año completo: Año 1 o Año 2)
@@ -1186,6 +1198,8 @@ def build_client_order_payload(subasta_state: dict, username: str) -> dict:
         "free_shop_item_tickets": int(p_state.get("free_shop_item_tickets", 0)),
         "pending_usury_debt": int(p_state.get("pending_usury_debt", 0)),
         "pending_roulette_reroll": copy.deepcopy(p_state.get("pending_roulette_reroll")),
+        "gula_rerolls_remaining": get_gula_rerolls_remaining(subasta_state, username),
+        "gula_rerolls_per_year": orders_data.GULA_REROLLS_PER_YEAR,
         "monarch_vision_preview": copy.deepcopy(p_state.get("monarch_vision_preview")),
         "last_combat_lost_pokemon_names": list(p_state.get("last_combat_lost_pokemon_names") or []),
         "last_combat_won_pokemon_names": list(p_state.get("last_combat_won_pokemon_names") or []),

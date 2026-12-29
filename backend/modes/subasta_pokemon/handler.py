@@ -7,6 +7,7 @@ import copy
 import math
 import random
 import time
+import uuid
 from typing import Dict, List, Any, Optional
 from backend.modes.base import BaseGameMode
 from backend.modes.subasta_pokemon import poke_api, events_data, showdown, orders_data, orders_engine, quests_engine, pvp_tournament, recycler
@@ -251,6 +252,8 @@ def ensure_player_pokemon_boxes(player: dict) -> List[dict]:
     for pokemon in player.get("pokemon", []):
         if pokemon.get("box_id") not in valid_box_ids:
             pokemon["box_id"] = default_box_id
+        if not pokemon.get("uid"):
+            pokemon["uid"] = str(uuid.uuid4())
     return boxes
 
 
@@ -306,6 +309,7 @@ ITEM_SHOP_PRICES = {
     "Dawn Stone": 100000,
     "Shiny Stone": 100000,
     "Cambia Formas": 75000,
+    "Ruleta Inicial": 40000,
     "Ruleta Plates": 20000,
     "Ruleta Piedras": 20000,
     "Flame Orb": 50000,
@@ -473,7 +477,19 @@ TACTICAL_TM_ROULETTE_ITEMS = [
     "MT Substitute",
 ]
 
+STARTER_ROULETTE_ITEMS = [
+    "Muscle Band",
+    "Wise Glasses",
+    "Expert Belt",
+    "Air Balloon",
+    "Scope Lens",
+    "Wide Lens",
+    "Lum Berry",
+    "Sitrus Berry",
+]
+
 YEAR_SHOP_ROULETTES = {
+    "Ruleta Inicial": STARTER_ROULETTE_ITEMS,
     "Ruleta Plates": PLATE_ITEMS,
     "Ruleta Piedras": EVOLUTION_STONE_ITEMS,
     "Ruleta Mentas": MINT_ITEMS,
@@ -488,6 +504,7 @@ YEAR_SHOP_ITEMS = {
         "DNA Splicers",
         "Caja Misteriosa I",
         "Regalo del Primo jeque",
+        "Ruleta Inicial",
         "Eviolite",
         "Sitrus Berry",
         "MT Fire Punch",
@@ -498,7 +515,6 @@ YEAR_SHOP_ITEMS = {
         "Water Stone",
         "Fire Stone",
         "Leaf Stone",
-        
     ],
     2: [
         "DNA Splicers",
@@ -778,17 +794,19 @@ def resolve_farming_phase(subasta_state: dict):
             if zone_poke_count == 3 and zone_success_count == 3 and metrics is not None:
                 metrics["farming_trio_sweeps"] = int(metrics.get("farming_trio_sweeps", 0)) + 1
 
-        # Pereza: Siesta Remunerada ($25K por cada Pokémon que descansa + Bono Pereza Total si descansan todos)
+        # Pereza: Siesta Remunerada ($15K por cada Pokémon que descansa, máx. 8 + Bono Pereza Total si descansan todos)
         if order_key == "pereza" and len(user_pokemon) > 0:
             resting_count = max(0, len(user_pokemon) - len(assigned_indices))
-            if resting_count > 0:
-                rest_cash = resting_count * orders_data.PEREZA_REST_REWARD_PER_POKE
+            paid_resting_count = min(resting_count, orders_data.PEREZA_REST_MAX_POKES)
+            if paid_resting_count > 0:
+                rest_cash = paid_resting_count * orders_data.PEREZA_REST_REWARD_PER_POKE
                 player["money"] += rest_cash
                 if metrics is not None:
                     metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + rest_cash
+                cap_suffix = f" (tope {orders_data.PEREZA_REST_MAX_POKES})" if resting_count > paid_resting_count else ""
                 user_results.append({
                     "pokemon_index": -1,
-                    "pokemon_name": f"💤 Siesta Remunerada ({resting_count} descansando)",
+                    "pokemon_name": f"💤 Siesta Remunerada ({resting_count} descansando{cap_suffix})",
                     "pokemon_id": None,
                     "pokemon_types": [],
                     "zone_key": "siesta",
@@ -798,7 +816,7 @@ def resolve_farming_phase(subasta_state: dict):
                     "reward": format_money_k(rest_cash),
                     "reward_category": "money",
                     "amount": rest_cash,
-                    "order_notes": ["💤 Pereza ($25K por Pokémon descansando)"],
+                    "order_notes": [f"💤 Pereza (${orders_data.PEREZA_REST_REWARD_PER_POKE // 1000}K por Pokémon descansando, máx. {orders_data.PEREZA_REST_MAX_POKES})"],
                 })
             if len(assigned_indices) == 0:
                 total_bonus = orders_data.PEREZA_TOTAL_BONUS_BY_YEAR.get(farm_year, 150000)
@@ -901,14 +919,9 @@ def build_fusion_preview(pokemon_a: dict, pokemon_b: dict, candidates: List[dict
             legendary_weight = 0.0
             fail_weight = 0.0
         else:
-            if legendary_sacrifices == 0:
-                normal_weight = 0.0
-                legendary_weight = legendary_chance
-                fail_weight = 1 - legendary_chance
-            else:
-                normal_weight = 0.0
-                legendary_weight = 1.0
-                fail_weight = 0.0
+            normal_weight = 0.0
+            legendary_weight = legendary_chance
+            fail_weight = 1 - legendary_chance
 
         fail_probability += combo_weight * fail_weight
         for group, weight in ((normal, normal_weight), (legendary, legendary_weight)):
@@ -2268,11 +2281,15 @@ class SubastaPokemonMode(BaseGameMode):
             return True
 
         elif action == "subasta_reroll_roulette":
-            # Gula: Re-roll Glotón (devorar el premio de una ruleta y volver a girar gratis 1 vez)
+            # Gula: Re-roll Glotón (devorar el premio de una ruleta y volver a girar gratis, máx. 2 veces por año)
             player = subasta_state["players"].get(username)
             p_order = orders_engine.get_player_order_state(subasta_state, username)
             if not player or not p_order or p_order.get("order_key") != "gula":
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "Solo la Orden de Gula dispone del Re-roll Glotón."}})
+                return True
+            if orders_engine.get_gula_rerolls_remaining(subasta_state, username) <= 0:
+                p_order["pending_roulette_reroll"] = None
+                await manager.send_personal(websocket, {"event": "error", "data": {"message": f"Ya usaste tus {orders_data.GULA_REROLLS_PER_YEAR} Re-rolls Glotones de este Año."}})
                 return True
             pending = p_order.get("pending_roulette_reroll")
             if not pending:
@@ -2289,8 +2306,16 @@ class SubastaPokemonMode(BaseGameMode):
             add_item_to_inventory(player, new_reward)
             p_order["pending_roulette_reroll"] = None
 
+            year_key = str(int(subasta_state.get("current_year", 1)))
+            used_map = p_order.setdefault("gula_rerolls_used_by_year", {})
+            used_map[year_key] = int(used_map.get(year_key, 0)) + 1
+            remaining_after = orders_engine.get_gula_rerolls_remaining(subasta_state, username)
+
             orders_engine.add_order_notification(
-                subasta_state, username, f"🍔 Re-roll Glotón: devoraste {old_reward} y obtuviste {new_reward}!", "reward"
+                subasta_state,
+                username,
+                f"🍔 Re-roll Glotón: devoraste {old_reward} y obtuviste {new_reward}! (Te quedan {remaining_after}/{orders_data.GULA_REROLLS_PER_YEAR} este Año)",
+                "reward",
             )
             save_game_session(session_id, self.key, subasta_state)
             await manager.send_personal(websocket, {
@@ -4226,12 +4251,31 @@ class SubastaPokemonMode(BaseGameMode):
             reward_item = res["reward_item"]
             add_item_to_inventory(player, reward_item, 1)
 
+            # Quest Global secreta (Proyecto Génesis): baja probabilidad de rescatar un Módulo de Genesect al reciclar
+            found_drive = quests_engine.roll_recycle_genesect_drive(subasta_state, username)
+            completion_evt = None
+            if found_drive:
+                res = {**res, "genesect_drive_found": found_drive}
+                completion_evt = quests_engine.try_complete_proyecto_genesis(
+                    subasta_state=subasta_state,
+                    username=username,
+                    add_item_fn=add_item_to_inventory,
+                    fetch_pokemon_fn=lambda name, lvl: poke_api.fetch_pokemon_data(name, level_cap=lvl),
+                    level_cap=get_year_level_cap(current_year),
+                    ensure_boxes_fn=ensure_player_pokemon_boxes,
+                )
+                if completion_evt:
+                    res["quest_completed"] = completion_evt["quest_key"]
+
             save_game_session(session_id, self.key, subasta_state)
             await manager.send_personal(websocket, {
                 "event": "subasta_recycle_result",
                 "data": res,
             })
-            await self._send_subasta_state_to_user(session, manager, username)
+            if completion_evt:
+                await self._broadcast_subasta_state(session, manager)
+            else:
+                await self._send_subasta_state_to_user(session, manager, username)
             return True
 
         elif action == "subasta_shop_buy":
@@ -4270,7 +4314,9 @@ class SubastaPokemonMode(BaseGameMode):
             # Consumir cupones gratuitos si el precio quedó en $0 por un cupón de Orden
             used_free_shop_ticket = False
             used_free_roulette_ticket = False
-            if price == 0 and item_name != "DNA Splicers" and p_order:
+            claimed_dna_years = [int(y) for y in (player.get("free_dna_splicers_claimed_years") or [])]
+            is_annual_free_dna = (item_name == "DNA Splicers" and current_year not in claimed_dna_years)
+            if price == 0 and not is_annual_free_dna and p_order:
                 if is_roulette and int(p_order.get("free_roulette_tickets", 0)) > 0:
                     p_order["free_roulette_tickets"] = int(p_order["free_roulette_tickets"]) - 1
                     used_free_roulette_ticket = True
@@ -4421,13 +4467,15 @@ class SubastaPokemonMode(BaseGameMode):
                 chosen_reward = random.choice(rewards)
                 add_item_to_inventory(player, chosen_reward)
                 can_reroll = False
-                if order_key == "gula" and p_order:
+                if order_key == "gula" and p_order and orders_engine.get_gula_rerolls_remaining(subasta_state, username) > 0:
                     p_order["pending_roulette_reroll"] = {
                         "box_name": item_name,
                         "reward_name": chosen_reward,
                         "pool": list(rewards),
                     }
                     can_reroll = True
+                elif order_key == "gula" and p_order:
+                    p_order["pending_roulette_reroll"] = None
                 await manager.send_personal(websocket, {
                     "event": "subasta_mystery_box_result",
                     "data": {
@@ -4760,7 +4808,9 @@ class SubastaPokemonMode(BaseGameMode):
                 if p_order and p_order.get("confirmed") and p_order.get("order_key"):
                     used_map = p_order.get("exclusive_events_used") or {}
                     if not used_map.get(category):
-                        exclusive_ev = orders_data.get_order_exclusive_event(p_order["order_key"], category)
+                        exclusive_ev = orders_data.get_order_exclusive_event(
+                            p_order["order_key"], category, year=year
+                        )
                 current_choices[username] = events_data.get_event_choices_for_year(
                     year,
                     turn,

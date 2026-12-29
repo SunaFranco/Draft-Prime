@@ -222,6 +222,7 @@ export function renderOrderHudBanner(state) {
           <p><strong>⚡ ${escapeHtml(ord.passive_title)}:</strong> ${escapeHtml(ord.passive_description)}</p>
           <p><strong>🌾 ${escapeHtml(ord.farming_passive_title)}:</strong> ${escapeHtml(ord.farming_passive_description)}</p>
           ${orders.free_roulette_tickets > 0 ? `<p class="text-success">🎟️ Cupones de ruleta gratis: <strong>${orders.free_roulette_tickets}</strong></p>` : ""}
+          ${ord.key === "gula" ? `<p class="text-muted">🍔 Re-rolls Glotones restantes este Año: <strong>${orders.gula_rerolls_remaining ?? 0}/${orders.gula_rerolls_per_year ?? 2}</strong></p>` : ""}
           ${orders.free_shop_item_tickets > 0 ? `<p class="text-success">🎟️ Cupones de objeto gratis en tienda: <strong>${orders.free_shop_item_tickets}</strong></p>` : ""}
           ${orders.pending_usury_debt > 0 ? `<p class="text-danger">💸 Deuda Usurera pendiente: <strong>$${formatMoneyCompact(orders.pending_usury_debt)}</strong></p>` : ""}
           ${avariciaMoneyPanel}
