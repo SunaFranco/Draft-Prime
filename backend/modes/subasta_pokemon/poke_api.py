@@ -422,32 +422,67 @@ def apply_regional_form(poke: Dict[str, Any], target_name: str) -> bool:
     return True
 
 
-# Muestras base por Tiers para garantizar funcionamiento rápido y offline si la API no responde
-SAMPLE_POKEMON_POOLS = {
-    "normal": [
-        "pikachu", "charizard", "blastoise", "venusaur", "gengar", "lucario", "gardevoir",
-        "snorlax", "dragonite", "gyarados", "arcanine", "machamp", "scizor",
-        "tyranitar", "salamence", "metagross", "garchomp", "volcarona", "greninja"
-    ],
-    "mega": [
-        "venusaur-mega", "charizard-mega-x", "charizard-mega-y", "blastoise-mega",
-        "beedrill-mega", "pidgeot-mega", "alakazam-mega", "slowbro-mega",
-        "gengar-mega", "kangaskhan-mega", "pinsir-mega", "gyarados-mega",
-        "aerodactyl-mega", "ampharos-mega", "steelix-mega", "scizor-mega",
-        "heracross-mega", "houndoom-mega", "tyranitar-mega", "sceptile-mega",
-        "blaziken-mega", "swampert-mega", "gardevoir-mega", "sableye-mega",
-        "mawile-mega", "aggron-mega", "medicham-mega", "manectric-mega",
-        "sharpedo-mega", "camerupt-mega", "altaria-mega", "banette-mega",
-        "absol-mega", "glalie-mega", "salamence-mega", "metagross-mega",
-        "lopunny-mega", "garchomp-mega", "lucario-mega", "abomasnow-mega",
-        "gallade-mega", "audino-mega"
-    ],
-    "legendary": [
-        "mewtwo", "mew", "lugia", "ho-oh", "kyogre", "groudon", "rayquaza",
-        "dialga", "palkia", "giratina", "arceus", "reshiram", "zekrom", "kyurem"
-    ],
-    "mega": list(MEGA_DATA),
+# Muestras base por Año y Tier para garantizar funcionamiento rápido y offline si la API no responde
+SAMPLE_POKEMON_POOLS_BY_YEAR = {
+    1: {
+        "normal": [
+            "bulbasaur", "charmander", "squirtle", "pikachu", "gastly", "abra",
+            "ralts", "riolu", "dratini", "larvitar", "gible", "beldum",
+            "eevee", "butterfree", "furret", "fearow", "sableye", "mawile",
+        ],
+    },
+    2: {
+        "normal": [
+            "ivysaur", "charmeleon", "wartortle", "haunter", "kadabra", "dragonair",
+            "pupitar", "gabite", "metang", "lapras", "heracross", "skarmory",
+            "rotom", "azumarill", "clefable", "nidoking", "slowbro", "scrafty",
+        ],
+        "mega": [
+            "beedrill-mega", "pidgeot-mega", "ampharos-mega", "steelix-mega",
+            "houndoom-mega", "sceptile-mega", "aggron-mega", "manectric-mega",
+            "sharpedo-mega", "camerupt-mega", "altaria-mega", "banette-mega",
+            "absol-mega", "glalie-mega", "abomasnow-mega", "audino-mega",
+        ],
+    },
+    3: {
+        "normal": [
+            "venusaur", "charizard", "blastoise", "gengar", "alakazam", "gyarados",
+            "snorlax", "dragonite", "scizor", "tyranitar", "salamence", "metagross",
+            "garchomp", "lucario", "gardevoir", "volcarona", "greninja", "dragapult",
+        ],
+        "mega": [
+            "venusaur-mega", "charizard-mega-x", "charizard-mega-y", "blastoise-mega",
+            "alakazam-mega", "slowbro-mega", "gengar-mega", "kangaskhan-mega",
+            "pinsir-mega", "gyarados-mega", "aerodactyl-mega", "scizor-mega",
+            "heracross-mega", "tyranitar-mega", "blaziken-mega", "swampert-mega",
+            "gardevoir-mega", "sableye-mega", "mawile-mega", "medicham-mega",
+            "salamence-mega", "metagross-mega", "lopunny-mega", "garchomp-mega",
+            "lucario-mega", "gallade-mega",
+        ],
+        "legendary": [
+            "mewtwo", "mew", "lugia", "ho-oh", "kyogre", "groudon", "rayquaza",
+            "dialga", "palkia", "giratina", "arceus", "reshiram", "zekrom", "kyurem",
+        ],
+    },
 }
+
+SAMPLE_POKEMON_POOLS = {
+    "normal": SAMPLE_POKEMON_POOLS_BY_YEAR[3]["normal"],
+    "mega": list(MEGA_DATA),
+    "legendary": SAMPLE_POKEMON_POOLS_BY_YEAR[3]["legendary"],
+}
+
+
+def get_local_sample_pool(tier: str = "normal", year: Optional[int] = None) -> List[str]:
+    """Devuelve la pool local de respaldo correspondiente al año y tier solicitados."""
+    clean_tier = (tier or "normal").strip().lower()
+    if year is not None:
+        year_map = SAMPLE_POKEMON_POOLS_BY_YEAR.get(int(year), {})
+        if clean_tier in year_map:
+            return year_map[clean_tier]
+        if clean_tier == "mega" and int(year) == 1:
+            return SAMPLE_POKEMON_POOLS_BY_YEAR[2]["mega"]
+    return SAMPLE_POKEMON_POOLS.get(clean_tier, SAMPLE_POKEMON_POOLS["normal"])
 
 # Mapeo aproximado de regiones por ID nacional de Pokémon
 def get_region_by_id(poke_id: int) -> str:
@@ -569,7 +604,7 @@ def get_male_pokemon_slug(name_or_id: str) -> str:
     """Usa la forma por defecto (macho) cuando PokeAPI separa la forma hembra."""
     slug = clean_poke_api_name(name_or_id)
     species_slug = slug.removesuffix("-female").removesuffix("-male")
-    gendered_species = {"jellicent", "oinkologne", "meowstic", "indeedee"}
+    gendered_species = {"jellicent", "oinkologne", "meowstic", "indeedee", "frillish", "basculegion", "pyroar"}
     if species_slug in gendered_species:
         return f"{species_slug}-male"
     default_forms = {
@@ -989,40 +1024,93 @@ def get_random_pokemon_form_choice(base_name: str) -> str:
     return random.choice(options)
 
 
+def normalize_pool_exclusion_key(poke_or_name: Any, tier: Optional[str] = None) -> str:
+    """Normaliza un Pokémon o nombre de pool a una clave estable para evitar repetidos en subasta."""
+    import re
+    clean_tier = (tier or "").strip().lower()
+    if isinstance(poke_or_name, dict):
+        is_mega = bool(poke_or_name.get("is_mega")) or clean_tier == "mega"
+        raw_name = str(poke_or_name.get("name") or poke_or_name.get("base_species") or "")
+    else:
+        raw_name = str(poke_or_name or "")
+        is_mega = clean_tier == "mega" or is_mega_pokemon(raw_name)
+
+    if not raw_name:
+        return ""
+
+    if is_mega:
+        return normalize_mega_slug(raw_name)
+
+    slug = clean_poke_api_name(raw_name)
+    slug = re.sub(
+        r"-(alola|galar|hisui|paldea|paldean|paldea-combat-breed|paldea-blaze-breed|paldea-aqua-breed)$",
+        "",
+        slug,
+    )
+    return slug
+
+
 def get_random_pokemon_from_tier(
     tier: str = "normal",
     year: Optional[int] = None,
     level_cap: int = 20,
     on_pokemon_not_found: Optional[Callable[[dict], None]] = None,
+    excluded_names: Optional[Any] = None,
 ) -> dict:
     """Elige desde una pool y retira de la DB las especies que PokeAPI devuelve como inexistentes."""
     from backend import database
     unavailable_names = set()
+    excluded_keys = {
+        normalize_pool_exclusion_key(item, tier=tier)
+        for item in (excluded_names or [])
+        if item
+    }
+    excluded_keys.discard("")
 
     while True:
-        if not unavailable_names:
+        if not unavailable_names and not excluded_keys:
             chosen_base_name = database.get_random_pokemon_from_db(
                 year=year, auction_type=tier
             )
             selected_from_database = bool(chosen_base_name)
         else:
+            raw_database_pool = database.get_pokemon_pools_from_db(year=year, auction_type=tier)
             database_pool = [
                 name
-                for name in database.get_pokemon_pools_from_db(year=year, auction_type=tier)
+                for name in raw_database_pool
                 if name.casefold() not in unavailable_names
+                and normalize_pool_exclusion_key(name, tier=tier) not in excluded_keys
             ]
+            # Si ya salieron todos los Pokémon de esta pool en la partida, permitir reusar los válidos
+            if not database_pool and raw_database_pool and excluded_keys:
+                print(
+                    f"[WARNING] Todos los Pokémon de la pool '{tier}' (Año {year}) ya salieron en esta partida. "
+                    "Rehabilitando la pool para evitar bloqueo."
+                )
+                database_pool = [
+                    name
+                    for name in raw_database_pool
+                    if name.casefold() not in unavailable_names
+                ]
+
             if database_pool:
                 available_pool = database_pool
                 selected_from_database = True
             else:
                 selected_from_database = False
+                raw_local_pool = get_local_sample_pool(tier, year)
                 available_pool = [
                     name
-                    for name in SAMPLE_POKEMON_POOLS.get(
-                        tier.lower(), SAMPLE_POKEMON_POOLS["normal"]
-                    )
+                    for name in raw_local_pool
                     if name.casefold() not in unavailable_names
+                    and normalize_pool_exclusion_key(name, tier=tier) not in excluded_keys
                 ]
+                if not available_pool and raw_local_pool and excluded_keys:
+                    available_pool = [
+                        name
+                        for name in raw_local_pool
+                        if name.casefold() not in unavailable_names
+                    ]
             if not available_pool:
                 raise RuntimeError(
                     f"No quedan Pokémon disponibles para la pool '{tier}' del año {year}."
@@ -1032,12 +1120,17 @@ def get_random_pokemon_from_tier(
         if not chosen_base_name:
             selected_from_database = False
             print(f"[INFO] [LOCAL] Usando pool estático por defecto (Año {year}, Tipo '{tier}').")
-            local_pool = SAMPLE_POKEMON_POOLS.get(
-                tier.lower(), SAMPLE_POKEMON_POOLS["normal"]
-            )
+            local_pool = get_local_sample_pool(tier, year)
             available_pool = [
-                name for name in local_pool if name.casefold() not in unavailable_names
+                name
+                for name in local_pool
+                if name.casefold() not in unavailable_names
+                and normalize_pool_exclusion_key(name, tier=tier) not in excluded_keys
             ]
+            if not available_pool and local_pool and excluded_keys:
+                available_pool = [
+                    name for name in local_pool if name.casefold() not in unavailable_names
+                ]
             if not available_pool:
                 raise RuntimeError(
                     f"No quedan Pokémon disponibles para la pool local '{tier}' del año {year}."

@@ -622,7 +622,18 @@ def apply_order_exclusive_event(
         metrics["events_and_farm_earned"] = int(metrics.get("events_and_farm_earned", 0)) + 75000
         # Pre-sortear el primer Pokémon del próximo año para revelarlo
         next_tier = "normal"
-        preview_poke = poke_api.get_random_pokemon_from_tier(next_tier, next_year, _get_year_level_cap(next_year))
+        seen_pokemon = list(subasta_state.get("seen_auction_pokemon") or [])
+        preview_poke = poke_api.get_random_pokemon_from_tier(
+            next_tier,
+            next_year,
+            _get_year_level_cap(next_year),
+            excluded_names=seen_pokemon,
+        )
+        preview_key = poke_api.normalize_pool_exclusion_key(preview_poke, tier=next_tier)
+        if preview_key:
+            seen_list = subasta_state.setdefault("seen_auction_pokemon", [])
+            if preview_key not in seen_list:
+                seen_list.append(preview_key)
         subasta_state.setdefault("monarch_previews", {})[str(next_year)] = preview_poke
         p_order["monarch_vision_preview"] = preview_poke
         msg = (

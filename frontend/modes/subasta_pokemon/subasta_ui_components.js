@@ -772,14 +772,42 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
 
     <div class="auction-grid">
       <!-- Tarjeta del Pokémon Subastado -->
-      <div class="card auction-poke-card">
+      <div class="card auction-poke-card ${auction.ditto_reveal && (canWinnerPreviewPokemon || (isPokemonRevealed && isPubliclyRevealed)) ? 'auction-poke-card--ditto' : ''}">
         ${soldStampHtml}
-        <h3 class="auction-pokemon-title ${canWinnerPreviewPokemon ? 'auction-pokemon-title--winner' : ''}">${isPokemonRevealed || canWinnerPreviewPokemon ? `${poke.is_shiny ? '✨ ' : ''}${poke.name}${poke.is_shiny ? ' ✨' : ''}` : "Pokémon Incógnito"}</h3>
-        <div class="poke-image-wrapper ${isPokemonRevealed || canWinnerPreviewPokemon ? 'poke-image-wrapper--revealed' : ''} ${(isPokemonRevealed || canWinnerPreviewPokemon) && animFlags.animateReveal ? 'subasta-poke-reveal' : ''}">
-          ${isPokemonRevealed || canWinnerPreviewPokemon
-            ? `<img src="${poke.image_url}" alt="${poke.name}" class="poke-thumb poke-thumb--revealed" />`
-            : `<div class="poke-unknown-avatar">❓</div>`}
-        </div>
+        ${(() => {
+          const dittoReveal = auction.ditto_reveal || null;
+          const showDittoReveal = Boolean(dittoReveal && (canWinnerPreviewPokemon || (isPokemonRevealed && isPubliclyRevealed)));
+          const showDittoMorph = Boolean(showDittoReveal && animFlags.animateDittoReveal && dittoReveal.disguised_image_url);
+          const titleText = isPokemonRevealed || canWinnerPreviewPokemon
+            ? `${poke.is_shiny ? '✨ ' : ''}${poke.name}${poke.is_shiny ? ' ✨' : ''}`
+            : "Pokémon Incógnito";
+          const wrapperClasses = [
+            "poke-image-wrapper",
+            (isPokemonRevealed || canWinnerPreviewPokemon) ? "poke-image-wrapper--revealed" : "",
+            showDittoReveal ? "poke-image-wrapper--ditto-reveal" : "",
+            showDittoMorph ? "is-ditto-morphing" : ((isPokemonRevealed || canWinnerPreviewPokemon) && animFlags.animateReveal ? "subasta-poke-reveal" : ""),
+          ].filter(Boolean).join(" ");
+
+          return `
+            <h3 class="auction-pokemon-title ${canWinnerPreviewPokemon ? 'auction-pokemon-title--winner' : ''} ${showDittoReveal ? 'auction-pokemon-title--ditto' : ''}">${titleText}</h3>
+            <div class="${wrapperClasses}">
+              ${showDittoMorph
+                ? `
+                  <img src="${dittoReveal.disguised_image_url}" alt="${escapeHtml(dittoReveal.disguised_name || 'Pokémon')}" class="poke-thumb poke-thumb--ditto-disguise" />
+                  <img src="${poke.image_url}" alt="${escapeHtml(poke.name || 'Ditto')}" class="poke-thumb poke-thumb--revealed poke-thumb--ditto-true" />
+                `
+                : (isPokemonRevealed || canWinnerPreviewPokemon
+                  ? `<img src="${poke.image_url}" alt="${escapeHtml(poke.name || 'Pokémon')}" class="poke-thumb poke-thumb--revealed" />`
+                  : `<div class="poke-unknown-avatar">❓</div>`)}
+            </div>
+            ${showDittoReveal ? `
+              <div class="ditto-reveal-banner ${animFlags.animateDittoReveal ? 'is-animating' : ''}">
+                <span>🟣 ¡PLOT TWIST! <strong>${escapeHtml(dittoReveal.disguised_name || "El Pokémon")}</strong> era un <strong>Ditto</strong></span>
+                <small>Imposter · Timid · Nv. ${poke.level || 20}</small>
+              </div>
+            ` : ""}
+          `;
+        })()}
         ${isPokemonRevealed && auction.finished ? `<p class="base-price"><strong>Adjudicado a:</strong> ${auction.winner || "Ninguno"}</p>` : `<p class="base-price">Precio Inicial: <strong>$${formatMoneyCompact(auction.base_price || 5000)}</strong></p>`}
 
         ${auction.reveal_hold_until ? `
@@ -839,9 +867,14 @@ export function renderAuctionView(data, sessionClient, isHost, animFlags = {}) {
             `}
           </div>
         ` : isWinnerPendingSecret ? `
-          <div class="secret-choice-modal">
-            <h4>🎉 ¡Ganaste a ${poke.name || 'este Pokémon'}!</h4>
-            <p>¿Ocultar a <strong>${poke.name}</strong> por <strong>$${formatMoneyCompact(secretCost)}</strong> (10%)?</p>
+          <div class="secret-choice-modal ${auction.ditto_reveal ? 'secret-choice-modal--ditto' : ''}">
+            ${auction.ditto_reveal ? `
+              <h4>🟣 ¡Sorpresa! ¡${escapeHtml(auction.ditto_reveal.disguised_name || 'Este Pokémon')} resultó ser un Ditto!</h4>
+              <p>Habilidad <strong>Imposter</strong> · Naturaleza <strong>Timid</strong> · Nv. <strong>${poke.level || 20}</strong>. ¿Ocultar a <strong>Ditto</strong> por <strong>$${formatMoneyCompact(secretCost)}</strong> (10%)?</p>
+            ` : `
+              <h4>🎉 ¡Ganaste a ${poke.name || 'este Pokémon'}!</h4>
+              <p>¿Ocultar a <strong>${poke.name}</strong> por <strong>$${formatMoneyCompact(secretCost)}</strong> (10%)?</p>
+            `}
             <div class="btn-group">
               <button id="btn-secret-yes" class="btn btn-primary">🔒 Ocultar · $${formatMoneyCompact(secretCost)}</button>
               <button id="btn-secret-no" class="btn btn-secondary">👁️ Mostrar gratis</button>

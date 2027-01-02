@@ -7115,6 +7115,168 @@ button:hover,
   pointer-events: none;
 }
 
+/* 2b. Revelación de Ditto Impostor (Disfraz -> Destello violeta -> Ditto gelatinoso) */
+.auction-poke-card--ditto {
+  border-color: rgba(217, 70, 239, 0.72);
+  box-shadow: 0 0 28px rgba(192, 38, 211, 0.24);
+}
+
+.auction-pokemon-title--ditto {
+  color: #f0abfc;
+  text-shadow: 0 0 12px rgba(217, 70, 239, 0.55);
+}
+
+.poke-image-wrapper--ditto-reveal {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(217, 70, 239, 0.85);
+  box-shadow: 0 0 22px rgba(217, 70, 239, 0.35);
+}
+
+.poke-image-wrapper--ditto-reveal.is-ditto-morphing .poke-thumb--ditto-disguise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+  z-index: 2;
+  animation: dittoDisguiseMelt 1.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.poke-image-wrapper--ditto-reveal.is-ditto-morphing .poke-thumb--ditto-true {
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  animation: dittoTruePop 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.poke-image-wrapper--ditto-reveal.is-ditto-morphing::after {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(245, 208, 254, 0.95) 0%,
+    rgba(217, 70, 239, 0.75) 40%,
+    rgba(126, 34, 206, 0.25) 70%,
+    transparent 85%
+  );
+  opacity: 0;
+  transform: scale(0.35);
+  animation: dittoMorphFlash 1.55s ease-out forwards;
+}
+
+.ditto-reveal-banner {
+  margin: 10px 0 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(217, 70, 239, 0.22));
+  border: 1px solid rgba(232, 121, 249, 0.65);
+  color: #fae8ff;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+}
+
+.ditto-reveal-banner small {
+  color: #e9d5ff;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+
+.ditto-reveal-banner.is-animating {
+  opacity: 0;
+  animation: dittoBannerPop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 1.05s forwards;
+}
+
+.secret-choice-modal--ditto {
+  border-color: rgba(217, 70, 239, 0.7);
+  background: linear-gradient(180deg, rgba(88, 28, 135, 0.35), rgba(15, 23, 42, 0.88));
+}
+
+@keyframes dittoDisguiseMelt {
+  0% {
+    opacity: 1;
+    transform: scale(1.18);
+    filter: brightness(1) hue-rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.24, 1.08) rotate(-3deg);
+    filter: brightness(1.15) drop-shadow(0 0 12px #d946ef);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.02, 1.28) rotate(3deg);
+    filter: brightness(1.8) saturate(2.2) hue-rotate(285deg) blur(1px);
+  }
+  78% {
+    opacity: 0.4;
+    transform: scale(0.75, 1.35) skewX(6deg);
+    filter: brightness(3) hue-rotate(300deg) blur(4px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.45, 0.45);
+    filter: brightness(3.5) blur(8px);
+    visibility: hidden;
+  }
+}
+
+@keyframes dittoMorphFlash {
+  0%, 42% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  62% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes dittoTruePop {
+  0%, 54% {
+    opacity: 0;
+    transform: scale(0.55);
+    filter: brightness(2.6) saturate(1.8);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1.32, 0.94);
+    filter: brightness(1.25) saturate(1.2);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1.08, 1.26);
+    filter: brightness(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.18);
+    filter: brightness(1);
+  }
+}
+
+@keyframes dittoBannerPop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes subastaSpriteReveal {
   0% {
     filter: brightness(0) contrast(1.4);
@@ -7398,6 +7560,10 @@ button:hover,
   .auction-stat-fill.subasta-stat-animate,
   .poke-image-wrapper--revealed.subasta-poke-reveal .poke-thumb--revealed,
   .poke-image-wrapper--revealed.subasta-poke-reveal::after,
+  .poke-image-wrapper--ditto-reveal.is-ditto-morphing .poke-thumb--ditto-disguise,
+  .poke-image-wrapper--ditto-reveal.is-ditto-morphing .poke-thumb--ditto-true,
+  .poke-image-wrapper--ditto-reveal.is-ditto-morphing::after,
+  .ditto-reveal-banner.is-animating,
   .current-bid-display.subasta-bid-tick span,
   .auction-controls-card.subasta-bid-flash,
   .high-bidder-display strong.subasta-bidder-slide,

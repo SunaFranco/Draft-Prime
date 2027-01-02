@@ -93,6 +93,7 @@ class CombatEngine:
             active_p.volatiles.pop("last_damage_category", None)
             active_p.volatiles.pop("selected_move_category", None)
             active_p.volatiles.pop("switched_in_this_turn", None)
+            active_p.volatiles.pop("pursuit_switch_boost", None)
 
         # 1. Reemplazos obligatorios tras debilitarse en el turno previo (Faint Switches)
         if player_poke.is_fainted and ai_poke.is_fainted:
@@ -147,8 +148,11 @@ class CombatEngine:
             )
 
         # 2. FASE DE CAMBIOS (SWITCHES) — Prioridad +6 sobre cualquier movimiento
+        # Excepción oficial de Showdown: Persecución (Pursuit) intercepta al Pokémon que se retira
+        # antes del cambio con doble potencia (80 BP) y sin poder fallar.
         player_switched = False
         ai_switched = False
+        pursuit_already_executed_by: Optional[str] = None
 
         p_wants_switch = player_action.type.upper() == "SWITCH"
         ai_wants_switch = ai_action.type.upper() == "SWITCH"
@@ -168,11 +172,69 @@ class CombatEngine:
             player_switched = True
             ai_switched = True
         elif p_wants_switch:
-            self._handle_switch("player", player_action.choice, snapshot, events)
-            player_switched = True
+            ai_pre_move = self._resolve_effective_move(ai_poke, ai_action.choice)
+            if ai_pre_move and ai_pre_move.id == "pursuit" and not ai_poke.is_fainted and not player_poke.is_fainted:
+                if ai_action.mega and not snapshot.ai_mega_used and not ai_poke.is_mega:
+                    stone = check_can_mega(ai_poke)
+                    if stone and trigger_mega_evolution(ai_poke, stone):
+                        snapshot.ai_mega_used = True
+                        events.append({
+                            "type": "MEGA_EVOLVE",
+                            "side": "ai",
+                            "pokemon": ai_poke.species,
+                            "pokemon_state": ai_poke.to_dict(),
+                            "text": f"¡La Mega Piedra de {ai_poke.species} rival reacciona! ¡Ha Megaevolucionado!",
+                        })
+                        self._trigger_entry_ability("ai", ai_poke, player_poke, snapshot, events)
+                events.append({
+                    "type": "MESSAGE",
+                    "text": f"¡{ai_poke.species} persigue a {player_poke.species} antes de que pueda retirarse!",
+                })
+                ai_poke.volatiles["pursuit_switch_boost"] = True
+                ai_poke.volatiles["selected_move_category"] = ai_pre_move.category
+                self._execute_action("ai", ai_poke, ai_action, ai_pre_move, player_poke, "player", snapshot, events)
+                ai_poke.volatiles.pop("pursuit_switch_boost", None)
+                pursuit_already_executed_by = "ai"
+            if not player_poke.is_fainted:
+                self._handle_switch("player", player_action.choice, snapshot, events)
+                player_switched = True
         elif ai_wants_switch:
-            self._handle_switch("ai", ai_action.choice, snapshot, events)
-            ai_switched = True
+            p_pre_move = self._resolve_effective_move(player_poke, player_action.choice)
+            if p_pre_move and p_pre_move.id == "pursuit" and not player_poke.is_fainted and not ai_poke.is_fainted:
+                if player_action.mega and not snapshot.player_mega_used and not player_poke.is_mega:
+                    stone = check_can_mega(player_poke)
+                    if stone and trigger_mega_evolution(player_poke, stone):
+                        snapshot.player_mega_used = True
+                        events.append({
+                            "type": "MEGA_EVOLVE",
+                            "side": "player",
+                            "pokemon": player_poke.species,
+                            "pokemon_state": player_poke.to_dict(),
+                            "text": f"¡La Mega Piedra de {player_poke.species} reacciona! ¡Ha Megaevolucionado!",
+                        })
+                        self._trigger_entry_ability("player", player_poke, ai_poke, snapshot, events)
+                events.append({
+                    "type": "MESSAGE",
+                    "text": f"¡{player_poke.species} persigue a {ai_poke.species} antes de que pueda retirarse!",
+                })
+                player_poke.volatiles["pursuit_switch_boost"] = True
+                player_poke.volatiles["selected_move_category"] = p_pre_move.category
+                self._execute_action("player", player_poke, player_action, p_pre_move, ai_poke, "ai", snapshot, events)
+                player_poke.volatiles.pop("pursuit_switch_boost", None)
+                pursuit_already_executed_by = "player"
+            if not ai_poke.is_fainted:
+                self._handle_switch("ai", ai_action.choice, snapshot, events)
+                ai_switched = True
+
+        # Si Persecución ya se ejecutó (con o sin debilitar al rival que salía), el turno de acciones concluyó
+        if pursuit_already_executed_by is not None:
+            self._apply_end_of_turn_effects(snapshot, events)
+            snapshot.turn += 1
+            return TurnResult(
+                events=events,
+                new_snapshot=snapshot,
+                battle_status=self._check_battle_status(snapshot),
+            )
 
         # Si ambos cambiaron de Pokémon en el mismo turno, pasamos directo a los efectos de fin de turno
         if player_switched and ai_switched:
@@ -583,6 +645,11 @@ class CombatEngine:
                 events.append({"type": "MESSAGE", "text": "¡Pero falló! (El objetivo no estaba preparando un ataque)"})
                 return
 
+        # Focus Punch falla si el usuario recibió daño directo antes de atacar este turno
+        if move.id == "focus-punch" and actor.volatiles.get("took_damage_this_turn"):
+            events.append({"type": "MESSAGE", "text": f"¡{actor.species} perdió la concentración y no pudo atacar!"})
+            return
+
         # Poltergeist falla si el objetivo no lleva ningún objeto equipado
         if move.id == "poltergeist" and not defender.item:
             events.append({"type": "MESSAGE", "text": f"¡Pero falló! ({defender.species} no lleva ningún objeto)"})
@@ -740,7 +807,8 @@ class CombatEngine:
                     return
 
         # Chequeo de precisión y evasión (con overrides climáticos, Toxic de Veneno, OHKO, Compound Eyes)
-        if targets_opponent and not self._check_move_accuracy(actor, defender, move, snapshot.weather):
+        pursuit_auto_hit = move.id == "pursuit" and bool(actor.volatiles.get("pursuit_switch_boost"))
+        if targets_opponent and not pursuit_auto_hit and not self._check_move_accuracy(actor, defender, move, snapshot.weather):
             events.append({
                 "type": "MISS",
                 "side": side,
@@ -1837,6 +1905,7 @@ class CombatEngine:
             eff = get_type_effectiveness("Rock", pokemon.types)
             sr_dmg = max(1, math.floor(pokemon.max_hp * 0.125 * eff))
             pokemon.current_hp = max(0, pokemon.current_hp - sr_dmg)
+            pokemon.volatiles["took_damage_this_turn"] = int(pokemon.volatiles.get("took_damage_this_turn", 0)) + sr_dmg
             events.append({
                 "type": "HAZARD_DAMAGE",
                 "side": side,
@@ -1859,6 +1928,7 @@ class CombatEngine:
             frac_map = {1: 1.0 / 8.0, 2: 1.0 / 6.0, 3: 1.0 / 4.0}
             sp_dmg = max(1, math.floor(pokemon.max_hp * frac_map.get(side_cond.spikes, 0.125)))
             pokemon.current_hp = max(0, pokemon.current_hp - sp_dmg)
+            pokemon.volatiles["took_damage_this_turn"] = int(pokemon.volatiles.get("took_damage_this_turn", 0)) + sp_dmg
             events.append({
                 "type": "HAZARD_DAMAGE",
                 "side": side,

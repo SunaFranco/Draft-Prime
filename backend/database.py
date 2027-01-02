@@ -431,51 +431,55 @@ def get_pokemon_pools_from_db(year: Optional[int] = None, auction_type: Optional
         if names:
             return names
 
-    # 1. Si se buscan megas, intentar primero si existe tabla dedicada 'mega_pokemon'
+    def _fetch_from_pokemon_pools(pool_year: Optional[int]) -> List[str]:
+        query = supabase_client.table("pokemon_pools").select("id, year, auction_type, pokemon_pool_cards(pokemon_name, qty)")
+        if pool_year is not None:
+            query = query.eq("year", pool_year)
+        if clean_type:
+            query = query.ilike("auction_type", clean_type)
+
+        res = query.execute()
+        names: List[str] = []
+        for pool_item in res.data or []:
+            for card in pool_item.get("pokemon_pool_cards", []):
+                if card.get("pokemon_name"):
+                    names.extend([card["pokemon_name"]] * (card.get("qty", 1) or 1))
+        return names
+
+    try:
+        names = _fetch_from_pokemon_pools(year)
+        if names:
+            print(f"[OK] [SUPABASE] Se obtuvieron {len(names)} Pokémon de la DB (Año={year}, Tipo='{clean_type}').")
+            return names
+
+        # Si se piden Megas en Año 1 (config personalizada), preferir la pool estándar de Año 2
+        if clean_type == "mega" and year == 1:
+            names_y2 = _fetch_from_pokemon_pools(2)
+            if names_y2:
+                print(f"[OK] [SUPABASE FALLBACK] Obtenidos {len(names_y2)} Megas del Año 2 para Año 1.")
+                return names_y2
+
+        # Fallback general dentro de pokemon_pools respetando el auction_type
+        if clean_type and year is not None:
+            names_fallback = _fetch_from_pokemon_pools(None)
+            if names_fallback:
+                print(f"[OK] [SUPABASE FALLBACK] Obtenidos {len(names_fallback)} Pokémon de tipo '{clean_type}' en la DB.")
+                return names_fallback
+
+    except Exception as e:
+        print(f"[WARNING] Error consultando pokemon_pools en Supabase: {e}")
+
+    # Fallback legado para megas si aún no existen pools de megas por año en pokemon_pools
     if clean_type == "mega":
         try:
             res_mega = supabase_client.table("mega_pokemon").select("name").execute()
             if res_mega.data and len(res_mega.data) > 0:
                 names = [row["name"] for row in res_mega.data if row.get("name")]
                 if names:
-                    print(f"[OK] [SUPABASE] Se obtuvieron {len(names)} Megas desde la tabla 'mega_pokemon'.")
+                    print(f"[OK] [SUPABASE FALLBACK] Se obtuvieron {len(names)} Megas desde la tabla 'mega_pokemon'.")
                     return names
         except Exception:
-            pass  # Si la tabla mega_pokemon no existe, continúa buscando en pokemon_pools
-
-    try:
-        query = supabase_client.table("pokemon_pools").select("id, year, auction_type, pokemon_pool_cards(pokemon_name, qty)")
-        if year is not None:
-            query = query.eq("year", year)
-        if clean_type:
-            query = query.ilike("auction_type", clean_type)
-
-        res = query.execute()
-        if res.data:
-            names = []
-            for pool_item in res.data:
-                for card in pool_item.get("pokemon_pool_cards", []):
-                    if card.get("pokemon_name"):
-                        names.extend([card["pokemon_name"]] * card.get("qty", 1))
-            if names:
-                print(f"[OK] [SUPABASE] Se obtuvieron {len(names)} Pokémon de la DB (Año={year}, Tipo='{clean_type}').")
-                return names
-
-        # Si no encontró resultados exactos con filtro por año, buscar en pokemon_pools respetando el auction_type
-        if clean_type:
-            res_fallback = supabase_client.table("pokemon_pools").select("id, auction_type, pokemon_pool_cards(pokemon_name, qty)").ilike("auction_type", clean_type).execute()
-            if res_fallback.data:
-                names = []
-                for pool_item in res_fallback.data:
-                    for card in pool_item.get("pokemon_pool_cards", []):
-                        if card.get("pokemon_name"):
-                            names.extend([card["pokemon_name"]] * card.get("qty", 1))
-                if names:
-                    print(f"[OK] [SUPABASE FALLBACK] Obtenidos {len(names)} Pokémon de tipo '{clean_type}' en la DB.")
-                    return names
-
-    except Exception as e:
-        print(f"[WARNING] Error consultando pokemon_pools en Supabase: {e}")
+            pass
 
     return []
 
@@ -549,20 +553,7 @@ def remove_pokemon_from_db(
         except Exception as error:
             print(f"[WARNING] No se pudo eliminar '{pokemon_name}' de 'legendarios': {error}")
 
-    if clean_type == "mega":
-        try:
-            response = (
-                supabase_client.table("mega_pokemon")
-                .delete(returning="representation")
-                .eq("name", pokemon_name)
-                .execute()
-            )
-            if response.data:
-                return True
-        except Exception:
-            # Puede que la pool de Megas esté almacenada en pokemon_pools.
-            pass
-
+    deleted = False
     try:
         query = (
             supabase_client.table("pokemon_pools")
@@ -583,7 +574,6 @@ def remove_pokemon_from_db(
                 fallback_query = fallback_query.ilike("auction_type", clean_type)
             pools = fallback_query.execute().data or []
 
-        deleted = False
         for pool in pools:
             for card in pool.get("pokemon_pool_cards") or []:
                 card_name = card.get("pokemon_name")
@@ -596,10 +586,23 @@ def remove_pokemon_from_db(
                     .execute()
                 )
                 deleted = deleted or bool(response.data)
-        return deleted
     except Exception as error:
         print(f"[WARNING] No se pudo eliminar '{pokemon_name}' de 'pokemon_pools': {error}")
-        return False
+
+    if clean_type == "mega" and not deleted:
+        try:
+            response = (
+                supabase_client.table("mega_pokemon")
+                .delete(returning="representation")
+                .eq("name", pokemon_name)
+                .execute()
+            )
+            if response.data:
+                return True
+        except Exception:
+            pass
+
+    return deleted
 
 
 def get_random_pokemon_from_db(year: Optional[int] = None, auction_type: Optional[str] = None) -> Optional[str]:
@@ -613,17 +616,6 @@ def get_random_pokemon_from_db(year: Optional[int] = None, auction_type: Optiona
         names = get_legendary_pokemon_from_db()
         if names:
             return random.choice(names)
-
-    if clean_type == "mega":
-        try:
-            count_res = supabase_client.table("mega_pokemon").select("name", count="exact", head=True).execute()
-            if count_res.count:
-                index = random.randrange(count_res.count)
-                res = supabase_client.table("mega_pokemon").select("name").range(index, index).execute()
-                if res.data:
-                    return res.data[0].get("name")
-        except Exception:
-            pass  # Si la tabla mega_pokemon no existe, continúa buscando en pokemon_pools
 
     def choose_from_pools(pool_year: Optional[int]) -> Optional[str]:
         query = supabase_client.table("pokemon_pools").select("id, pokemon_pool_cards(count)")
@@ -667,10 +659,28 @@ def get_random_pokemon_from_db(year: Optional[int] = None, auction_type: Optiona
         chosen = choose_from_pools(year)
         if chosen:
             return chosen
+        if clean_type == "mega" and year == 1:
+            chosen_y2 = choose_from_pools(2)
+            if chosen_y2:
+                return chosen_y2
         if clean_type and year is not None:
-            return choose_from_pools(None)
+            chosen_any = choose_from_pools(None)
+            if chosen_any:
+                return chosen_any
     except Exception as e:
         print(f"[WARNING] Error eligiendo Pokémon aleatorio desde Supabase: {e}")
+
+    # Fallback legado para megas si pokemon_pools aún no tiene pools de mega por año
+    if clean_type == "mega":
+        try:
+            count_res = supabase_client.table("mega_pokemon").select("name", count="exact", head=True).execute()
+            if count_res.count:
+                index = random.randrange(count_res.count)
+                res = supabase_client.table("mega_pokemon").select("name").range(index, index).execute()
+                if res.data:
+                    return res.data[0].get("name")
+        except Exception:
+            pass
 
     return None
 

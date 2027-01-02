@@ -343,6 +343,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
     this._animTracker = {
       lotKey: null,
       revealedLotKey: null,
+      dittoRevealedLotKey: null,
       statsLotKey: null,
       soldLotKey: null,
       bidAmount: null,
@@ -631,6 +632,14 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       const animateReveal = Boolean(revealKey && this._animTracker.revealedLotKey !== revealKey);
       if (revealKey) this._animTracker.revealedLotKey = revealKey;
 
+      const hasDittoReveal = Boolean(
+        auction.ditto_reveal &&
+        (canWinnerPreview || (isRevealed && auction.publicly_revealed))
+      );
+      const dittoRevealKey = hasDittoReveal ? `${lotKey}:ditto` : null;
+      const animateDittoReveal = Boolean(dittoRevealKey && this._animTracker.dittoRevealedLotKey !== dittoRevealKey);
+      if (dittoRevealKey) this._animTracker.dittoRevealedLotKey = dittoRevealKey;
+
       const hasStats = Boolean(isRevealed && poke && typeof poke.stats === "object" && Object.values(poke.stats).some((v) => Number(v) > 0));
       const statsKey = hasStats ? `${lotKey}:${poke.name || "stats"}` : null;
       const animateStats = Boolean(statsKey && this._animTracker.statsLotKey !== statsKey);
@@ -661,6 +670,7 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       html = renderAuctionView(state, sessionClient, isHost, {
         animateStats,
         animateReveal,
+        animateDittoReveal,
         animateBid,
         animateBidder,
         animateSold,

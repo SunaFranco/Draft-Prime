@@ -77,6 +77,77 @@ def get_year_level_cap(year: int) -> int:
 
 MIN_BID_INCREMENT = 5000
 NO_SE_CONTAR_BID_INCREMENT = 50000
+DITTO_IMPOSTOR_CHANCE = 0.01
+
+
+def build_impostor_ditto_pokemon(
+    level_cap: int,
+    is_shiny: bool = False,
+    disguised_as: Optional[str] = None,
+) -> dict:
+    """Construye un Ditto competitivo (Imposter + Timid) respetando el nivel del año."""
+    ditto = poke_api.fetch_pokemon_data("ditto", level_cap=level_cap)
+    ditto["name"] = "Ditto"
+    ditto["base_species"] = "Ditto"
+    ditto["is_mega"] = False
+    ditto["mega_stone"] = None
+    ditto["level"] = int(level_cap)
+    ditto["ability"] = "Imposter"
+    ditto["ability_slot"] = 3
+    if "Imposter" not in (ditto.get("abilities") or []):
+        ditto["abilities"] = list(ditto.get("abilities") or []) + ["Imposter"]
+    ditto["nature"] = "Timid"
+    ditto["selected_moves"] = ["Transform"]
+    ditto["can_evolve"] = False
+    ditto["evolution_target"] = None
+    ditto["next_evolution_level"] = None
+    ditto["evolution_item"] = None
+    ditto["evolution_trade"] = False
+    ditto["evolution_options"] = []
+    ditto["is_shiny"] = bool(is_shiny)
+    if ditto["is_shiny"] and ditto.get("shiny_image_url"):
+        ditto["image_url"] = ditto["shiny_image_url"]
+    ditto["is_ditto_impostor"] = True
+    if disguised_as:
+        ditto["ditto_disguised_as"] = disguised_as
+    return ditto
+
+
+async def maybe_trigger_ditto_impostor_reveal(auction: dict, level_cap: int) -> bool:
+    """Si el lote era un Ditto disfrazado, lo transforma en Ditto al adjudicarse al ganador."""
+    if not auction or not auction.get("is_ditto_impostor") or auction.get("ditto_revealed"):
+        return False
+
+    original_poke = copy.deepcopy(auction.get("pokemon") or {})
+    disguised_name = original_poke.get("name") or "Pokémon"
+    disguised_image = original_poke.get("image_url") or ""
+    was_shiny = bool(original_poke.get("is_shiny"))
+
+    auction["ditto_disguised_pokemon"] = original_poke
+    auction["ditto_disguised_hints"] = copy.deepcopy(auction.get("hints") or {})
+
+    ditto_poke = await asyncio.to_thread(
+        build_impostor_ditto_pokemon,
+        int(level_cap),
+        was_shiny,
+        disguised_name,
+    )
+    auction["pokemon"] = ditto_poke
+    auction["ditto_revealed"] = True
+    auction["ditto_reveal"] = {
+        "disguised_name": disguised_name,
+        "disguised_image_url": disguised_image,
+        "ditto_name": ditto_poke.get("name") or "Ditto",
+        "ditto_image_url": ditto_poke.get("image_url") or "",
+        "is_shiny": was_shiny,
+    }
+    auction["hints"] = {
+        "primary_type": "Normal",
+        "secondary_type": "No tiene",
+        "ability": "Imposter",
+        "nature": "Timid",
+    }
+    return True
 
 
 def format_money_k(amount: int) -> str:
@@ -1087,6 +1158,16 @@ def has_affordable_auction_bidder(subasta_state: dict, tier: Optional[str] = Non
     return False
 
 
+def record_seen_auction_pokemon(subasta_state: dict, poke_data: dict, tier: Optional[str] = None) -> None:
+    """Registra un Pokémon que ya salió en subasta para que no vuelva a aparecer en la partida."""
+    key = poke_api.normalize_pool_exclusion_key(poke_data, tier=tier)
+    if not key:
+        return
+    seen = subasta_state.setdefault("seen_auction_pokemon", [])
+    if key not in seen:
+        seen.append(key)
+
+
 async def init_subasta_round(session: dict) -> bool:
     """Inicializa una nueva ronda de subasta para un Pokémon. Retorna False si nadie puede pagar el precio base."""
     subasta_state = session["subasta"]
@@ -1120,16 +1201,23 @@ async def init_subasta_round(session: dict) -> bool:
     if pre_rolled and isinstance(pre_rolled, dict):
         poke_data = copy.deepcopy(pre_rolled)
     else:
+        seen_pokemon = list(subasta_state.get("seen_auction_pokemon") or [])
         poke_data = await asyncio.to_thread(
             poke_api.get_random_pokemon_from_tier,
             tier,
             current_year,
             level_cap,
             record_missing_pokemon,
+            seen_pokemon,
         )
+    record_seen_auction_pokemon(subasta_state, poke_data, tier)
     poke_data["is_shiny"] = random.random() < 0.01
     if poke_data["is_shiny"] and poke_data.get("shiny_image_url"):
         poke_data["image_url"] = poke_data["shiny_image_url"]
+    is_ditto_impostor = (
+        poke_api.clean_poke_api_name(poke_data.get("name", "")) != "ditto"
+        and random.random() < DITTO_IMPOSTOR_CHANCE
+    )
 
     current_year = int(current_year)
     no_touch_players = []
@@ -1311,7 +1399,11 @@ async def init_subasta_round(session: dict) -> bool:
         "no_counterbid_rival_players": no_counterbid_rival_players,
         "was_buyout": False,
         "used_master_ball": False,
+        "is_ditto_impostor": is_ditto_impostor,
+        "ditto_revealed": False,
     }
+    if len(active_participants) == 1:
+        await maybe_trigger_ditto_impostor_reveal(subasta_state["current_auction"], level_cap)
     return True
 
 
@@ -1654,6 +1746,21 @@ class SubastaPokemonMode(BaseGameMode):
                 raw_auction.setdefault("assigned_player", assigned_player)
                 save_game_session(session["id"], self.key, subasta_state)
         current_auction = copy.deepcopy(subasta_state.get("current_auction", {}))
+        ditto_revealed = bool(current_auction.get("ditto_revealed"))
+        can_see_ditto_reveal = ditto_revealed and (
+            current_auction.get("winner") == username
+            or bool(current_auction.get("publicly_revealed"))
+        )
+        if ditto_revealed and not can_see_ditto_reveal:
+            if current_auction.get("ditto_disguised_pokemon"):
+                current_auction["pokemon"] = copy.deepcopy(current_auction["ditto_disguised_pokemon"])
+            if current_auction.get("ditto_disguised_hints") is not None:
+                current_auction["hints"] = copy.deepcopy(current_auction["ditto_disguised_hints"])
+            current_auction["ditto_revealed"] = False
+            current_auction.pop("ditto_reveal", None)
+        current_auction.pop("is_ditto_impostor", None)
+        current_auction.pop("ditto_disguised_pokemon", None)
+        current_auction.pop("ditto_disguised_hints", None)
         my_order_key = orders_engine.get_player_order_key(subasta_state, username)
         my_order_state = orders_engine.get_player_order_state(subasta_state, username)
         orders_enabled = bool((subasta_state.get("orders_system") or {}).get("enabled"))
@@ -2054,6 +2161,7 @@ class SubastaPokemonMode(BaseGameMode):
             "match_history": [],
             "event_finished": False,
             "removed_pokemon": [],
+            "seen_auction_pokemon": [],
         }
 
         orders_engine.init_orders_draft(subasta_state)
@@ -2652,6 +2760,10 @@ class SubastaPokemonMode(BaseGameMode):
                 winner = auction["high_bidder"]
                 auction["winner"] = winner
                 auction["awaiting_secret_choice"] = True
+                await maybe_trigger_ditto_impostor_reveal(
+                    auction,
+                    get_year_level_cap(int(subasta_state.get("current_year", 1))),
+                )
 
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
@@ -2714,6 +2826,10 @@ class SubastaPokemonMode(BaseGameMode):
             auction["used_master_ball"] = used_master_ball
             hint_thresholds = auction.get("hint_thresholds", {})
             auction["hints"] = poke_api.get_auction_hints(auction["pokemon"], max(buyout_price, int(auction["buyout_price"])), hint_thresholds)
+            await maybe_trigger_ditto_impostor_reveal(
+                auction,
+                get_year_level_cap(int(subasta_state.get("current_year", 1))),
+            )
 
             save_game_session(session_id, self.key, subasta_state)
             await self._broadcast_subasta_state(session, manager)
@@ -4526,10 +4642,14 @@ class SubastaPokemonMode(BaseGameMode):
                     }
                 else:
                     from backend import database
-                    chosen_poke = database.get_random_pokemon_from_db(year=1, auction_type="normal")
+                    box_year = int(subasta_state.get("current_year", 1))
+                    box_level_cap = get_year_level_cap(box_year)
+                    chosen_poke = database.get_random_pokemon_from_db(year=box_year, auction_type="normal")
                     if not chosen_poke:
-                        chosen_poke = random.choice(poke_api.SAMPLE_POKEMON_POOLS.get("normal", ["Pikachu", "Eevee", "Charmander", "Squirtle", "Bulbasaur"]))
-                    shiny_data = poke_api.fetch_pokemon_data(chosen_poke, level_cap=20)
+                        chosen_poke = random.choice(poke_api.get_local_sample_pool("normal", box_year))
+                    shiny_data = poke_api.fetch_pokemon_data(chosen_poke, level_cap=box_level_cap)
+                    shiny_data["acquisition_year"] = box_year
+                    shiny_data["acquisition_tier"] = "normal"
                     shiny_data["is_shiny"] = True
                     if shiny_data.get("shiny_image_url"):
                         shiny_data["image_url"] = shiny_data["shiny_image_url"]
@@ -4890,7 +5010,12 @@ class SubastaPokemonMode(BaseGameMode):
                 player.get("pokeradar_year") == year
                 and bool(player.get("pokeradar_types"))
             )
-            excluded_event_types = ["pokeradar"] if pokeradar_active else None
+            excluded_event_types = []
+            if pokeradar_active:
+                excluded_event_types.append("pokeradar")
+            if not normalize_item_inventory(player.get("items")):
+                excluded_event_types.append("supply_liquidation")
+            excluded_event_types = excluded_event_types or None
             category = schedule[turn - 1]
 
             if orders_enabled:

@@ -1087,6 +1087,26 @@ POPULAR_MOVES: Dict[str, dict] = {
         "name": "Payback", "type": "Dark", "category": "physical", "base_power": 50, "accuracy": 1.0, "pp": 10,
         "makes_contact": True,
     },
+    "pursuit": {
+        "name": "Pursuit", "type": "Dark", "category": "physical", "base_power": 40, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "assurance": {
+        "name": "Assurance", "type": "Dark", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "focus-punch": {
+        "name": "Focus Punch", "type": "Fighting", "category": "physical", "base_power": 150, "accuracy": 1.0, "priority": -3, "pp": 20,
+        "makes_contact": True,
+    },
+    "fishious-rend": {
+        "name": "Fishious Rend", "type": "Water", "category": "physical", "base_power": 85, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "bolt-beak": {
+        "name": "Bolt Beak", "type": "Electric", "category": "physical", "base_power": 85, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
     "brine": {
         "name": "Brine", "type": "Water", "category": "special", "base_power": 65, "accuracy": 1.0, "pp": 10,
     },

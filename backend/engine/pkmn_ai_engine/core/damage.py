@@ -419,6 +419,15 @@ def calculate_damage(
         base_power *= 2.0
     elif move.id == "payback" and defender.volatiles.get("acted_this_turn"):
         base_power *= 2.0
+    elif move.id == "pursuit" and attacker.volatiles.get("pursuit_switch_boost"):
+        base_power *= 2.0
+    elif move.id == "assurance" and defender.volatiles.get("took_damage_this_turn"):
+        base_power *= 2.0
+    elif move.id in ("fishious-rend", "bolt-beak") and (
+        not defender.volatiles.get("acted_this_turn")
+        or defender.volatiles.get("switched_in_this_turn")
+    ):
+        base_power *= 2.0
     elif move.id in ("solar-beam", "solar-blade") and weather in ("Rain", "Sandstorm", "Snow"):
         base_power *= 0.5
     elif move.id == "misty-explosion" and terrain == "Misty" and attacker.is_grounded():
