@@ -385,6 +385,9 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
       const container = document.getElementById("fusion-preview-results");
       if (container) {
         const entries = Array.isArray(data.pokemon) ? data.pokemon : [];
+        const futureEntries = Array.isArray(data.future_pokemon) ? data.future_pokemon : [];
+        const currentYear = Number(data.current_year || 0);
+        const showYearTag = currentYear === 1 || currentYear === 2;
         container.replaceChildren();
         const combinations = document.createElement("p");
         combinations.textContent = entries.length
@@ -396,11 +399,15 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
           fusionButton.dataset.hasCombinations = String(entries.length > 0);
           fusionButton.disabled = !entries.length || fusionButton.dataset.hasSplicers !== "true";
         }
-        if (entries.length) {
+        if (entries.length || futureEntries.length) {
           const list = document.createElement("ul");
           entries.forEach((entry) => {
             const row = document.createElement("li");
-            row.textContent = `${entry.name} — ${((entry.probability || 0) * 100).toFixed(2)}%${entry.tier === "legendary" ? " (legendario)" : ""}`;
+            const yearLabel = showYearTag && entry.tier !== "legendary" && entry.year
+              ? ` (${entry.year})`
+              : "";
+            const legLabel = entry.tier === "legendary" ? " (legendario)" : "";
+            row.textContent = `${entry.name}${yearLabel} — ${((entry.probability || 0) * 100).toFixed(2)}%${legLabel}`;
             list.appendChild(row);
           });
           if (data.failure_chance && data.failure_chance > 0) {
@@ -408,6 +415,14 @@ export class SubastaPokemonModeUI extends BaseGameModeUI {
             failRow.style.color = "#ef4444";
             failRow.textContent = `Fallo (se pierden ambos Pokémon) — ${(data.failure_chance * 100).toFixed(2)}%`;
             list.appendChild(failRow);
+          }
+          if (showYearTag && futureEntries.length) {
+            futureEntries.forEach((entry) => {
+              const futureRow = document.createElement("li");
+              futureRow.style.opacity = "0.65";
+              futureRow.textContent = `${entry.name} (${entry.year})`;
+              list.appendChild(futureRow);
+            });
           }
           container.appendChild(list);
         }

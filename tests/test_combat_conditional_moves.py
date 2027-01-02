@@ -150,3 +150,73 @@ def test_fishious_rend_and_bolt_beak_double_when_moving_first():
     target.volatiles["acted_this_turn"] = True
     dmg_second, _, _ = calculate_damage(dracovish, target, move, is_critical=False, rng_factor=1.0)
     assert dmg_first >= int(dmg_second * 1.9)
+
+
+def test_regenerator_and_natural_cure_heal_and_emit_events_on_switch():
+    engine = CombatEngine()
+    slowbro = _make_poke("p1", "Slowbro", ["Water", "Psychic"], ["surf"], hp=360, ability="Regenerator")
+    slowbro.current_hp = 180
+    blissey = _make_poke("p2", "Blissey", ["Normal"], ["soft-boiled"], hp=650, ability="Natural Cure")
+    blissey.status = "BRN"
+    opp = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=500, ability="Thick Fat")
+
+    snap = BattleSnapshot(player_active=slowbro, player_bench=[blissey], ai_active=opp, ai_bench=[])
+    res = engine.resolve_turn(snap, Action(type="SWITCH", choice="p2"), Action(type="MOVE", choice="swords-dance"))
+    assert slowbro.current_hp == 300  # 180 + 360//3 = 300
+    assert any("Regeneración" in (ev.get("text") or "") for ev in res.events)
+
+    res2 = engine.resolve_turn(snap, Action(type="SWITCH", choice="p1"), Action(type="MOVE", choice="swords-dance"))
+    assert blissey.status is None
+    assert any("Cura Natural" in (ev.get("text") or "") for ev in res2.events)
+
+
+def test_absorption_abilities_heal_and_boost_on_immune_hit():
+    engine = CombatEngine()
+    vaporeon = _make_poke("p1", "Vaporeon", ["Water"], ["swords-dance"], hp=400, ability="Water Absorb")
+    vaporeon.current_hp = 200
+    attacker = _make_poke("a1", "Blastoise", ["Water"], ["surf"], hp=300, spa=250, ability="Torrent")
+    snap = BattleSnapshot(player_active=vaporeon, player_bench=[], ai_active=attacker, ai_bench=[])
+
+    res = engine.resolve_turn(snap, Action(type="MOVE", choice="swords-dance"), Action(type="MOVE", choice="surf"))
+    assert vaporeon.current_hp == 300  # 200 + 400//4
+    assert any("Absorbe Agua" in (ev.get("text") or "") for ev in res.events)
+
+    # Storm Drain sube +1 SpA al recibir Agua
+    gastrodon = _make_poke("p2", "Gastrodon", ["Water", "Ground"], ["swords-dance"], hp=400, ability="Storm Drain")
+    snap2 = BattleSnapshot(player_active=gastrodon, player_bench=[], ai_active=attacker, ai_bench=[])
+    engine.resolve_turn(snap2, Action(type="MOVE", choice="swords-dance"), Action(type="MOVE", choice="surf"))
+    assert gastrodon.boosts.spa == 1
+
+    # Flash Fire activa el boost de 1.5x a ataques Fuego
+    heatran = _make_poke("p3", "Heatran", ["Fire", "Steel"], ["flamethrower"], hp=350, spa=250, ability="Flash Fire")
+    charizard = _make_poke("a2", "Charizard", ["Fire", "Flying"], ["flamethrower"], hp=300, spa=250, ability="Blaze")
+    snap3 = BattleSnapshot(player_active=heatran, player_bench=[], ai_active=charizard, ai_bench=[])
+    engine.resolve_turn(snap3, Action(type="MOVE", choice="flamethrower"), Action(type="MOVE", choice="flamethrower"))
+    assert heatran.volatiles.get("flash_fire") is True
+
+
+def test_weather_healing_and_imposter_abilities():
+    engine = CombatEngine()
+    ludicolo = _make_poke("p1", "Ludicolo", ["Water", "Grass"], ["swords-dance"], hp=320, ability="Rain Dish")
+    ludicolo.current_hp = 200
+    opp = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=500, ability="Thick Fat")
+    snap = BattleSnapshot(
+        player_active=ludicolo, player_bench=[], ai_active=opp, ai_bench=[], weather="Rain", weather_turns=3
+    )
+    engine.resolve_turn(snap, Action(type="MOVE", choice="swords-dance"), Action(type="MOVE", choice="swords-dance"))
+    assert ludicolo.current_hp == 220  # 200 + 320//16
+
+    # Imposter copia tipos, stats (menos HP), boosts y movimientos con 5 PP al entrar
+    lead = _make_poke("p0", "Pidgey", ["Normal", "Flying"], ["tackle"], hp=150, ability="Keen Eye")
+    ditto = _make_poke("p_ditto", "Ditto", ["Normal"], ["transform"], hp=240, atk=100, spe=100, ability="Imposter")
+    garchomp = _make_poke("a2", "Garchomp", ["Dragon", "Ground"], ["earthquake", "dragon-claw"], hp=360, atk=350, spe=300, ability="Rough Skin")
+    garchomp.boosts.atk = 2
+    snap2 = BattleSnapshot(player_active=lead, player_bench=[ditto], ai_active=garchomp, ai_bench=[])
+    engine.resolve_turn(snap2, Action(type="SWITCH", choice="p_ditto"), Action(type="MOVE", choice="swords-dance"))
+    assert ditto.types == ["Dragon", "Ground"]
+    assert ditto.stats.atk == 350
+    assert ditto.max_hp == 240
+    assert ditto.boosts.atk == 2
+    assert [m.id for m in ditto.moves] == ["earthquake", "dragon-claw"]
+    assert all(m.pp == 5 for m in ditto.moves)
+

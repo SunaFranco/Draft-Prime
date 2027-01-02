@@ -943,8 +943,13 @@ def resolve_farming_phase(subasta_state: dict):
     orders_engine.evaluate_all_players_missions(subasta_state)
 
 
-def build_fusion_preview(pokemon_a: dict, pokemon_b: dict, candidates: List[dict]) -> dict:
-    """Distribuye las probabilidades por combinación y aumenta el peso legendario según los sacrificios."""
+def build_fusion_preview(
+    pokemon_a: dict,
+    pokemon_b: dict,
+    candidates: List[dict],
+    current_year: Optional[int] = None,
+) -> dict:
+    """Distribuye las probabilidades por combinación respetando el año actual y muestra posibles resultados de años futuros."""
     types_a = list(dict.fromkeys(pokemon_a.get("types") or []))
     types_b = list(dict.fromkeys(pokemon_b.get("types") or []))
     legendary_sacrifices = sum(
@@ -953,26 +958,69 @@ def build_fusion_preview(pokemon_a: dict, pokemon_b: dict, candidates: List[dict
     )
     legendary_chance = {0: 0.05, 1: 0.15, 2: 0.25}[legendary_sacrifices]
     combinations = sorted({tuple(sorted((a, b))) for a in types_a for b in types_b})
+
+    target_year = int(current_year) if current_year is not None else None
+
+    def _matches_combo(candidate: dict, combo: tuple) -> bool:
+        one = candidate.get("type1")
+        two = candidate.get("type2")
+        candidate_types = {str(one).casefold()} if one else set()
+        if two:
+            candidate_types.add(str(two).casefold())
+        return candidate_types == {part.casefold() for part in combo}
+
+    # Filtrar candidatos elegibles para el año actual (normales del año actual + legendarios)
+    if target_year is not None:
+        current_candidates = [
+            c for c in candidates
+            if c.get("tier") == "legendary"
+            or c.get("year") is None
+            or int(c.get("year")) == target_year
+        ]
+    else:
+        current_candidates = list(candidates)
+
+    # Calcular resultados posibles en años futuros (solo informativo cuando estás en Año 1 o Año 2)
+    future_pokemon: List[dict] = []
+    if target_year is not None and target_year < 3:
+        seen_future = set()
+        for combo in combinations:
+            for candidate in candidates:
+                c_year = candidate.get("year")
+                if candidate.get("tier") == "legendary" or c_year is None:
+                    continue
+                if int(c_year) <= target_year:
+                    continue
+                if not _matches_combo(candidate, combo):
+                    continue
+                fkey = (str(candidate["name"]).casefold(), int(c_year))
+                if fkey not in seen_future:
+                    seen_future.add(fkey)
+                    future_pokemon.append({
+                        **candidate,
+                        "year": int(c_year),
+                        "combination": " / ".join(combo),
+                    })
+        future_pokemon.sort(key=lambda entry: (int(entry["year"]), entry["name"].casefold()))
+
     available = []
     for combo in combinations:
-        matching = []
-        for candidate in candidates:
-            one = candidate.get("type1")
-            two = candidate.get("type2")
-            candidate_types = {str(one).casefold()} if one else set()
-            if two:
-                candidate_types.add(str(two).casefold())
-            if candidate_types == {part.casefold() for part in combo}:
-                matching.append(candidate)
+        matching = [c for c in current_candidates if _matches_combo(c, combo)]
         if matching:
             available.append((combo, matching))
 
     if not available:
         return {
+            "current_year": target_year,
             "combinations": [],
             "pokemon": [],
+            "future_pokemon": future_pokemon,
             "failure_chance": 0.0,
-            "message": "No hay combinaciones disponibles para estos Pokémon.",
+            "message": (
+                f"No hay combinaciones disponibles en el Año {target_year} para estos Pokémon."
+                if target_year is not None
+                else "No hay combinaciones disponibles para estos Pokémon."
+            ),
         }
 
     combo_weight = 1 / len(available)
@@ -1005,8 +1053,10 @@ def build_fusion_preview(pokemon_a: dict, pokemon_b: dict, candidates: List[dict
                 odds[key]["probability"] += combo_weight * weight / len(group)
 
     return {
+        "current_year": target_year,
         "combinations": [{"types": list(combo)} for combo, _ in available],
         "pokemon": sorted(odds.values(), key=lambda entry: (-entry["probability"], entry["name"].casefold())),
+        "future_pokemon": future_pokemon,
         "failure_chance": round(fail_probability, 4),
     }
 
@@ -2385,8 +2435,9 @@ class SubastaPokemonMode(BaseGameMode):
                     isinstance(idx_a, int) and isinstance(idx_b, int)
                     and idx_a != idx_b and 0 <= idx_a < len(pokemon) and 0 <= idx_b < len(pokemon)
                 ):
+                    fusion_year = int(subasta_state.get("current_year", 1))
                     candidates = await asyncio.to_thread(get_fusion_pokemon_from_db)
-                    preview = build_fusion_preview(pokemon[idx_a], pokemon[idx_b], candidates)
+                    preview = build_fusion_preview(pokemon[idx_a], pokemon[idx_b], candidates, current_year=fusion_year)
                     sacrificed_names = [
                         pokemon[idx_a].get("name", "Pokémon"),
                         pokemon[idx_b].get("name", "Pokémon"),
@@ -4307,8 +4358,9 @@ class SubastaPokemonMode(BaseGameMode):
                 await manager.send_personal(websocket, {"event": "error", "data": {"message": "Necesitas una DNA Splicers para fusionar."}})
                 return True
 
+            fusion_year = int(subasta_state.get("current_year", 1))
             candidates = await asyncio.to_thread(get_fusion_pokemon_from_db)
-            preview = build_fusion_preview(pokemon[first_idx], pokemon[second_idx], candidates)
+            preview = build_fusion_preview(pokemon[first_idx], pokemon[second_idx], candidates, current_year=fusion_year)
             if not preview["pokemon"]:
                 await manager.send_personal(websocket, {"event": "subasta_fusion_preview", "data": preview})
                 return True

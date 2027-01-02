@@ -484,22 +484,25 @@ def get_pokemon_pools_from_db(year: Optional[int] = None, auction_type: Optional
     return []
 
 
-def get_fusion_pokemon_from_db() -> List[dict]:
-    """List Pokémon de pools normales y legendarias con sus tipos persistidos."""
+def get_fusion_pokemon_from_db(year: Optional[int] = None) -> List[dict]:
+    """Lista Pokémon de pools normales (con su año) y legendarias con sus tipos persistidos."""
     if not supabase_client:
         return []
 
     candidates: List[dict] = []
     try:
-        pools = (
+        query = (
             supabase_client.table("pokemon_pools")
-            .select("auction_type, pokemon_pool_cards(pokemon_name, qty, type1, type2)")
-            .execute()
+            .select("year, auction_type, pokemon_pool_cards(pokemon_name, qty, type1, type2)")
         )
+        if year is not None:
+            query = query.eq("year", int(year))
+        pools = query.execute()
         for pool in pools.data or []:
             tier = str(pool.get("auction_type", "")).strip().lower()
             if tier not in ("normal", "legendary"):
                 continue
+            pool_year = int(pool["year"]) if pool.get("year") is not None else None
             for card in pool.get("pokemon_pool_cards", []) or []:
                 if card.get("pokemon_name"):
                     candidates.append({
@@ -507,6 +510,7 @@ def get_fusion_pokemon_from_db() -> List[dict]:
                         "type1": card.get("type1"),
                         "type2": card.get("type2"),
                         "tier": tier,
+                        "year": pool_year,
                     })
     except Exception as error:
         print(f"[WARNING] No se pudieron consultar tipos de pokemon_pool_cards: {error}")
@@ -518,14 +522,15 @@ def get_fusion_pokemon_from_db() -> List[dict]:
             "type1": row.get("type1"),
             "type2": row.get("type2"),
             "tier": "legendary",
+            "year": None,
         } for row in legendary.data or [] if row.get("nombre"))
     except Exception as error:
         print(f"[WARNING] No se pudieron consultar tipos de legendarios: {error}")
 
-    # Una especie puede estar repetida en distintas pools/años. Conservar una entrada.
+    # Conservar una entrada por (especie, año) — legendarios prevalecen sobre duplicados.
     unique = {}
     for candidate in candidates:
-        key = str(candidate["name"]).casefold()
+        key = (str(candidate["name"]).casefold(), candidate.get("year"))
         previous = unique.get(key)
         if previous is None or candidate["tier"] == "legendary":
             unique[key] = candidate

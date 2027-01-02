@@ -206,3 +206,29 @@ def test_auction_no_repeat_pokemon_and_exhaustion_fallback(monkeypatch):
     )
     assert picked_exhausted["name"] in {"Vulpix", "Charmander"}
 
+
+def test_fusion_preview_respects_year_and_lists_future_years():
+    from backend.modes.subasta_pokemon.handler import build_fusion_preview
+
+    candidates = [
+        {"name": "Gible", "type1": "Dragon", "type2": "Ground", "tier": "normal", "year": 1},
+        {"name": "Gabite", "type1": "Dragon", "type2": "Ground", "tier": "normal", "year": 2},
+        {"name": "Garchomp", "type1": "Dragon", "type2": "Ground", "tier": "normal", "year": 3},
+        {"name": "Zygarde", "type1": "Dragon", "type2": "Ground", "tier": "legendary", "year": None},
+    ]
+    poke_a = {"types": ["Dragon"], "acquisition_tier": "normal"}
+    poke_b = {"types": ["Ground"], "acquisition_tier": "normal"}
+
+    p1 = build_fusion_preview(poke_a, poke_b, candidates, current_year=1)
+    assert [e["name"] for e in p1["pokemon"]] == ["Gible", "Zygarde"]
+    assert [(e["name"], e["year"]) for e in p1["future_pokemon"]] == [("Gabite", 2), ("Garchomp", 3)]
+
+    p2 = build_fusion_preview(poke_a, poke_b, candidates, current_year=2)
+    assert [e["name"] for e in p2["pokemon"]] == ["Gabite", "Zygarde"]
+    assert [(e["name"], e["year"]) for e in p2["future_pokemon"]] == [("Garchomp", 3)]
+
+    p3 = build_fusion_preview(poke_a, poke_b, candidates, current_year=3)
+    assert [e["name"] for e in p3["pokemon"]] == ["Garchomp", "Zygarde"]
+    assert p3["future_pokemon"] == []
+
+

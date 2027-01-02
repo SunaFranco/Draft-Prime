@@ -899,6 +899,10 @@ class CombatEngine:
             )
 
             if is_immune:
+                eff_move_type = get_effective_move_type(actor, move, snapshot.weather)
+                def_ab = (defender.ability or "").lower()
+                if not ignores_def_ab and self._trigger_absorption_ability(def_side, defender, def_ab, eff_move_type, events):
+                    return
                 events.append({
                     "type": "IMMUNE",
                     "side": def_side,
@@ -1813,13 +1817,29 @@ class CombatEngine:
             # Habilidades al salir del campo (Regenerator / Natural Cure)
             out_ability = (active.ability or "").lower()
             if not active.is_fainted and active.current_hp > 0:
-                if out_ability == "regenerator":
+                if out_ability == "regenerator" and active.current_hp < active.max_hp:
                     regen = max(1, math.floor(active.max_hp / 3.0))
-                    active.current_hp = min(active.max_hp, active.current_hp + regen)
+                    actual_heal = min(active.max_hp - active.current_hp, regen)
+                    active.current_hp += actual_heal
+                    events.append({
+                        "type": "ABILITY",
+                        "side": side,
+                        "pokemon": active.species,
+                        "ability": "Regenerator",
+                        "heal_amount": actual_heal,
+                        "text": f"¡Regeneración restauró la salud de {active.species} al retirarse (+{actual_heal} PS)!",
+                    })
                 elif out_ability == "natural cure" and active.status is not None:
                     active.status = None
                     active.status_counter = 0
                     active.sleep_turns = 0
+                    events.append({
+                        "type": "ABILITY",
+                        "side": side,
+                        "pokemon": active.species,
+                        "ability": "Natural Cure",
+                        "text": f"¡Cura Natural eliminó el problema de estado de {active.species} al retirarse!",
+                    })
 
             active.clear_volatile_state_on_switch()
             bench.append(active)
@@ -2016,6 +2036,103 @@ class CombatEngine:
                 snapshot.terrain_turns = 5
                 events.append({"type": "TERRAIN", "terrain": t_type, "turns": 5, "text": t_text})
 
+        elif ability == "imposter" and opponent and not opponent.is_fainted and opponent.substitute_hp <= 0:
+            pokemon.types = list(opponent.types)
+            pokemon.stats.atk = opponent.stats.atk
+            pokemon.stats.def_ = opponent.stats.def_
+            pokemon.stats.spa = opponent.stats.spa
+            pokemon.stats.spd = opponent.stats.spd
+            pokemon.stats.spe = opponent.stats.spe
+            pokemon.boosts = type(opponent.boosts).from_dict(opponent.boosts.to_dict())
+            pokemon.ability = opponent.ability
+            copied_moves = []
+            for m in opponent.moves:
+                cloned = MoveState.from_dict(m.to_dict())
+                cloned.max_pp = 5
+                cloned.pp = 5
+                copied_moves.append(cloned)
+            if copied_moves:
+                pokemon.moves = copied_moves
+            pokemon.volatiles["transformed_into"] = opponent.species
+            events.append({
+                "type": "ABILITY",
+                "side": side,
+                "pokemon": pokemon.species,
+                "ability": "Imposter",
+                "pokemon_state": pokemon.to_dict(),
+                "text": f"¡Impostor transformó a {pokemon.species} en {opponent.species}!",
+            })
+
+    def _trigger_absorption_ability(
+        self,
+        def_side: str,
+        defender: PokemonState,
+        def_ab: str,
+        move_type: str,
+        events: List[Dict[str, Any]],
+    ) -> bool:
+        """Aplica efectos de absorción/boost cuando una habilidad otorga inmunidad al tipo del ataque."""
+        heal_map = {
+            ("water absorb", "Water"): "Absorbe Agua",
+            ("volt absorb", "Electric"): "Absorbe Electricidad",
+            ("earth eater", "Ground"): "Geofagia",
+            ("dry skin", "Water"): "Piel Seca",
+        }
+        if (def_ab, move_type) in heal_map:
+            ab_es = heal_map[(def_ab, move_type)]
+            if defender.current_hp < defender.max_hp:
+                heal_amt = max(1, math.floor(defender.max_hp / 4.0))
+                actual_heal = min(defender.max_hp - defender.current_hp, heal_amt)
+                defender.current_hp += actual_heal
+                events.append({
+                    "type": "HEAL",
+                    "side": def_side,
+                    "pokemon": defender.species,
+                    "heal_amount": actual_heal,
+                    "remaining_hp": defender.current_hp,
+                    "max_hp": defender.max_hp,
+                    "hp_percent": round(defender.hp_percent, 3),
+                    "text": f"¡{ab_es} de {defender.species} absorbió el ataque y restauró salud (+{actual_heal} PS)!",
+                })
+            else:
+                events.append({
+                    "type": "ABILITY",
+                    "side": def_side,
+                    "pokemon": defender.species,
+                    "text": f"¡{ab_es} de {defender.species} absorbió el ataque sin recibir daño!",
+                })
+            return True
+
+        boost_map = {
+            ("storm drain", "Water"): ("Colector", {"spa": 1}),
+            ("lightning rod", "Electric"): ("Pararrayos", {"spa": 1}),
+            ("sap sipper", "Grass"): ("Herbívoro", {"atk": 1}),
+            ("motor drive", "Electric"): ("Electromotor", {"spe": 1}),
+            ("well-baked body", "Fire"): ("Cuerpo Horneado", {"def": 2}),
+        }
+        if (def_ab, move_type) in boost_map:
+            ab_es, boosts = boost_map[(def_ab, move_type)]
+            events.append({
+                "type": "ABILITY",
+                "side": def_side,
+                "pokemon": defender.species,
+                "text": f"¡{ab_es} de {defender.species} absorbió el ataque!",
+            })
+            self._apply_stat_boosts(def_side, defender, boosts, events)
+            return True
+
+        if def_ab == "flash fire" and move_type == "Fire":
+            defender.volatiles["flash_fire"] = True
+            events.append({
+                "type": "ABILITY",
+                "side": def_side,
+                "pokemon": defender.species,
+                "text": f"¡Absorbe Fuego de {defender.species} potenció sus ataques de tipo Fuego!",
+            })
+            return True
+
+        return False
+
     # =========================================================================
     # EFECTOS DE FIN DE TURNO (Showdown runResiduals)
     # =========================================================================
@@ -2057,6 +2174,59 @@ class CombatEngine:
                             "max_hp": poke.max_hp,
                             "hp_percent": round(poke.hp_percent, 3),
                             "text": f"¡La tormenta de arena zarandea a {poke.species} (-{sand_dmg} PS)!",
+                        })
+                        self._check_and_emit_faint(side, poke, events)
+
+            # 2b. Habilidades climáticas de fin de turno (Rain Dish, Ice Body, Dry Skin, Hydration)
+            for side, poke in self._get_speed_ordered_actives(snapshot):
+                if not poke or poke.is_fainted or poke.current_hp <= 0:
+                    continue
+                ab = (poke.ability or "").lower()
+                if snapshot.weather == "Rain":
+                    if ab == "rain dish" and poke.current_hp < poke.max_hp:
+                        heal = max(1, math.floor(poke.max_hp / 16.0))
+                        actual = min(poke.max_hp - poke.current_hp, heal)
+                        poke.current_hp += actual
+                        events.append({
+                            "type": "HEAL", "side": side, "pokemon": poke.species, "heal_amount": actual,
+                            "remaining_hp": poke.current_hp, "max_hp": poke.max_hp, "hp_percent": round(poke.hp_percent, 3),
+                            "text": f"¡Cura Lluvia restauró salud a {poke.species} (+{actual} PS)!",
+                        })
+                    elif ab == "dry skin" and poke.current_hp < poke.max_hp:
+                        heal = max(1, math.floor(poke.max_hp / 8.0))
+                        actual = min(poke.max_hp - poke.current_hp, heal)
+                        poke.current_hp += actual
+                        events.append({
+                            "type": "HEAL", "side": side, "pokemon": poke.species, "heal_amount": actual,
+                            "remaining_hp": poke.current_hp, "max_hp": poke.max_hp, "hp_percent": round(poke.hp_percent, 3),
+                            "text": f"¡Piel Seca restauró salud a {poke.species} bajo la lluvia (+{actual} PS)!",
+                        })
+                    elif ab == "hydration" and poke.status is not None:
+                        poke.status = None
+                        poke.status_counter = 0
+                        poke.sleep_turns = 0
+                        events.append({
+                            "type": "ABILITY", "side": side, "pokemon": poke.species, "ability": "Hydration",
+                            "text": f"¡Hidratación curó el problema de estado de {poke.species} bajo la lluvia!",
+                        })
+                elif snapshot.weather == "Snow":
+                    if ab == "ice body" and poke.current_hp < poke.max_hp:
+                        heal = max(1, math.floor(poke.max_hp / 16.0))
+                        actual = min(poke.max_hp - poke.current_hp, heal)
+                        poke.current_hp += actual
+                        events.append({
+                            "type": "HEAL", "side": side, "pokemon": poke.species, "heal_amount": actual,
+                            "remaining_hp": poke.current_hp, "max_hp": poke.max_hp, "hp_percent": round(poke.hp_percent, 3),
+                            "text": f"¡Gélido restauró salud a {poke.species} bajo la nieve (+{actual} PS)!",
+                        })
+                elif snapshot.weather == "Sun":
+                    if ab == "dry skin":
+                        sun_dmg = max(1, math.floor(poke.max_hp / 8.0))
+                        poke.current_hp = max(0, poke.current_hp - sun_dmg)
+                        events.append({
+                            "type": "WEATHER_DAMAGE", "side": side, "pokemon": poke.species, "damage": sun_dmg,
+                            "remaining_hp": poke.current_hp, "max_hp": poke.max_hp, "hp_percent": round(poke.hp_percent, 3),
+                            "text": f"¡Piel Seca hizo que el sol dañara a {poke.species} (-{sun_dmg} PS)!",
                         })
                         self._check_and_emit_faint(side, poke, events)
 
@@ -2360,7 +2530,17 @@ class CombatEngine:
             elif item == "toxic orb" and poke.status is None:
                 self._try_inflict_status(side, poke, "TOX", snapshot, events)
 
-            # 6i. Habilidad Impulso (Speed Boost): NO se activa el mismo turno en que entra por cambio
+            # 6i. Habilidad Mudar (Shed Skin): 30% de curar estado al final del turno
+            if ability == "shed skin" and poke.status is not None and random.random() < 0.30:
+                poke.status = None
+                poke.status_counter = 0
+                poke.sleep_turns = 0
+                events.append({
+                    "type": "ABILITY", "side": side, "pokemon": poke.species, "ability": "Shed Skin",
+                    "text": f"¡Mudar curó el problema de estado de {poke.species}!",
+                })
+
+            # 6j. Habilidad Impulso (Speed Boost): NO se activa el mismo turno en que entra por cambio
             if ability == "speed boost" and not poke.volatiles.get("switched_in_this_turn"):
                 events.append({"type": "ABILITY", "side": side, "pokemon": poke.species, "text": f"¡Impulso de {poke.species} aumentó su Velocidad!"})
                 self._apply_stat_boosts(side, poke, {"spe": 1}, events)

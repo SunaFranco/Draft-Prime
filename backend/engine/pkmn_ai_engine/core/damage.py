@@ -454,6 +454,8 @@ def calculate_damage(
     if atk_ability in _PINCH_ABILITIES and _PINCH_ABILITIES[atk_ability] == move_t:
         if attacker.current_hp * 3 <= attacker.max_hp:
             base_power *= 1.5
+    if attacker.volatiles.get("flash_fire") and move_t == "Fire":
+        base_power *= 1.5
 
     # Objetos potenciadores de categoría o tipo
     if atk_item == "muscle band" and move.category == "physical":
