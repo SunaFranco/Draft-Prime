@@ -394,7 +394,7 @@ function _openTeamBuilderModal({
     const el = overlay.querySelector("#pve-footer-summary");
     if (!el) return;
     const filledIndices = currentTeamSlots.filter((idx) => idx !== null && allPokemon[idx]);
-    const trainedCount = filledIndices.filter((idx) => sumEvs(getNormalizedEvs(allPokemon[idx], evCap)) > 0).length;
+    const trainedCount = filledIndices.filter((idx) => sumEvs(getNormalizedEvs(allPokemon[idx], getPokeEvCap(allPokemon[idx]))) > 0).length;
     el.innerHTML = `<span>⚡ <strong>${trainedCount}/${filledIndices.length}</strong> con EVs</span>`;
   };
 
@@ -424,9 +424,10 @@ function _openTeamBuilderModal({
       const showdownSprite = getShowdownSpriteUrl(poke);
       const fallbackSprite = poke.image_url || `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${poke.id || 1}.png`;
       const pokeTypes = poke.types || [];
-      const currentEvs = (draftEvsPokeIdx === pokeIdx && draftEvs) ? draftEvs : getNormalizedEvs(poke, evCap);
+      const pokeCap = getPokeEvCap(poke);
+      const currentEvs = (draftEvsPokeIdx === pokeIdx && draftEvs) ? draftEvs : getNormalizedEvs(poke, pokeCap);
       const evTotal = sumEvs(currentEvs);
-      const evStateCls = evTotal >= evCap - 2 ? "is-full" : (evTotal > 0 ? "is-partial" : "is-zero");
+      const evStateCls = evTotal >= pokeCap - 2 ? "is-full" : (evTotal > 0 ? "is-partial" : "is-zero");
       const heldItem = poke.item || poke.held_item || "";
       const itemLabel = heldItem ? getItemTextEs(heldItem).es : "";
       const itemSpriteUrl = heldItem ? buildItemSpriteUrl(heldItem) : "";
@@ -455,7 +456,7 @@ function _openTeamBuilderModal({
             </div>
           </div>
           <div class="pve-slot-meta-bar">
-            <span class="pve-ev-chip ${evStateCls}" title="EVs asignados">EV ${evTotal}/${evCap}</span>
+            <span class="pve-ev-chip ${evStateCls}" title="EVs asignados">EV ${evTotal}/${pokeCap}</span>
           </div>
         </div>
       `;
@@ -497,13 +498,14 @@ function _openTeamBuilderModal({
       const assignedSlotIdx = isAssigned ? currentTeamSlots.indexOf(index) : -1;
       const showdownSprite = getShowdownSpriteUrl(poke);
       const fallbackSprite = poke.image_url || `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${poke.id || 1}.png`;
-      const evTotal = sumEvs(getNormalizedEvs(poke, evCap));
+      const pokeCap = getPokeEvCap(poke);
+      const evTotal = sumEvs(getNormalizedEvs(poke, pokeCap));
 
       return `
         <div class="pve-source-poke ${isAssigned ? "is-assigned" : ""}" data-poke-idx="${index}" draggable="true" tabindex="0" role="button"
           title="${escapeHtml(poke.name)} — Clic para asignar o arrastra a la mini-caja">
           ${isAssigned ? `<span class="pve-assigned-badge">#${assignedSlotIdx + 1}</span>` : ""}
-          ${evTotal > 0 ? `<span class="pve-source-ev-dot" title="${evTotal}/${evCap} EVs">${evTotal}</span>` : ""}
+          ${evTotal > 0 ? `<span class="pve-source-ev-dot" title="${evTotal}/${pokeCap} EVs">${evTotal}</span>` : ""}
           <img class="pve-source-sprite" src="${showdownSprite}" alt="${escapeHtml(poke.name)}" loading="lazy"
             onerror="if (!this.dataset.fallback) { this.dataset.fallback = '1'; this.src = '${escapeHtml(fallbackSprite)}'; } else { this.style.visibility = 'hidden'; }" />
           <div class="pve-source-details">
@@ -588,11 +590,11 @@ function _openTeamBuilderModal({
       tabBodyHtml = `
         <div class="pve-ev-budget-box">
           <div class="pve-ev-budget-top">
-            <span>⚡ EVs</span>
-            <span id="pve-ev-budget-text"><strong>${totalUsed}</strong> / ${evCap}</span>
+            <span>⚡ EVs${pokeCap > evCap ? ` (+${pokeCap - evCap} Dopaje)` : ""}</span>
+            <span id="pve-ev-budget-text"><strong>${totalUsed}</strong> / ${pokeCap}</span>
           </div>
           <div class="pve-ev-budget-bar">
-            <div class="pve-ev-budget-fill ${totalUsed >= evCap ? "is-max" : ""}" id="pve-ev-budget-fill" style="width:${pctUsed}%;"></div>
+            <div class="pve-ev-budget-fill ${totalUsed >= pokeCap ? "is-max" : ""}" id="pve-ev-budget-fill" style="width:${pctUsed}%;"></div>
           </div>
         </div>
 
@@ -1187,7 +1189,7 @@ function _openTeamBuilderModal({
       const p = allPokemon[idx];
       return {
         ...p,
-        evs: getNormalizedEvs(p, evCap),
+        evs: getNormalizedEvs(p, getPokeEvCap(p)),
       };
     });
     const setup = {

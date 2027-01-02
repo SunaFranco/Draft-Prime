@@ -1532,6 +1532,12 @@ def evolve_single_pokemon(poke: dict, max_lvl: int, target_name: Optional[str] =
     next_level = evolution_details.get("level") if evolution_details else None
     evolution_trade = bool(evolution_details and evolution_details.get("trade"))
     received_by_trade = bool(poke.get("received_by_trade"))
+    saved_evs = poke.get("evs")
+    saved_ev_cap_bonus = poke.get("ev_cap_bonus")
+    saved_ev_cap_bonus_year = poke.get("ev_cap_bonus_year")
+    saved_box_id = poke.get("box_id")
+    saved_acq_year = poke.get("acquisition_year")
+    saved_acq_tier = poke.get("acquisition_tier")
     poke.clear()
     poke.update({
         "id": updated.get("id"),
@@ -1562,6 +1568,12 @@ def evolve_single_pokemon(poke: dict, max_lvl: int, target_name: Optional[str] =
         "evolution_trade": evolution_trade,
         "evolution_options": formatted_options,
         "received_by_trade": received_by_trade,
+        **({"evs": saved_evs} if saved_evs is not None else {}),
+        **({"ev_cap_bonus": saved_ev_cap_bonus} if saved_ev_cap_bonus is not None else {}),
+        **({"ev_cap_bonus_year": saved_ev_cap_bonus_year} if saved_ev_cap_bonus_year is not None else {}),
+        **({"box_id": saved_box_id} if saved_box_id is not None else {}),
+        **({"acquisition_year": saved_acq_year} if saved_acq_year is not None else {}),
+        **({"acquisition_tier": saved_acq_tier} if saved_acq_tier is not None else {}),
     })
     if was_shiny and poke.get("shiny_image_url"):
         poke["image_url"] = poke["shiny_image_url"]
