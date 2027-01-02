@@ -612,6 +612,10 @@ POPULAR_MOVES: Dict[str, dict] = {
         "name": "Draining Kiss", "type": "Fairy", "category": "special", "base_power": 50, "accuracy": 1.0, "pp": 10,
         "drain_percent": 0.75, "makes_contact": True,
     },
+    "oblivion-wing": {
+        "name": "Oblivion Wing", "type": "Flying", "category": "special", "base_power": 80, "accuracy": 1.0, "pp": 10,
+        "drain_percent": 0.75,
+    },
     "misty-terrain": {
         "name": "Misty Terrain", "type": "Fairy", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
         "terrain": "Misty",
@@ -1105,6 +1109,31 @@ POPULAR_MOVES: Dict[str, dict] = {
     },
     "bolt-beak": {
         "name": "Bolt Beak", "type": "Electric", "category": "physical", "base_power": 85, "accuracy": 1.0, "pp": 10,
+        "makes_contact": True,
+    },
+    "thief": {
+        "name": "Thief", "type": "Dark", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 25,
+        "makes_contact": True,
+    },
+    "covet": {
+        "name": "Covet", "type": "Normal", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 25,
+        "makes_contact": True,
+    },
+    "trick": {
+        "name": "Trick", "type": "Psychic", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+    },
+    "switcheroo": {
+        "name": "Switcheroo", "type": "Dark", "category": "status", "base_power": 0, "accuracy": 1.0, "pp": 10,
+    },
+    "incinerate": {
+        "name": "Incinerate", "type": "Fire", "category": "special", "base_power": 60, "accuracy": 1.0, "pp": 15,
+    },
+    "bug-bite": {
+        "name": "Bug Bite", "type": "Bug", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 20,
+        "makes_contact": True,
+    },
+    "pluck": {
+        "name": "Pluck", "type": "Flying", "category": "physical", "base_power": 60, "accuracy": 1.0, "pp": 20,
         "makes_contact": True,
     },
     "brine": {

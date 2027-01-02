@@ -412,7 +412,10 @@ class PokemonState:
         return True
 
     def clear_volatile_state_on_switch(self) -> None:
-        """En Showdown, al salir del campo se reinician boosts, volátiles, sustituto y contador de tóxico."""
+        """En Showdown, al salir del campo se reinician boosts, volátiles, sustituto, tipos alterados y contador de tóxico."""
+        orig_types = self.volatiles.get("original_types")
+        if orig_types:
+            self.types = list(orig_types)
         self.boosts.reset()
         self.volatiles.clear()
         self.substitute_hp = 0

@@ -163,6 +163,10 @@ def get_effective_move_type(
         return "Normal"
 
     atk_ability = (attacker.ability or "").lower()
+    if atk_ability == "normalize" and move.id != "weather-ball":
+        return "Normal"
+    if atk_ability == "liquid voice" and move.sound_based:
+        return "Water"
     if move_t == "Normal" and atk_ability in _ATE_ABILITIES and move.category != "status":
         return _ATE_ABILITIES[atk_ability]
     return move_t
@@ -433,11 +437,13 @@ def calculate_damage(
     elif move.id == "misty-explosion" and terrain == "Misty" and attacker.is_grounded():
         base_power *= 1.5
 
-    # Habilidades -ate (Pixilate, Aerilate, Refrigerate, Galvanize) dan 1.2x a ataques Normal convertidos
+    # Habilidades -ate (Pixilate, Aerilate, Refrigerate, Galvanize) y Normalize (Gen 7-9) dan 1.2x
     if move.type.capitalize() == "Normal" and atk_ability in _ATE_ABILITIES and move.id != "struggle":
         base_power *= 1.2
+    elif atk_ability == "normalize" and move.id not in ("struggle", "weather-ball"):
+        base_power *= 1.2
 
-    if atk_ability == "technician" and base_power <= 60:
+    if atk_ability == "technician" and base_power <= 60 and move.id != "struggle":
         base_power *= 1.5
     if atk_ability == "tough claws" and move.makes_contact:
         base_power *= 1.3

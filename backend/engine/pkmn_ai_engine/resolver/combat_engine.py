@@ -94,6 +94,7 @@ class CombatEngine:
             active_p.volatiles.pop("selected_move_category", None)
             active_p.volatiles.pop("switched_in_this_turn", None)
             active_p.volatiles.pop("pursuit_switch_boost", None)
+            active_p.volatiles.pop("custap_active", None)
 
         # 1. Reemplazos obligatorios tras debilitarse en el turno previo (Faint Switches)
         if player_poke.is_fainted and ai_poke.is_fainted:
@@ -308,6 +309,21 @@ class CombatEngine:
             ai_move = self._resolve_effective_move(current_ai, ai_action.choice)
             current_player.volatiles["selected_move_category"] = p_move.category if p_move else "physical"
             current_ai.volatiles["selected_move_category"] = ai_move.category if ai_move else "physical"
+
+            # Baya Chiri (Custap Berry): se consume al inicio de la fase de ataque si HP <= 25% (o <= 50% con Gluttony)
+            for c_side, c_poke in (("player", current_player), ("ai", current_ai)):
+                if c_poke and not c_poke.is_fainted and (c_poke.item or "").lower() == "custap berry":
+                    gluttony = (c_poke.ability or "").lower() == "gluttony"
+                    threshold_mult = 2 if gluttony else 4
+                    if c_poke.current_hp * threshold_mult <= c_poke.max_hp:
+                        c_poke.item = None
+                        c_poke.volatiles["custap_active"] = True
+                        events.append({
+                            "type": "ITEM",
+                            "side": c_side,
+                            "pokemon": c_poke.species,
+                            "text": f"¡La Baya Chiri de {c_poke.species} le permite atacar primero!",
+                        })
 
             first_side, _ = determine_turn_order(
                 player_action, current_player, p_move,
@@ -613,9 +629,41 @@ class CombatEngine:
         # Descontar PP (solo si no es un turno extra de rampage)
         if move.pp > 0 and not (move.rampage and actor.volatiles.get("rampage_turns", 0) > 0):
             move.pp -= 1
+            if move.pp == 0 and (actor.item or "").lower() == "leppa berry":
+                actor.item = None
+                restored = min(move.max_pp, 10)
+                move.pp = restored
+                events.append({
+                    "type": "ITEM",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "text": f"¡{actor.species} comió su Baya Zanama y restauró {restored} PP de {move.name}!",
+                })
 
         if side == "player":
             self.tracker.record_move_used(actor.species, move.name)
+
+        # Mutatipo (Protean) / Líbero (Libero) — Gen 9: cambia a tipo puro del movimiento 1 vez por entrada al campo
+        actor_ab = (actor.ability or "").lower()
+        if (
+            actor_ab in ("protean", "libero")
+            and move.id != "struggle"
+            and not actor.volatiles.get("protean_used")
+        ):
+            eff_type = get_effective_move_type(actor, move, snapshot.weather)
+            if eff_type and actor.types != [eff_type]:
+                actor.volatiles.setdefault("original_types", list(actor.types))
+                actor.types = [eff_type]
+                actor.volatiles["protean_used"] = True
+                ab_label = "Mutatipo" if actor_ab == "protean" else "Líbero"
+                events.append({
+                    "type": "ABILITY",
+                    "side": side,
+                    "pokemon": actor.species,
+                    "ability": actor.ability,
+                    "pokemon_state": actor.to_dict(),
+                    "text": f"¡{ab_label} cambió el tipo de {actor.species} a {eff_type}!",
+                })
 
         move_es = move.name_es or get_move_text_es(move.name)["es"]
         events.append({
@@ -850,6 +898,14 @@ class CombatEngine:
                     })
 
         num_hits = self._determine_num_hits(actor, move)
+        parental_bond_active = (
+            (actor.ability or "").lower() == "parental bond"
+            and not move.multi_hit
+            and not move.self_faint
+            and move.id not in ("fling", "struggle")
+        )
+        if parental_bond_active:
+            num_hits = 2
         per_hit_acc = move.id in ("triple-axel", "population-bomb")
 
         total_damage_dealt = 0
@@ -912,6 +968,9 @@ class CombatEngine:
                 if move.id in ("high-jump-kick", "jump-kick") and not actor.is_fainted:
                     self._apply_crash_damage(side, actor, events)
                 return
+
+            if parental_bond_active and hit_idx == 1 and damage > 0:
+                damage = max(1, math.floor(damage * 0.25))
 
             hit_count_actual += 1
 
@@ -1032,16 +1091,57 @@ class CombatEngine:
                         "text": f"¡El Globo Helio de {defender.species} explotó!",
                     })
 
-                # Knock Off: elimina el objeto del defensor (salvo Mega Piedra)
-                if move.id == "knock-off" and defender.item and not defender.can_mega and not defender.mega_stone and actual_dmg > 0:
-                    lost_item = defender.item
-                    defender.item = None
-                    events.append({
-                        "type": "ITEM",
-                        "side": def_side,
-                        "pokemon": defender.species,
-                        "text": f"¡{actor.species} desarmó el {lost_item} de {defender.species}!",
-                    })
+                # Knock Off / Thief / Covet / Incinerate / Bug Bite / Pluck (respetando Mega Piedras y Sticky Hold)
+                def_has_sticky_hold = (defender.ability or "").lower() == "sticky hold" and not ignores_def_ab
+                def_removable_item = bool(defender.item and not defender.can_mega and not defender.mega_stone)
+                if move.id == "knock-off" and def_removable_item and actual_dmg > 0:
+                    if def_has_sticky_hold:
+                        events.append({
+                            "type": "ABILITY",
+                            "side": def_side,
+                            "pokemon": defender.species,
+                            "text": f"¡Viscosidad de {defender.species} impidió que perdiera su objeto!",
+                        })
+                    else:
+                        lost_item = defender.item
+                        defender.item = None
+                        defender.volatiles.pop("choice_lock", None)
+                        events.append({
+                            "type": "ITEM",
+                            "side": def_side,
+                            "pokemon": defender.species,
+                            "text": f"¡{actor.species} desarmó el {lost_item} de {defender.species}!",
+                        })
+                elif move.id in ("thief", "covet") and not actor.item and def_removable_item and actual_dmg > 0:
+                    if def_has_sticky_hold:
+                        events.append({
+                            "type": "ABILITY",
+                            "side": def_side,
+                            "pokemon": defender.species,
+                            "text": f"¡Viscosidad de {defender.species} impidió el robo de su objeto!",
+                        })
+                    else:
+                        stolen_item = defender.item
+                        defender.item = None
+                        defender.volatiles.pop("choice_lock", None)
+                        actor.item = stolen_item
+                        events.append({
+                            "type": "ITEM",
+                            "side": side,
+                            "pokemon": actor.species,
+                            "text": f"¡{actor.species} robó {stolen_item} a {defender.species}!",
+                        })
+                elif move.id in ("incinerate", "bug-bite", "pluck") and def_removable_item and actual_dmg > 0:
+                    if "berry" in (defender.item or "").lower() and not def_has_sticky_hold:
+                        lost_berry = defender.item
+                        defender.item = None
+                        verb = "calcinó" if move.id == "incinerate" else "devoró"
+                        events.append({
+                            "type": "ITEM",
+                            "side": def_side,
+                            "pokemon": defender.species,
+                            "text": f"¡{actor.species} {verb} la {lost_berry} de {defender.species}!",
+                        })
 
                 # Bayas de curación inmediata (Sitrus Berry / Oran Berry) si sobrevivió
                 if defender.current_hp > 0:
@@ -1067,8 +1167,12 @@ class CombatEngine:
 
         if num_hits > 1 and hit_count_actual > 0:
             events.append({
-                "type": "MESSAGE",
-                "text": f"¡Golpeó {hit_count_actual} veces!",
+                "type": "ABILITY" if parental_bond_active and hit_count_actual == 2 else "MESSAGE",
+                "text": (
+                    "¡Amor Filial permitió golpear 2 veces!"
+                    if parental_bond_active and hit_count_actual == 2
+                    else f"¡Golpeó {hit_count_actual} veces!"
+                ),
             })
 
         # Drenaje de vida (Giga Drain, Drain Punch, Draining Kiss, Horn Leech, Bitter Blade)
@@ -1165,9 +1269,11 @@ class CombatEngine:
                 "text": f"¡Se eliminaron todos los cambios de características de {defender.species}!",
             })
 
-        # Cambios de estadísticas propios tras golpear (Close Combat, Draco Meteor, Flame Charge, Rapid Spin)
+        # Cambios de estadísticas propios tras golpear (Close Combat, Draco Meteor, Flame Charge, Power-Up Punch)
         if move.self_boosts and not actor.is_fainted:
-            self._apply_stat_boosts(side, actor, move.self_boosts, events)
+            boost_times = hit_count_actual if parental_bond_active else 1
+            for _ in range(max(1, boost_times)):
+                self._apply_stat_boosts(side, actor, move.self_boosts, events)
 
         # Cambios de estadísticas primarios al objetivo
         if move.boosts and not defender.is_fainted and not hit_substitute:
@@ -1381,7 +1487,30 @@ class CombatEngine:
         own_side = snapshot.player_side if side == "player" else snapshot.ai_side
         opp_side = snapshot.player_side if def_side == "player" else snapshot.ai_side
 
-        # 0. Movimientos especiales de estado (Curse, Belly Drum, Haze)
+        # 0. Movimientos especiales de estado (Trick / Switcheroo, Curse, Belly Drum, Haze)
+        if move.id in ("trick", "switcheroo"):
+            ignores_ab = (actor.ability or "").lower() in ("mold breaker", "teravolt", "turboblaze")
+            def_sticky = (defender.ability or "").lower() == "sticky hold" and not ignores_ab
+            if (
+                (not actor.item and not defender.item)
+                or actor.mega_stone or actor.can_mega
+                or defender.mega_stone or defender.can_mega
+                or def_sticky
+                or defender.substitute_hp > 0
+            ):
+                events.append({"type": "MESSAGE", "text": "¡Pero falló!"})
+                return
+            actor.item, defender.item = defender.item, actor.item
+            actor.volatiles.pop("choice_lock", None)
+            defender.volatiles.pop("choice_lock", None)
+            events.append({
+                "type": "ITEM",
+                "side": side,
+                "pokemon": actor.species,
+                "text": f"¡{actor.species} intercambió objetos con {defender.species}!",
+            })
+            return
+
         if move.id == "curse":
             if "Ghost" in actor.types:
                 if defender.volatiles.get("curse") or defender.is_fainted:
@@ -1549,10 +1678,17 @@ class CombatEngine:
             self._check_and_emit_faint(side, actor, events)
             return
 
-        # 1. Clima (Sunny Day, Rain Dance, Sandstorm, Snowscape)
+        # 1. Clima (Sunny Day, Rain Dance, Sandstorm, Snowscape) — Rocas climáticas extienden de 5 a 8 turnos
         if move.weather:
+            weather_rock_map = {
+                "Sun": "heat rock",
+                "Rain": "damp rock",
+                "Sandstorm": "smooth rock",
+                "Snow": "icy rock",
+            }
+            w_turns = 8 if (actor.item or "").lower() == weather_rock_map.get(move.weather) else 5
             snapshot.weather = move.weather
-            snapshot.weather_turns = 5
+            snapshot.weather_turns = w_turns
             weather_names = {
                 "Sun": "¡El sol empezó a brillar con fuerza!",
                 "Rain": "¡Empezó a llover intensamente!",
@@ -1562,7 +1698,7 @@ class CombatEngine:
             events.append({
                 "type": "WEATHER",
                 "weather": move.weather,
-                "turns": 5,
+                "turns": w_turns,
                 "text": weather_names.get(move.weather, f"¡El clima cambió a {move.weather}!"),
             })
 
@@ -2012,16 +2148,17 @@ class CombatEngine:
 
         elif ability in ("drizzle", "drought", "sand stream", "snow warning"):
             w_map = {
-                "drizzle": ("Rain", "¡Llovizna de " + pokemon.species + " hizo que empezara a llover!"),
-                "drought": ("Sun", "¡Sequía de " + pokemon.species + " intensificó los rayos del sol!"),
-                "sand stream": ("Sandstorm", "¡Chorro Arena de " + pokemon.species + " desató una tormenta de arena!"),
-                "snow warning": ("Snow", "¡Nevada de " + pokemon.species + " hizo que empezara a nevar!"),
+                "drizzle": ("Rain", "damp rock", "¡Llovizna de " + pokemon.species + " hizo que empezara a llover!"),
+                "drought": ("Sun", "heat rock", "¡Sequía de " + pokemon.species + " intensificó los rayos del sol!"),
+                "sand stream": ("Sandstorm", "smooth rock", "¡Chorro Arena de " + pokemon.species + " desató una tormenta de arena!"),
+                "snow warning": ("Snow", "icy rock", "¡Nevada de " + pokemon.species + " hizo que empezara a nevar!"),
             }
-            w_type, w_text = w_map[ability]
+            w_type, rock_item, w_text = w_map[ability]
+            w_turns = 8 if (pokemon.item or "").lower() == rock_item else 5
             if snapshot.weather != w_type:
                 snapshot.weather = w_type
-                snapshot.weather_turns = 5
-                events.append({"type": "WEATHER", "weather": w_type, "turns": 5, "text": w_text})
+                snapshot.weather_turns = w_turns
+                events.append({"type": "WEATHER", "weather": w_type, "turns": w_turns, "text": w_text})
 
         elif ability in ("electric surge", "grassy surge", "psychic surge", "misty surge"):
             t_map = {
@@ -2558,7 +2695,7 @@ class CombatEngine:
             return True
         if move.volatile_status in ("leech_seed", "taunt", "confusion", "partially_trapped", "encore", "yawn", "salt_cure"):
             return True
-        if move.id in ("pain-split", "memento"):
+        if move.id in ("pain-split", "memento", "trick", "switcheroo"):
             return True
         if move.id == "curse" and actor and "Ghost" in actor.types:
             return True
@@ -2863,6 +3000,37 @@ class CombatEngine:
                     "hp_percent": round(pokemon.hp_percent, 3),
                     "text": f"¡{pokemon.species} comió su Baya Aranja y recuperó {heal} PS!",
                 })
+
+        # Bayas de 25% HP (o 50% con Gluttony): curación 1/3 (Figy/Wiki/Mago/Aguav/Iapapa) y boosts (Liechi/Ganlon/Salac/Petaya/Apicot)
+        pinch_mult = 2 if (pokemon.ability or "").lower() == "gluttony" else 4
+        if pokemon.current_hp * pinch_mult <= pokemon.max_hp:
+            if item_low in ("figy berry", "wiki berry", "mago berry", "aguav berry", "iapapa berry"):
+                heal = max(1, math.floor(pokemon.max_hp / 3.0))
+                berry_name = pokemon.item
+                pokemon.current_hp = min(pokemon.max_hp, pokemon.current_hp + heal)
+                pokemon.item = None
+                events.append({
+                    "type": "HEAL", "side": side, "pokemon": pokemon.species, "heal_amount": heal,
+                    "remaining_hp": pokemon.current_hp, "max_hp": pokemon.max_hp,
+                    "hp_percent": round(pokemon.hp_percent, 3),
+                    "text": f"¡{pokemon.species} comió su {berry_name} y recuperó {heal} PS!",
+                })
+            else:
+                pinch_boosts = {
+                    "liechi berry": {"atk": 1},
+                    "ganlon berry": {"def": 1},
+                    "salac berry": {"spe": 1},
+                    "petaya berry": {"spa": 1},
+                    "apicot berry": {"spd": 1},
+                }
+                if item_low in pinch_boosts:
+                    berry_name = pokemon.item
+                    pokemon.item = None
+                    events.append({
+                        "type": "ITEM", "side": side, "pokemon": pokemon.species,
+                        "text": f"¡{pokemon.species} comió su {berry_name}!",
+                    })
+                    self._apply_stat_boosts(side, pokemon, pinch_boosts[item_low], events)
 
     def _check_status_berries(
         self,

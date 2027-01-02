@@ -220,3 +220,164 @@ def test_weather_healing_and_imposter_abilities():
     assert [m.id for m in ditto.moves] == ["earthquake", "dragon-claw"]
     assert all(m.pp == 5 for m in ditto.moves)
 
+
+def test_protean_and_libero_change_type_once_per_switch_in_and_restore_on_switch():
+    engine = CombatEngine()
+    greninja = _make_poke(
+        "p1", "Greninja", ["Water", "Dark"], ["ice-beam", "grass-knot"],
+        hp=280, spa=260, spe=320, ability="Protean",
+    )
+    ally = _make_poke("p2", "Blissey", ["Normal"], ["soft-boiled"], hp=650, ability="Natural Cure")
+    opp = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=500, spd=200, spe=100, ability="Thick Fat")
+
+    snap = BattleSnapshot(player_active=greninja, player_bench=[ally], ai_active=opp, ai_bench=[])
+
+    # Turno 1: usa Ice Beam -> Mutatipo cambia su tipo a ["Ice"] antes de calcular daño (obtiene STAB)
+    res1 = engine.resolve_turn(snap, Action(type="MOVE", choice="ice-beam"), Action(type="MOVE", choice="swords-dance"))
+    assert greninja.types == ["Ice"]
+    assert any("Mutatipo" in (ev.get("text") or "") for ev in res1.events)
+
+    # Turno 2 (Gen 9): ya usó Mutatipo en esta entrada -> usar Grass Knot NO vuelve a cambiar de tipo
+    engine.resolve_turn(snap, Action(type="MOVE", choice="grass-knot"), Action(type="MOVE", choice="swords-dance"))
+    assert greninja.types == ["Ice"]
+
+    # Al cambiar fuera, recupera sus tipos originales ["Water", "Dark"] y puede reactivar Mutatipo al volver
+    engine.resolve_turn(snap, Action(type="SWITCH", choice="p2"), Action(type="MOVE", choice="swords-dance"))
+    assert greninja.types == ["Water", "Dark"]
+
+    engine.resolve_turn(snap, Action(type="SWITCH", choice="p1"), Action(type="MOVE", choice="swords-dance"))
+    engine.resolve_turn(snap, Action(type="MOVE", choice="grass-knot"), Action(type="MOVE", choice="swords-dance"))
+    assert greninja.types == ["Grass"]
+
+
+def test_parental_bond_hits_twice_with_25_percent_second_hit_and_double_power_up_punch():
+    engine = CombatEngine()
+    kang = _make_poke(
+        "p1", "Kangaskhan-Mega", ["Normal"], ["power-up-punch", "body-slam"],
+        hp=350, atk=260, spe=240, ability="Parental Bond",
+    )
+    tank = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=600, def_=200, spe=80, ability="Thick Fat")
+
+    snap = BattleSnapshot(player_active=kang, player_bench=[], ai_active=tank, ai_bench=[])
+    res = engine.resolve_turn(snap, Action(type="MOVE", choice="power-up-punch"), Action(type="MOVE", choice="swords-dance"))
+
+    dmg_events = [ev for ev in res.events if ev.get("type") == "DAMAGE" and ev.get("side") == "ai"]
+    assert len(dmg_events) == 2
+    assert dmg_events[1]["damage"] < dmg_events[0]["damage"]
+    assert kang.boosts.atk == 2  # +1 Atk por cada uno de los 2 golpes de Power-Up Punch
+    assert any("Amor Filial" in (ev.get("text") or "") for ev in res.events)
+
+
+def test_normalize_pixilate_and_liquid_voice_type_conversion():
+    from backend.engine.pkmn_ai_engine.core.damage import get_effective_move_type
+
+    delcatty = _make_poke("p1", "Delcatty", ["Normal"], ["thunderbolt"], spa=200, ability="Normalize")
+    gardevoir = _make_poke("p2", "Gardevoir-Mega", ["Psychic", "Fairy"], ["hyper-voice"], spa=300, ability="Pixilate")
+    primarina = _make_poke("p3", "Primarina", ["Water", "Fairy"], ["hyper-voice"], spa=260, ability="Liquid Voice")
+    ghost = _make_poke("a1", "Gengar", ["Ghost", "Poison"], ["shadow-ball"], hp=260, spd=180)
+    dragon = _make_poke("a2", "Garchomp", ["Dragon", "Ground"], ["earthquake"], hp=360, spd=180)
+
+    tbolt = get_move("thunderbolt")
+    hvoice = get_move("hyper-voice")
+
+    assert get_effective_move_type(delcatty, tbolt) == "Normal"
+    dmg_ghost, _, immune_ghost = calculate_damage(delcatty, ghost, tbolt, rng_factor=1.0)
+    assert immune_ghost is True and dmg_ghost == 0  # Thunderbolt convertido a Normal no afecta a Fantasma
+
+    assert get_effective_move_type(gardevoir, hvoice) == "Fairy"
+    _, eff_dragon, _ = calculate_damage(gardevoir, dragon, hvoice, rng_factor=1.0)
+    assert eff_dragon == 2.0  # Hyper Voice convertido a Fairy es x2 contra Dragón
+
+    assert get_effective_move_type(primarina, hvoice) == "Water"
+
+
+def test_knock_off_sticky_hold_thief_and_trick():
+    engine = CombatEngine()
+
+    # 1. Knock Off quita Leftovers y limpia choice_lock, pero Sticky Hold lo bloquea
+    weavile = _make_poke("p1", "Weavile", ["Dark", "Ice"], ["knock-off", "thief"], atk=250, spe=300)
+    snorlax = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=500, def_=180, spe=80)
+    snorlax.item = "Choice Band"
+    snorlax.volatiles["choice_lock"] = "body-slam"
+    snap = BattleSnapshot(player_active=weavile, player_bench=[], ai_active=snorlax, ai_bench=[])
+    engine.resolve_turn(snap, Action(type="MOVE", choice="knock-off"), Action(type="MOVE", choice="swords-dance"))
+    assert snorlax.item is None
+    assert "choice_lock" not in snorlax.volatiles
+
+    gastrodon = _make_poke("a2", "Gastrodon", ["Water", "Ground"], ["swords-dance"], hp=500, def_=180, spe=80, ability="Sticky Hold")
+    gastrodon.item = "Leftovers"
+    snap2 = BattleSnapshot(player_active=weavile, player_bench=[], ai_active=gastrodon, ai_bench=[])
+    engine.resolve_turn(snap2, Action(type="MOVE", choice="knock-off"), Action(type="MOVE", choice="swords-dance"))
+    assert gastrodon.item == "Leftovers"
+
+    # 2. Thief roba el objeto si el atacante no lleva objeto
+    snorlax.item = "Leftovers"
+    weavile.item = None
+    snap3 = BattleSnapshot(player_active=weavile, player_bench=[], ai_active=snorlax, ai_bench=[])
+    engine.resolve_turn(snap3, Action(type="MOVE", choice="thief"), Action(type="MOVE", choice="swords-dance"))
+    assert weavile.item == "Leftovers"
+    assert snorlax.item is None
+
+    # 3. Trick intercambia objetos entre ambos Pokémon
+    rotom = _make_poke("p2", "Rotom", ["Electric", "Ghost"], ["trick"], spe=250)
+    rotom.item = "Choice Scarf"
+    snorlax.item = "Leftovers"
+    snap4 = BattleSnapshot(player_active=rotom, player_bench=[], ai_active=snorlax, ai_bench=[])
+    engine.resolve_turn(snap4, Action(type="MOVE", choice="trick"), Action(type="MOVE", choice="swords-dance"))
+    assert rotom.item == "Leftovers"
+    assert snorlax.item == "Choice Scarf"
+
+
+def test_weather_rocks_pinch_berries_leppa_and_custap():
+    engine = CombatEngine()
+
+    # 1. Damp Rock extiende lluvia a 8 turnos
+    pelipper = _make_poke("p1", "Pelipper", ["Water", "Flying"], ["surf"], ability="Drizzle")
+    pelipper.item = "Damp Rock"
+    lead = _make_poke("p0", "Pidgey", ["Normal", "Flying"], ["tackle"])
+    opp = _make_poke("a1", "Snorlax", ["Normal"], ["swords-dance"], hp=500, spe=80)
+    snap = BattleSnapshot(player_active=lead, player_bench=[pelipper], ai_active=opp, ai_bench=[])
+    engine.resolve_turn(snap, Action(type="SWITCH", choice="p1"), Action(type="MOVE", choice="swords-dance"))
+    assert snap.weather == "Rain"
+    assert snap.weather_turns == 7  # 8 al entrar - 1 al final del turno = 7
+
+    # 2. Figy Berry cura 1/3 al bajar a <= 25% HP y Salac Berry sube +1 Spe
+    snorlax = _make_poke("p2", "Snorlax", ["Normal"], ["swords-dance"], hp=400, def_=120)
+    snorlax.current_hp = 90
+    snorlax.item = "Figy Berry"
+    engine._check_hp_berries("player", snorlax, [])
+    assert snorlax.item is None
+    assert snorlax.current_hp == 90 + (400 // 3)
+
+    salac_mon = _make_poke("p3", "Charizard", ["Fire", "Flying"], ["flamethrower"], hp=400)
+    salac_mon.current_hp = 80
+    salac_mon.item = "Salac Berry"
+    engine._check_hp_berries("player", salac_mon, [])
+    assert salac_mon.item is None
+    assert salac_mon.boosts.spe == 1
+
+    # 3. Leppa Berry restaura 10 PP cuando un movimiento llega a 0 PP
+    leppa_mon = _make_poke("p4", "Blissey", ["Normal"], ["swords-dance"], hp=500)
+    leppa_mon.moves[0].pp = 1
+    leppa_mon.item = "Leppa Berry"
+    snap2 = BattleSnapshot(player_active=leppa_mon, player_bench=[], ai_active=opp, ai_bench=[])
+    engine.resolve_turn(snap2, Action(type="MOVE", choice="swords-dance"), Action(type="MOVE", choice="swords-dance"))
+    assert leppa_mon.item is None
+    assert leppa_mon.moves[0].pp == 10
+
+    # 4. Custap Berry hace que un Pokémon lento a <= 25% HP ataque primero
+    slow = _make_poke("p5", "Forretress", ["Bug", "Steel"], ["tackle"], hp=400, atk=180, spe=50)
+    slow.current_hp = 80
+    slow.item = "Custap Berry"
+    fast = _make_poke("a2", "Alakazam", ["Psychic"], ["psychic"], hp=250, spa=350, spe=320)
+    snap3 = BattleSnapshot(player_active=slow, player_bench=[], ai_active=fast, ai_bench=[])
+    res3 = engine.resolve_turn(snap3, Action(type="MOVE", choice="tackle"), Action(type="MOVE", choice="psychic"))
+    move_events = [ev for ev in res3.events if ev.get("type") == "MOVE"]
+    assert move_events[0]["pokemon"] == "Forretress"
+    assert slow.item is None
+
+
+
+
+
+

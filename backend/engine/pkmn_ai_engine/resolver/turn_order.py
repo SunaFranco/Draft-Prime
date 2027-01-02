@@ -77,6 +77,14 @@ def determine_turn_order(
     if ai_priority > p_priority:
         return "ai", "player"
 
+    # 2b. Baya Chiri (Custap Berry): actúa primero dentro del mismo bracket de prioridad
+    p_custap = bool(player_poke.volatiles.get("custap_active"))
+    ai_custap = bool(ai_poke.volatiles.get("custap_active"))
+    if p_custap and not ai_custap:
+        return "player", "ai"
+    if ai_custap and not p_custap:
+        return "ai", "player"
+
     # 3. Igual prioridad: comparar velocidad efectiva (invertida si Trick Room está activo)
     if trick_room:
         if p_speed < ai_speed:
